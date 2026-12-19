@@ -14,6 +14,7 @@ use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
 use App\Support\NoGoldValue;
+use App\Support\StoneStock;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -198,6 +199,8 @@ class Editinvoice2Controller extends PageController
                                 'rem_gweight' => DB::raw('rem_gweight + '.(float) $rowinvoicedetail->gweight),
                                 'rem_pweight' => DB::raw('rem_pweight + '.(float) $rowinvoicedetail->pweight),
                             ], $current_timestamp));
+                        // and its stones (App\Support\StoneStock)
+                        StoneStock::back((int) $rowinvoicedetail->item_id, (int) $rowinvoicedetail->branch, (float) $rowinvoicedetail->stone_weight, (float) $rowinvoicedetail->stone_rate);
                     }
                 }
 
@@ -230,6 +233,7 @@ class Editinvoice2Controller extends PageController
                     'totalquantity' => (float) $request->input('totalquantityshow'),
                     'totalgweight' => (float) $request->input('totalgweightshow'),
                     'totalpweight' => (float) $request->input('totalpweightshow'),
+                    ...ClassicInvoiceInput::stoneTotals($request), // stones (App\Support\Stones): totalstoneweight / totalstonevalue
                     'subtotalmaking' => $subtotalmaking,
                     'totalmaking' => $totalmaking,
                     'subtotal' => (float) $request->input('subtotalamountshow'),
@@ -271,7 +275,7 @@ class Editinvoice2Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $editinvoicebranch,
-                    ] + TaxCodeOverride::columnsFromRequest($request, $i), $current_timestamp)); // FTA plan R1.1: the line's override, kept
+                    ] + ClassicInvoiceInput::stoneColumns($request, $i) + TaxCodeOverride::columnsFromRequest($request, $i), $current_timestamp)); // FTA plan R1.1: the line's override, kept
 
                     if ((int) ($productbarcodeable[$i] ?? 0) == 1) {
 
@@ -319,6 +323,8 @@ class Editinvoice2Controller extends PageController
                                 'branch' => $editinvoicebranch,
                             ], $current_timestamp));
                         }
+                        // the stones sold leave the non-barcode stock at its average cost (App\Support\StoneStock)
+                        StoneStock::out((int) ($item_id[$i] ?? 0), (int) $editinvoicebranch, ClassicInvoiceInput::stoneColumns($request, $i)['stone_weight']);
                     }
                 }
 

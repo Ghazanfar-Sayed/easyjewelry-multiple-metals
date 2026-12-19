@@ -47,7 +47,8 @@ final class DocumentFixing
      *
      * @param  string  $document  'bill', 'invoice' or 'opening'
      * @param  array<string, mixed>  $row  the one row the document raised before (every column but type and metal_type_id)
-     * @param  iterable<array<string, mixed>>  $lines  each line's item_id, pweight, subtotal and totalmaking
+     * @param  iterable<array<string, mixed>>  $lines  each line's item_id, pweight, subtotal, totalmaking and
+     *                                                 stone_value (App\Support\Stones; missing = no stones)
      * @param  mixed  $documentType  billtype / invoicetype / openingtype (1 = Unfix, 2 = Fix)
      * @param  array<int, float>  $metalRates  metal => the document's own price of one pure gram of that metal,
      *                                         in place of its Metal Types rate (a non-gold purchase bill's
@@ -104,9 +105,10 @@ final class DocumentFixing
 
     /**
      * The lines of a Classic invoice / bill POST (item_id[], productpweight[], productsubtotal[],
-     * producttotalmaking[]), in the shape raise() reads.
+     * producttotalmaking[], productstonevalue[] — the stone value the server's normalize step worked
+     * out), in the shape raise() reads.
      *
-     * @return list<array{item_id: int, pweight: float, subtotal: float, totalmaking: float}>
+     * @return list<array{item_id: int, pweight: float, subtotal: float, totalmaking: float, stone_value: float}>
      */
     public static function requestLines(Request $request): array
     {
@@ -114,6 +116,7 @@ final class DocumentFixing
         $pweights = array_values((array) $request->input('productpweight', []));
         $subtotals = array_values((array) $request->input('productsubtotal', []));
         $makings = array_values((array) $request->input('producttotalmaking', []));
+        $stones = array_values((array) $request->input(Stones::REQUEST_FIELDS['stone_value'], []));
 
         $lines = [];
         foreach ($items as $i => $itemId) {
@@ -122,6 +125,7 @@ final class DocumentFixing
                 'pweight' => self::num($pweights[$i] ?? 0),
                 'subtotal' => self::num($subtotals[$i] ?? 0),
                 'totalmaking' => self::num($makings[$i] ?? 0),
+                'stone_value' => self::num($stones[$i] ?? 0),
             ];
         }
 
@@ -198,7 +202,7 @@ final class DocumentFixing
     }
 
     /**
-     * Pure weight and metal value of the lines per metal, in Metal::all() order.
+     * Pure weight and metal value (subtotal − making − stones) of the lines per metal, in Metal::all() order.
      *
      * @param  iterable<array<string, mixed>>  $lines
      * @return array<int, array{pweight: float, amount: float}>
@@ -214,7 +218,7 @@ final class DocumentFixing
             $metal = Metal::ofItem($itemId);
             $sums[$metal]['pweight'] = ($sums[$metal]['pweight'] ?? 0.0) + self::num($line['pweight'] ?? 0);
             $sums[$metal]['amount'] = ($sums[$metal]['amount'] ?? 0.0)
-                + self::num($line['subtotal'] ?? 0) - self::num($line['totalmaking'] ?? 0);
+                + self::num($line['subtotal'] ?? 0) - self::num($line['totalmaking'] ?? 0) - self::num($line['stone_value'] ?? 0);
         }
 
         return array_intersect_key(array_replace(array_fill_keys(array_keys(Metal::all()), null), $sums), $sums);

@@ -2,19 +2,20 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Exceptions\SupplierCreditException;
 use App\Models\BillNumber;
 use App\Support\BillImport;
+use App\Support\BillMetalRate;
 use App\Support\BillReference;
+use App\Support\BillStones;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
+use App\Support\DocumentMetal;
 use App\Support\FormOnce;
 use App\Support\HedgeFixing;
+use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\MakingVat;
-use App\Support\BillMetalRate;
-use App\Support\DocumentMetal;
 use App\Support\Metal;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
@@ -77,6 +78,10 @@ class Enterbill1Controller extends PageController
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
         ClassicDocumentInput::normalize($request, 'bill', 'exchangerateenterbill');
+        // stones (App\Support\BillStones): the pieces' stone weights add up to their line's
+        if (($stoneError = BillStones::requestError($request)) !== null) {
+            return swal_redirect('Please try again !', $stoneError)->withInput();
+        }
 
         $branch = $request->query('branch');
         validatepermission(Legacy::sessionBranch(), $branch);
@@ -151,12 +156,14 @@ class Enterbill1Controller extends PageController
                     'total' => (float) $request->input('totalamountshow', 0),
                     'purchaser' => $request->input('billpurchaser'),
                     'supplier_credit' => $suppliercredit,
+                    ...BillStones::requestTotals($request), // stones (App\Support\Stones)
                     'creator' => $userid,
                     'branch' => $enterbillbranch,
                     'metal_type_id' => $billmetal,
                 ]);
 
                 for ($i = 0; $i < count($item_id); $i++) {
+                    $lineStones = BillStones::requestLine($request, $i); // stone_weight / stone_rate / stone_value
                     $bill_id_details = DB::table('tbl_bill_details')->insertGetId([
                         'bill_id' => $bill_id,
                         'item_id' => $item_id[$i],
@@ -171,16 +178,18 @@ class Enterbill1Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $enterbillbranch,
-                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                    ] + $lineStones + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
+                        $pieceStones = BillStones::requestPieceWeights($request, BillStones::requestPieceKeys($request, $i), $lineStones['stone_weight']);
                         foreach (array_keys($dproductid, $item_id[$i]) as $x) {
                             if ($i != ($countrowtypes[$x] ?? null)) {
                                 continue;
                             }
 
                             $in_type = 1;
-                            $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
+                            // the piece's pure weight from its net weight, its stones and their cost (App\Support\BillStones)
+                            $pieceColumns = BillStones::pieceColumns($dgweight[$x] ?? 0, $pieceStones[$x] ?? 0.0, $productpurity[$i] ?? 0, $lineStones['stone_rate']);
 
                             $barcodeid = DB::table('tbl_item_barcode')->insertGetId([
                                 'in_type' => $in_type,
@@ -191,7 +200,9 @@ class Enterbill1Controller extends PageController
                                 'purity' => (float) ($productpurity[$i] ?? 0),
                                 'gweight' => (float) ($dgweight[$x] ?? 0),
                                 'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
-                                'pweight' => $pweight,
+                                'pweight' => $pieceColumns['pweight'],
+                                'stone_weight' => $pieceColumns['stone_weight'],
+                                'stone_value' => $pieceColumns['stone_value'],
                                 'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $enterbillbranch,
                             ]);
@@ -227,6 +238,7 @@ class Enterbill1Controller extends PageController
                                 'branch' => $enterbillbranch,
                             ]);
                         }
+                        BillStones::stockIn((int) $item_id[$i], (int) $enterbillbranch, $lineStones['stone_weight'], $lineStones['stone_rate']); // App\Support\StoneStock
                     }
                 }
 

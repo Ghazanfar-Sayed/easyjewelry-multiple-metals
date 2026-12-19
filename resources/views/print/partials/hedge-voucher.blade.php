@@ -153,6 +153,39 @@
             </tr>
         </table>
 
+        {{-- the document's stones (App\Support\Stones), apart from the fixing above: only when it has some --}}
+        @if (! empty($hv['stones']))
+            <table class="hv-table" data-hedge-voucher-stones>
+                <tr style="border-bottom:1px solid black;background-color:grey">
+                    <td><strong>{{ pt('Desc') }}</strong></td>
+                    <td><strong>{{ pt('Gross Weight') }}</strong></td>
+                    <td><strong>{{ pt('Stone Weight') }}</strong></td>
+                    <td><strong>{{ pt('Net Weight') }}</strong></td>
+                    <td><strong>{{ pt('Stone Rate') }} ({{ $hv['stones']['rate_currency'] }}/{{ pt('g') }})</strong></td>
+                    <td><strong>{{ pt('Stone Value') }} ({{ $hv['stones']['currency'] }})</strong></td>
+                </tr>
+                @foreach ($hv['stones']['rows'] as $hvStone)
+                    <tr>
+                        <td>{{ $hvStone['desc'] }}</td>
+                        <td>{{ number_format($hvStone['gweight'], $hvWeightAccuracy) }}</td>
+                        <td>{{ number_format($hvStone['stone_weight'], $hvWeightAccuracy) }}</td>
+                        <td>{{ number_format($hvStone['net_weight'], $hvWeightAccuracy) }}</td>
+                        <td>{{ number_format($hvStone['stone_rate'], $hvAmountAccuracy) }}</td>
+                        <td>{{ number_format($hvStone['stone_value'], $hvAmountAccuracy) }}</td>
+                    </tr>
+                @endforeach
+                <tr style="border-bottom:1px solid black;background-color:grey">
+                    <td><strong>{{ pt('Total') }}</strong></td>
+                    <td>{{ number_format($hv['stones']['gweight'], $hvWeightAccuracy) }}</td>
+                    <td>{{ number_format($hv['stones']['stone_weight'], $hvWeightAccuracy) }}</td>
+                    <td>{{ number_format($hv['stones']['net_weight'], $hvWeightAccuracy) }}</td>
+                    <td></td>
+                    <td>{{ number_format($hv['stones']['stone_value'], $hvAmountAccuracy) }}</td>
+                </tr>
+            </table>
+            <br>
+        @endif
+
         {{-- the footer: the net effect of the whole document with its hedge on the party (DocumentHedgeVoucher::net()),
              the figures its statement ends with for this document, not the fixing's own debit / credit --}}
         <table class="hv-table" data-hedge-voucher-net>

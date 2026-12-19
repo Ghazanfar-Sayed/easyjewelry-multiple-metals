@@ -9,6 +9,7 @@ use App\Support\ChequePayment;
 use App\Support\Metal;
 use App\Support\OpeningPricing;
 use App\Support\PaymentRate;
+use App\Support\Stones;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -23,9 +24,10 @@ use Illuminate\Support\Facades\DB;
  * columns always agree. A positive figure is a Debit, a negative one a Credit, the same sign both
  * helpers already use (an account or a party with a positive balance has money in / owes us).
  *
- *   Sales invoice      Dr party            Cr Sales — Metal (Fix only), Sales — Making, VAT, Round Off
+ *   Sales invoice      Dr party            Cr Sales — Metal (Fix only), Sales — Making, Sales — Stones,
+ *                                                         VAT, Round Off
  *   Purchase return    Dr party            Cr Purchase Returns — Metal / Making, VAT, Round Off
- *   Bill               Cr party            Dr Purchases — Metal (Fix only) / Making, VAT, Round Off
+ *   Bill               Cr party            Dr Purchases — Metal (Fix only) / Making / Stones, VAT, Round Off
  *   Sales return       Cr party            Dr Sales Returns — Metal / Making, VAT, Round Off
  *   Metal fixing       sell: Dr party      Cr Metal Fixing — Sell     (buy: the other way round)
  *   Position           buy: Cr party       Dr Gold Positions          (sell and closing reverse it)
@@ -48,12 +50,16 @@ use Illuminate\Support\Facades\DB;
  * account (App\Models\Account), which posts nothing itself; $partyDetail lists them one by one.
  *
  * Gold and making are split exactly like App\Services\TradingProfitService (Fix: gold =
- * subtotal − subtotalmaking, making = subtotalmaking; Unfix: making only), so the Sales lines
+ * subtotal − subtotalmaking − totalstonevalue, making = subtotalmaking; Unfix: making only), so the Sales lines
  * are the figures of the Profit & Loss Statement for the same period. The Purchases lines are not:
  * the statement's purchase side is priced gold only, while the books also carry the Unfix
  * purchases and the making paid. VAT is the
  * figure the VAT reports use (Fix: total − subtotal + roundoff, Unfix: totalmaking −
- * subtotalmaking, cheques: their vat column), so the expense accounts are VAT-free here.
+ * subtotalmaking − totalstonevalue, cheques: their vat column), so the expense accounts are VAT-free here.
+ *
+ * Stones (App\Support\Stones): the stone value of a bill / invoice (totalstonevalue, Fix or Unfix) is
+ * its own line, Purchases — Stones / Sales — Stones, apart from the metal and the making, never taxed.
+ * The header totalmaking already carries it, so the party moves exactly as before.
  *
  * Amounts convert to the base currency with the document's own exchangerate where it has one
  * (invoices, bills, returns, fixings, cheques, journals) and with today's rate of the currency
@@ -124,11 +130,14 @@ class TrialBalanceService
         'retained_earnings' => ['Retained Earnings', 73, false],
         'sales_gold' => ['Sales — Metal', 80, true],
         'sales_making' => ['Sales — Making', 81, true],
+        // same order as the making line: the label puts it right after it ("Making" < "Stones")
+        'sales_stone' => ['Sales — Stones', 81, true],
         'sales_return_gold' => ['Sales Returns — Metal', 82, true],
         'sales_return_making' => ['Sales Returns — Making', 83, true],
         'fixing_sell' => ['Metal Fixing — Sell', 84, true],
         'purchase_gold' => ['Purchases — Metal', 90, true],
         'purchase_making' => ['Purchases — Making', 91, true],
+        'purchase_stone' => ['Purchases — Stones', 91, true],
         'purchase_return_gold' => ['Purchase Returns — Metal', 92, true],
         'purchase_return_making' => ['Purchase Returns — Making', 93, true],
         'fixing_buy' => ['Metal Fixing — Buy', 94, true],
@@ -140,14 +149,16 @@ class TrialBalanceService
     ];
 
     /**
-     * The four party documents: table => [type column, party sign, gold line, making line].
-     * The sign is +1 where the document debits the party (fetchpartbals() adds it).
+     * The four party documents: table => [type column, party sign, gold line, making line, stone line].
+     * The sign is +1 where the document debits the party (fetchpartbals() adds it). The returns carry
+     * no stones yet (their totalstonevalue stays 0): no stone line of their own, so should one ever
+     * carry a stone value it posts with the making (untaxed, the party still balances).
      */
     private const DOCUMENTS = [
-        'tbl_invoice' => ['invoicetype', 1, 'sales_gold', 'sales_making'],
-        'tbl_purchase_return' => ['purchasereturntype', 1, 'purchase_return_gold', 'purchase_return_making'],
-        'tbl_bill' => ['billtype', -1, 'purchase_gold', 'purchase_making'],
-        'tbl_sales_return' => ['salesreturntype', -1, 'sales_return_gold', 'sales_return_making'],
+        'tbl_invoice' => ['invoicetype', 1, 'sales_gold', 'sales_making', 'sales_stone'],
+        'tbl_purchase_return' => ['purchasereturntype', 1, 'purchase_return_gold', 'purchase_return_making', null],
+        'tbl_bill' => ['billtype', -1, 'purchase_gold', 'purchase_making', 'purchase_stone'],
+        'tbl_sales_return' => ['salesreturntype', -1, 'sales_return_gold', 'sales_return_making', null],
     ];
 
     /** FTA plan F14: the party documents in the ledger: table => [source type (FAF), label, id column]. */
@@ -470,7 +481,7 @@ class TrialBalanceService
     /** Invoices, bills and both returns: the party against sales / purchases, VAT and round off. */
     private function documents(): void
     {
-        foreach (self::DOCUMENTS as $table => [$type, $sign, $goldLine, $makingLine]) {
+        foreach (self::DOCUMENTS as $table => [$type, $sign, $goldLine, $makingLine, $stoneLine]) {
             $rate = 'coalesce(exchangerate, 1)';
             $fix = "{$type} = 2";
             $unfix = "{$type} = 1";
@@ -482,24 +493,28 @@ class TrialBalanceService
                     // what fetchpartbals() moves the party by: the total of a Fix document, the
                     // making of an Unfix one
                     'party' => "(case when {$fix} then coalesce(total, 0) when {$unfix} then coalesce(totalmaking, 0) else 0 end) * {$rate}",
-                    'gold' => "(case when {$fix} then coalesce(subtotal, 0) - coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
+                    // the metal: the subtotal less the making and the stones (App\Support\Stones)
+                    'gold' => "(case when {$fix} then coalesce(subtotal, 0) - coalesce(subtotalmaking, 0) - coalesce(totalstonevalue, 0) else 0 end) * {$rate}",
                     'making' => "(case when {$fix} or {$unfix} then coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
+                    'stone' => "(case when {$fix} or {$unfix} then coalesce(totalstonevalue, 0) else 0 end) * {$rate}",
+                    // an Unfix header's totalmaking = making + its VAT + the (untaxed) stones
                     'vat' => "(case when {$fix} then coalesce(total, 0) - coalesce(subtotal, 0) + coalesce(roundoff, 0)"
-                        ." when {$unfix} then coalesce(totalmaking, 0) - coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
+                        ." when {$unfix} then coalesce(totalmaking, 0) - coalesce(subtotalmaking, 0) - coalesce(totalstonevalue, 0) else 0 end) * {$rate}",
                     'roundoff' => "(case when {$fix} then coalesce(roundoff, 0) else 0 end) * {$rate}",
                 ],
                 ['party' => 'party'],
                 self::SOURCES[$table],
             );
 
-            // party = gold + making + vat − roundoff, so the contra lines take exactly what the
-            // party was moved by
+            // party = gold + making + stone + vat − roundoff, so the contra lines take exactly what
+            // the party was moved by
             foreach ($rows as $row) {
                 $this->post('party:'.(int) $row['party'], $row['v']['party'], $sign);
                 // ledger mode with the metal breakdown: the document's other-metal part of the line
                 $metals = $this->metals && $this->ledger && isset($row['_id']) ? ($this->docMetals[$table][(int) $row['_id']] ?? []) : null;
                 $this->post($goldLine, $row['v']['gold'], -$sign, 1, $metals);
                 $this->post($makingLine, $row['v']['making'], -$sign);
+                $this->post($stoneLine ?? $makingLine, $row['v']['stone'], -$sign);
                 $this->post('vat', $row['v']['vat'], -$sign);
                 $this->post('round_off', $row['v']['roundoff'], $sign);
             }
@@ -1241,8 +1256,9 @@ class TrialBalanceService
 
     /**
      * The metal breakdown (build() / ledger() $metals): the value of every Fix document's lines whose
-     * item is of a metal other than Gold — line subtotal − line making, at the document's rate, the
-     * same split as the header's gold = subtotal − subtotalmaking — per document and per account.
+     * item is of a metal other than Gold — line subtotal − line making − line stones, at the document's
+     * rate, the same split as the header's gold = subtotal − subtotalmaking − totalstonevalue — per
+     * document and per account.
      * Gold is what is left of the account (or the line), so it also takes the header-only money (a
      * header discount, lines without an item) as App\Services\TradeReportMetal does, and the parts
      * always add up to the account exactly.
@@ -1256,7 +1272,7 @@ class TrialBalanceService
 
         foreach (self::DOCUMENTS as $table => [$type, $sign, $goldLine]) {
             [$details, $header] = self::DETAILS[$table];
-            $value = '(coalesce(d.subtotal, 0) - coalesce(d.totalmaking, 0)) * coalesce(h.exchangerate, 1)';
+            $value = Stones::lineMetalSql('d').' * coalesce(h.exchangerate, 1)';
 
             $rows = branch_scope(
                 DB::table($table.' as h')

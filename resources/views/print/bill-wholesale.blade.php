@@ -242,12 +242,20 @@
         </div>
         <br>
 
+        {{-- stones (App\Support\Stones): their columns only on a bill that has some, so others print as before;
+             the metal amount and the making amount leave the stone value out (the header totalmaking carries it) --}}
+        @php($hasStones = \App\Support\BillStones::shown($rowbill, $billdetails))
+        @php($stonetotal = (float) ($rowbill->totalstonevalue ?? 0))
         <table>
 
             <tr style="border-bottom :1px solid black;background-color:grey">
                 <td><strong>{{ pt('S/N') }}</strong></td>
                 <td><strong>{{ pt('Desc') }}</strong></td>
                 <td><strong>{{ pt('Gross Weight') }}</strong></td>
+                @if ($hasStones)
+                    <td><strong>{{ pt('Stone Weight') }}</strong></td>
+                    <td><strong>{{ pt('Stone Value') }}</strong></td>
+                @endif
                 <td><strong>{{ pt('Purity') }}</strong></td>
                 <td><strong>{{ pt('Pure Weight') }}</strong></td>
                 <td><strong>{{ pt('Metal Amount') }}</strong></td>
@@ -262,9 +270,13 @@
                     <td>{{ $loop->iteration }}</td>
                     <td>{{ $rowbilldetails->description }}</td>
                     <td>{{ number_format((float) $rowbilldetails->gweight, $weightaccuracy) }}</td>
+                    @if ($hasStones)
+                        <td>{{ number_format((float) ($rowbilldetails->stone_weight ?? 0), $weightaccuracy) }}</td>
+                        <td>{{ number_format((float) ($rowbilldetails->stone_value ?? 0), $amountaccuracy) }}</td>
+                    @endif
                     <td>{{ number_format((float) $rowbilldetails->purity, $weightaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->pweight, $weightaccuracy) }}</td>
-                    <td>{{ \App\Support\NoGoldValue::of($rowbill) ? '—' : number_format((float) $rowbilldetails->subtotal - (float) $rowbilldetails->totalmaking, $amountaccuracy) }}</td>
+                    <td>{{ \App\Support\NoGoldValue::of($rowbill) ? '—' : number_format((float) $rowbilldetails->subtotal - (float) $rowbilldetails->totalmaking - (float) ($rowbilldetails->stone_value ?? 0), $amountaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->unitmaking, $amountaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->totalmaking, $amountaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->vat, $amountaccuracy) }}</td>
@@ -284,25 +296,33 @@
                     <td></td>
                     <td></td>
                     <td></td>
+                    @if ($hasStones)
+                        <td></td>
+                        <td></td>
+                    @endif
                 </tr>
             @endfor
 
             <tr style="border-bottom :1px solid black;background-color:grey">
                 <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                 <td>{{ number_format((float) $rowbill->totalgweight, $weightaccuracy) }}</td>
+                @if ($hasStones)
+                    <td>{{ number_format((float) ($rowbill->totalstoneweight ?? 0), $weightaccuracy) }}</td>
+                    <td>{{ number_format($stonetotal, $amountaccuracy) }}</td>
+                @endif
                 <td></td>
                 <td>{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
-                <td>{{ \App\Support\NoGoldValue::of($rowbill) ? '—' : number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }}</td>
+                <td>{{ \App\Support\NoGoldValue::of($rowbill) ? '—' : number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking - $stonetotal, $amountaccuracy) }}</td>
                 <td></td>
                 <td>{{ number_format((float) $rowbill->subtotalmaking, $amountaccuracy) }}</td>
                 <td>{{ number_format((float) $rowbill->vat, $amountaccuracy) }}</td>
-                <td>{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }}</td>
+                <td>{{ number_format((float) $rowbill->totalmaking - $stonetotal, $amountaccuracy) }}</td>
             </tr>
 
             {{-- The sales sheet prints the UAE reverse-charge declaration here; a purchase bill is
                  not our tax invoice, so the cell stays blank as in bill.php. --}}
             <tr style="border:0px">
-                <td colspan="7" rowspan="7" style="width:60%;padding:1%;font-size:8px;line-height: 15px;"></td>
+                <td colspan="{{ $hasStones ? 9 : 7 }}" rowspan="{{ $hasStones ? 8 : 7 }}" style="width:60%;padding:1%;font-size:8px;line-height: 15px;"></td>
             </tr>
 
             <tr>
@@ -317,12 +337,19 @@
 
             <tr style="border:0px">
                 <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Making Amount') }} </strong></td>
-                <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowbill->totalmaking - $stonetotal, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
+
+            @if ($hasStones)
+                <tr style="border:0px">
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Stone Value') }} </strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($stonetotal, $amountaccuracy) }} {{ $currencyabb }}</td>
+                </tr>
+            @endif
 
             <tr style="border:0px">
                 <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Metal Amount') }} </strong></td>
-                <td colspan="1" style="border-bottom:1px solid black;">{{ \App\Support\NoGoldValue::of($rowbill) ? '—' : number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                <td colspan="1" style="border-bottom:1px solid black;">{{ \App\Support\NoGoldValue::of($rowbill) ? '—' : number_format((float) $rowbill->subtotal - (float) $rowbill->subtotalmaking - $stonetotal, $amountaccuracy) }} {{ $currencyabb }}</td>
             </tr>
 
             <tr style="border:0px">

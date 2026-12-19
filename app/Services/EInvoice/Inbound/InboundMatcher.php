@@ -8,6 +8,7 @@ use App\Support\ClosingDate;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
 use App\Support\PostedDocument;
+use App\Support\Stones;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -635,7 +636,8 @@ class InboundMatcher
         if ($type === PostedDocument::EXPENSE) {
             $q->selectRaw('h.subtotal as m_net, h.total - h.subtotal as m_vat, h.total as m_total, h.memo as m_ref');
         } else {
-            $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) else 0 end)";
+            // Unfix: the VAT on the making, never the stones (App\Support\Stones)
+            $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else ".Stones::makingVatSql('h').' end) else 0 end)';
             $ref = 'h.'.self::REF_COLUMNS[$type];
             // Fix: its total; Unfix: its total making (a hedged one's metal value is in its fixing: App\Support\HedgeFixing)
             $total = "(case when h.{$fixColumn} = 2 then h.total else h.totalmaking end)";

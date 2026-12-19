@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BillStones;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,6 @@ class ViewbillController extends PageController
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
 
         // 'branch' is clobbered by the global view composer (Legacy::vars()), so the bill branch travels as $pagebranch too
-        return view('pages.viewbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch] + EditbillController::billMetalVars($roweditbill));
+        return view('pages.viewbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch, 'piecestones' => BillStones::pieceStonesOf((int) $id)] + EditbillController::billMetalVars($roweditbill));
     }
 }

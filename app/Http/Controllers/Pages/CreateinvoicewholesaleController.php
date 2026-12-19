@@ -18,6 +18,7 @@ use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
 use App\Support\NoGoldValue;
+use App\Support\StoneStock;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -152,6 +153,7 @@ class CreateinvoicewholesaleController extends PageController
                     'totalquantity' => (float) $request->input('totalquantityshow', 0),
                     'totalgweight' => (float) $request->input('totalgweightshow', 0),
                     'totalpweight' => (float) $request->input('totalpweightshow', 0),
+                    ...ClassicInvoiceInput::stoneTotals($request), // stones (App\Support\Stones): totalstoneweight / totalstonevalue
                     'subtotalmaking' => $subtotalmaking,
                     'totalmaking' => $totalmaking,
                     'subtotal' => (float) $request->input('subtotalamountshow', 0),
@@ -188,7 +190,7 @@ class CreateinvoicewholesaleController extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $createinvoicebranch,
-                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                    ] + ClassicInvoiceInput::stoneColumns($request, $i) + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         $out_type = 2;
@@ -227,6 +229,8 @@ class CreateinvoicewholesaleController extends PageController
                                 'branch' => $createinvoicebranch,
                             ]);
                         }
+                        // the stones sold leave the non-barcode stock at its average cost (App\Support\StoneStock)
+                        StoneStock::out((int) ($item_ids[$i] ?? 0), (int) $createinvoicebranch, ClassicInvoiceInput::stoneColumns($request, $i)['stone_weight']);
                     }
                 }
 

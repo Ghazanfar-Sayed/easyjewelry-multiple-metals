@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Pages;
 
 use App\Filament\Pages\Reports\VatReportDetail;
 use App\Services\VatRegisterService;
+use App\Support\Attachments;
 use App\Support\Legacy;
+use App\Support\Stones;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +57,7 @@ class VatreportdetailController extends PageController
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
                     if ($row->invoicetype == 1) {
-                        $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
+                        $vat_credit = Stones::makingVat($row) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_credit = ((float) $row->total - (float) $row->subtotal + (float) $row->roundoff) * (float) $row->exchangerate;
@@ -83,11 +85,11 @@ class VatreportdetailController extends PageController
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
-                    $attachmentcount = \App\Support\Attachments::count(3, $row->id); // the bill's files (attachments/bills/<id>)
+                    $attachmentcount = Attachments::count(3, $row->id); // the bill's files (attachments/bills/<id>)
                     $attachmentbtncolor = ($attachmentcount == 0) ? "<span class='badge badge-danger'>No Attachment</span>" : '';
 
                     if ($row->billtype == 1) {
-                        $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking + (float) $row->roundoff) * (float) $row->exchangerate;
+                        $vat_debit = (Stones::makingVat($row) + (float) $row->roundoff) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_debit = ((float) $row->total - (float) $row->subtotal) * (float) $row->exchangerate;
@@ -117,7 +119,7 @@ class VatreportdetailController extends PageController
 
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
-                    $attachmentcount = \App\Support\Attachments::count(2, $row->id); // the expense's files (attachments/expenses/<id>)
+                    $attachmentcount = Attachments::count(2, $row->id); // the expense's files (attachments/expenses/<id>)
                     $attachmentbtncolor = ($attachmentcount == 0) ? "<span class='badge badge-danger'>No Attachment</span>" : '';
 
                     $vat_debit = ((float) $row->total - (float) $row->subtotal) * (float) $row->exchangerate;
@@ -166,7 +168,7 @@ class VatreportdetailController extends PageController
                 foreach ($stmt as $row) {
                     $vat_credit = 0;
                     if ($row->salesreturntype == 1) {
-                        $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
+                        $vat_debit = Stones::makingVat($row) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_debit = ((float) $row->total - (float) $row->subtotal + (float) $row->roundoff) * (float) $row->exchangerate;
@@ -194,7 +196,7 @@ class VatreportdetailController extends PageController
                 foreach ($stmt as $row) {
                     $vat_debit = 0;
                     if ($row->purchasereturntype == 1) {
-                        $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
+                        $vat_credit = Stones::makingVat($row) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_credit = ((float) $row->total - (float) $row->subtotal + (float) $row->roundoff) * (float) $row->exchangerate;

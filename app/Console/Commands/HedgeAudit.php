@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Support\BalanceCache;
 use App\Support\HedgeFixing;
+use App\Support\Stones;
 use App\Support\TaxCodeOverride;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
@@ -105,13 +106,14 @@ class HedgeAudit extends Command
             $right = HedgeFixing::type($kind, $type);
             $name = ($type === HedgeFixing::FIX ? 'Fix' : 'Unfix').' + Hedge';
             // what the fixed pages store on a taxed hedged document (Unfix or Fix): each line's VAT on its making
-            // only (none on a line without VAT), the total making = making + that VAT (App\Support\MakingVat)
+            // only (none on a line without VAT), the total making = making + that VAT + the untaxed stones
+            // (App\Support\MakingVat, App\Support\Stones)
             $ruleMaking = (float) $document->totalmaking;
             $ruleVat = (float) $document->vat;
             $lineCount = 1;
             if (HedgeFixing::vatOnMaking($type, $document->{$hedgeColumn}) && (int) $document->{$bill ? 'billtax' : 'invoicetax'} === 1) {
-                $lines = DB::table($detailTable)->where($link, $document->id)->get(['totalmaking', 'vat']);
-                $ruleMaking = TaxCodeOverride::totalMaking($lines, (float) $document->subtotalmaking, true);
+                $lines = DB::table($detailTable)->where($link, $document->id)->get(['totalmaking', 'vat', 'stone_value']);
+                $ruleMaking = TaxCodeOverride::totalMaking($lines, (float) $document->subtotalmaking, true) + Stones::sum($lines);
                 $lineCount = max(1, $lines->count());
                 $ruleVat = (float) $lines->sum(fn ($l) => abs((float) $l->vat) >= 0.005 ? round((float) $l->totalmaking * $vatRate / 100, 2) : 0.0);
             }

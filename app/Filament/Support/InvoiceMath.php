@@ -6,6 +6,7 @@ use App\Support\HedgeFixing;
 use App\Support\InvoiceMetalRate;
 use App\Support\MakingVat;
 use App\Support\NoGoldValue;
+use App\Support\Stones;
 use App\Support\TaxCodeOverride;
 
 /**
@@ -46,6 +47,13 @@ use App\Support\TaxCodeOverride;
  *   subtotal     = (total + vat% × metalvalue) / (1 + vat%)               (typing total)
  * The wholesale formula already taxes the making only.
  *
+ * Stones (App\Support\Stones): a line's stone_weight comes off its gross weight (pweight = (gweight −
+ * stone_weight) × purity), its stone_value = stone_weight × stone_rate / exchangerate is part of the subtotal
+ * apart from the metal and the making, and is never taxed:
+ *   retail       totalmaking = subtotal − metalvalue − stone_value ; vat = (subtotal − stone_value) × vat%
+ *                (typing total: subtotal = (total + vat% × stone_value) / (1 + vat%))
+ *   wholesale    subtotal = (totalmaking + metalvalue + stone_weight × stone_rate) / exchangerate (VAT on the making)
+ *
  * Metal rate conversion (both pages): metalgrate = (metalozrate / grams_per_ounce) ×
  * metalexchangerate and the reverse, with the plain 31.1035 (cfg('grams_per_ounce')):
  * grams_per_ounce_rate already holds the USD → AED conversion, so the legacy JS that divided by
@@ -58,7 +66,7 @@ class InvoiceMath
     public const WHOLESALE = 'wholesale';
 
     /** Line fields the formulas derive (everything else on a line is user/picker input). */
-    public const COMPUTED_LINE_FIELDS = ['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'];
+    public const COMPUTED_LINE_FIELDS = ['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total', 'stone_value'];
 
     // ---------------------------------------------------------------- config
 
@@ -198,31 +206,31 @@ class InvoiceMath
      * $metalvalue overrides the pure-weight formula with the line's karat rate when that karat
      * carries one (App\Filament\Support\KaratPricing).
      */
-    public static function retailMaking(mixed $subtotal, mixed $pweight, mixed $gweight, mixed $metalozrate, mixed $exchangerate, ?float $metalvalue = null): array
+    public static function retailMaking(mixed $subtotal, mixed $pweight, mixed $gweight, mixed $metalozrate, mixed $exchangerate, ?float $metalvalue = null, float $stoneValue = 0.0): array
     {
         $metalvalue ??= self::retailMetalValue($pweight, $metalozrate, $exchangerate);
 
-        $totalmaking = self::amount(self::num($subtotal) - $metalvalue);
+        $totalmaking = self::amount(self::num($subtotal) - $metalvalue - $stoneValue);
         $unitmaking = self::amount(self::div($totalmaking, self::num($gweight)));
 
         return [$unitmaking, $totalmaking];
     }
 
-    /** [subtotal, vat, total] when the subtotal was typed. */
-    public static function amountsFromSubtotal(mixed $subtotal, float $vatPercent): array
+    /** [subtotal, vat, total] when the subtotal was typed ($stoneValue: the line's untaxed stones). */
+    public static function amountsFromSubtotal(mixed $subtotal, float $vatPercent, float $stoneValue = 0.0): array
     {
         $subtotal = self::amount($subtotal);
-        $vat = self::amount($subtotal * ($vatPercent / 100));
+        $vat = self::amount(($subtotal - $stoneValue) * ($vatPercent / 100));
         $total = self::amount($vat + $subtotal);
 
         return [$subtotal, $vat, $total];
     }
 
-    /** [subtotal, vat, total] when the total was typed. */
-    public static function amountsFromTotal(mixed $total, float $vatPercent): array
+    /** [subtotal, vat, total] when the total was typed ($stoneValue: the line's untaxed stones). */
+    public static function amountsFromTotal(mixed $total, float $vatPercent, float $stoneValue = 0.0): array
     {
         $total = self::amount($total);
-        $subtotal = self::amount($total / (1 + ($vatPercent / 100)));
+        $subtotal = self::amount(($total + ($vatPercent / 100) * $stoneValue) / (1 + ($vatPercent / 100)));
         $vat = self::amount($total - $subtotal);
 
         return [$subtotal, $vat, $total];
@@ -250,12 +258,12 @@ class InvoiceMath
         return self::amount(self::div(self::num($totalmaking), self::num($gweight)));
     }
 
-    /** Wholesale: [subtotal, vat, total] from the total making. */
-    public static function wholesaleAmounts(mixed $totalmaking, mixed $pweight, mixed $metalozrate, mixed $metalexchangerate, mixed $exchangerate, float $vatPercent, ?float $metalvalue = null): array
+    /** Wholesale: [subtotal, vat, total] from the total making ($stoneBase: the line's stones in the base currency, untaxed). */
+    public static function wholesaleAmounts(mixed $totalmaking, mixed $pweight, mixed $metalozrate, mixed $metalexchangerate, mixed $exchangerate, float $vatPercent, ?float $metalvalue = null, float $stoneBase = 0.0): array
     {
         $totalmaking = self::num($totalmaking);
         $metalvalue ??= self::wholesaleMetalValue($pweight, $metalozrate, $metalexchangerate);
-        $subtotal = self::amount(self::div($totalmaking + $metalvalue, self::num($exchangerate)));
+        $subtotal = self::amount(self::div($totalmaking + $metalvalue + $stoneBase, self::num($exchangerate)));
         // the making is in the base currency like the metal value, so its VAT is converted to the
         // document currency of the subtotal and total (FTA plan F4; the same for AED documents)
         $vat = self::amount(self::div($totalmaking, self::num($exchangerate)) * ($vatPercent / 100));
@@ -340,22 +348,27 @@ class InvoiceMath
         if ($mode === self::RETAIL && $trigger === 'unitmaking') {
             $making = self::wholesaleTotalMaking($row['unitmaking'] ?? 0, $row['gweight'] ?? 0);
             $priced = self::recomputeLine($row, $header, self::RETAIL);
+            // the metal and the stones of the line (subtotal − making), the making typed on top
             $metalvalue = self::num($priced['subtotal']) - self::num($priced['totalmaking']);
             $row['subtotal'] = self::fmtAmount(self::amount($metalvalue + $making));
             $trigger = null;
         }
+
+        // stones come off the gross weight; their value is apart from the metal and the making, untaxed (App\Support\Stones)
+        $stones = Stones::line($row, $header['exchangerate'] ?? 1);
+        $stoneValue = $stones['stone_value'];
 
         $vatPercent = self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null);
 
         // A barcode line starts with the barcode's stored pure weight; the legacy page only
         // replaced it by gweight × purity when one of those two inputs was edited.
         $keepStoredPweight = (int) ($row['barcodeable'] ?? 0) === 1
-            && ! in_array($trigger, ['gweight', 'purity'], true)
+            && ! in_array($trigger, ['gweight', 'purity', 'stone_weight'], true)
             && ($row['pweight'] ?? '') !== '' && ($row['pweight'] ?? null) !== null;
 
         $pweight = $keepStoredPweight
             ? self::weight($row['pweight'])
-            : self::pureWeight($row['gweight'] ?? 0, $row['purity'] ?? 0);
+            : self::pureWeight(Stones::netWeight($row['gweight'] ?? 0, $stones['stone_weight']), $row['purity'] ?? 0);
 
         if ($mode === self::WHOLESALE) {
             if ($trigger === 'totalmaking') {
@@ -370,28 +383,32 @@ class InvoiceMath
             // so the karat rate is not converted either (window.ejKaratValue, same pages)
             [$subtotal, $vat, $total] = self::wholesaleAmounts(
                 $totalmaking, $pweight, $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1, $vatPercent,
-                self::lineMetalValue($row, $header, null, $pweight)
+                self::lineMetalValue($row, $header, null, $pweight), Stones::baseValue($stones['stone_weight'], $stones['stone_rate'])
             );
         } elseif ($header['hedged'] ?? false) {
             // Hedge (Unfix or Fix): the VAT on the making only (see the class comment)
             $metalvalue = KaratPricing::forDocument($row, $header, $header['exchangerate'] ?? 1, $pweight)
                 ?? self::retailMetalValue($pweight, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1);
             $subtotal = $trigger === 'total'
-                ? self::amount((self::num($row['total'] ?? 0) + $vatPercent / 100 * $metalvalue) / (1 + $vatPercent / 100))
+                ? self::amount((self::num($row['total'] ?? 0) + $vatPercent / 100 * ($metalvalue + $stoneValue)) / (1 + $vatPercent / 100))
                 : self::amount($row['subtotal'] ?? 0);
-            [$unitmaking, $totalmaking] = self::retailMaking($subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $metalvalue);
+            [$unitmaking, $totalmaking] = self::retailMaking($subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $metalvalue, $stoneValue);
             $vat = self::amount($totalmaking * ($vatPercent / 100));
             $total = self::amount($subtotal + $vat);
         } else {
             [$subtotal, $vat, $total] = $trigger === 'total'
-                ? self::amountsFromTotal($row['total'] ?? 0, $vatPercent)
-                : self::amountsFromSubtotal($row['subtotal'] ?? 0, $vatPercent);
+                ? self::amountsFromTotal($row['total'] ?? 0, $vatPercent, $stoneValue)
+                : self::amountsFromSubtotal($row['subtotal'] ?? 0, $vatPercent, $stoneValue);
 
             [$unitmaking, $totalmaking] = self::retailMaking(
                 $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1,
-                self::lineMetalValue($row, $header, $header['exchangerate'] ?? 1, $pweight)
+                self::lineMetalValue($row, $header, $header['exchangerate'] ?? 1, $pweight), $stoneValue
             );
         }
+
+        $row['stone_weight'] = self::fmtWeight($stones['stone_weight']);
+        $row['stone_rate'] = (string) $stones['stone_rate'];
+        $row['stone_value'] = self::fmtAmount($stoneValue);
 
         $row['pweight'] = self::fmtWeight($pweight);
         $row['unitmaking'] = self::fmtAmount($unitmaking);
@@ -429,7 +446,8 @@ class InvoiceMath
                 [$subtotal, $vat, $total] = self::wholesaleAmounts(
                     $computed['totalmaking'], $computed['pweight'], $header['metalozrate'] ?? 0, $header['metalexchangerate'] ?? 0, $header['exchangerate'] ?? 1,
                     self::lineVatRate($header['invoicetax'] ?? 1, $row['taxable'] ?? null, $row['tax_code'] ?? null),
-                    self::lineMetalValue($row, $header, null, $computed['pweight'])
+                    self::lineMetalValue($row, $header, null, $computed['pweight']),
+                    Stones::baseValue($computed['stone_weight'], $computed['stone_rate'])
                 );
                 $computed['subtotal'] = self::fmtAmount($subtotal);
                 $computed['vat'] = self::fmtAmount($vat);
@@ -449,11 +467,11 @@ class InvoiceMath
     /**
      * The totals block (legacy totalcalc()).
      *
-     * @return array{quantity: float, gweight: float, pweight: float, subtotalmaking: float, subtotal: float, vat: float, total: float}
+     * @return array{quantity: float, gweight: float, pweight: float, subtotalmaking: float, subtotal: float, vat: float, total: float, totalstoneweight: float, totalstonevalue: float}
      */
     public static function totals(array $items, mixed $rounding, string $mode): array
     {
-        $quantity = $gweight = $pweight = $subtotalmaking = $subtotal = $vat = $total = 0.0;
+        $quantity = $gweight = $pweight = $subtotalmaking = $subtotal = $vat = $total = $stoneweight = $stonevalue = 0.0;
 
         foreach ($items as $row) {
             if (! is_array($row)) {
@@ -466,6 +484,8 @@ class InvoiceMath
             $subtotal += self::num($row['subtotal'] ?? 0);
             $vat += self::num($row['vat'] ?? 0);
             $total += self::num($row['total'] ?? 0);
+            $stoneweight += self::num($row['stone_weight'] ?? 0);
+            $stonevalue += self::num($row['stone_value'] ?? 0);
         }
 
         // Retail subtracted the rounding, the wholesale page added it.
@@ -481,6 +501,8 @@ class InvoiceMath
             'subtotal' => self::amount($subtotal),
             'vat' => self::amount($vat),
             'total' => self::amount($total),
+            'totalstoneweight' => self::weight($stoneweight),
+            'totalstonevalue' => self::amount($stonevalue),
         ];
     }
 
@@ -521,6 +543,8 @@ class InvoiceMath
         $data['totalquantity'] = $totals['quantity'];
         $data['totalgweight'] = $totals['gweight'];
         $data['totalpweight'] = $totals['pweight'];
+        $data['totalstoneweight'] = $totals['totalstoneweight'];
+        $data['totalstonevalue'] = $totals['totalstonevalue'];
         $data['subtotal'] = $totals['subtotal'];
         $data['vat'] = $totals['vat'];
         $data['total'] = $totals['total'];

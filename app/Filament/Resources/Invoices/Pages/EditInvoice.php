@@ -168,6 +168,10 @@ class EditInvoice extends EditRecord
                 'purity' => InvoiceMath::fmtWeight($row->purity),
                 'quantity' => (int) $row->quantity,
                 'gweight' => InvoiceMath::fmtWeight($row->gweight),
+                // the line's stones (App\Support\Stones)
+                'stone_weight' => InvoiceMath::fmtWeight($row->stone_weight ?? 0),
+                'stone_rate' => (string) (float) ($row->stone_rate ?? 0),
+                'stone_value' => InvoiceMath::fmtAmount($row->stone_value ?? 0),
                 'pweight' => InvoiceMath::fmtWeight($row->pweight),
                 'unitmaking' => InvoiceMath::fmtAmount($row->unitmaking),
                 'totalmaking' => InvoiceMath::fmtAmount($row->totalmaking),

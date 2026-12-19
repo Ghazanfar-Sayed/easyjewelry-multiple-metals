@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Log;
  *    currency, as the wholesale invoice page has always taxed it). A typed VAT / total that only differs
  *    by rounding is kept.
  *    The line's pricing (weights, making, subtotal) stays as entered: it is not tax.
+ *    Stones on a bill (App\Support\Stones): their value (stone weight × stone rate ÷ exchange rate) is worked
+ *    out again and put in productstonevalue[], a line taxed on its subtotal is taxed on subtotal − stones,
+ *    and a line with stones gets its pure weight from the net weight (gross − stones).
  */
 class ClassicDocumentInput
 {
@@ -136,6 +139,8 @@ class ClassicDocumentInput
         $postedTotal = array_values((array) $request->input('producttotal', []));
         // FTA plan R1.1: a tax code chosen for a line decides its VAT (checked by error())
         $codes = array_values((array) $request->input(TaxCodeOverride::CODE_FIELD, []));
+        // stones (App\Support\Stones, bills only): their value worked out again here, never taxed
+        $stones = $kind === 'bill' ? Stones::fromRequest($request, count($ids), $exchangeRate) : [];
 
         $lineVat = $lineTotal = [];
         foreach ($ids as $i => $id) {
@@ -145,7 +150,7 @@ class ClassicDocumentInput
             $base = match (true) {
                 $vatOnMaking, $hedged && $wholesale => InvoiceMath::num($makings[$i] ?? 0) / $exchangeRate,
                 $hedged => InvoiceMath::num($makings[$i] ?? 0),
-                default => $subtotal,
+                default => $subtotal - ($stones[$i]['stone_value'] ?? 0.0),
             };
             $vat = InvoiceMath::amount($base * $rate / 100);
             $total = InvoiceMath::amount($subtotal + $vat);
@@ -168,6 +173,10 @@ class ClassicDocumentInput
             'totalamountshow' => (string) InvoiceMath::amount($sum($lineTotal) - InvoiceMath::num($request->input('roundingamount', 0))),
         ];
 
+        if ($kind === 'bill') {
+            $merge += self::stoneFields($request, $stones);
+        }
+
         foreach (['vatamountshow', 'totalamountshow'] as $field) {
             if ($request->has($field) && abs(InvoiceMath::num($request->input($field)) - (float) $merge[$field]) > $tolerance) {
                 Log::warning('Classic '.$kind.': the posted '.$field.' was worked out again on the server', [
@@ -177,6 +186,38 @@ class ClassicDocumentInput
         }
 
         $request->merge($merge);
+    }
+
+    /**
+     * A bill's stone fields for the request (App\Support\Stones): each line's stone weight, rate and the value
+     * worked out on the server (MakingVat::requestLines() reads it), the pure weight of a line with stones from
+     * its net weight (gross − stones), and the header totals totalstoneweight / totalstonevalue.
+     *
+     * @param  list<array{stone_weight: float, stone_rate: float, stone_value: float}>  $stones
+     * @return array<string, mixed>
+     */
+    private static function stoneFields(Request $request, array $stones): array
+    {
+        $fields = [
+            Stones::REQUEST_FIELDS['stone_weight'] => array_map(fn (array $line): string => (string) $line['stone_weight'], $stones),
+            Stones::REQUEST_FIELDS['stone_rate'] => array_map(fn (array $line): string => (string) $line['stone_rate'], $stones),
+            Stones::REQUEST_FIELDS['stone_value'] => array_map(fn (array $line): string => (string) $line['stone_value'], $stones),
+        ] + array_map(fn (float $total): string => (string) $total, Stones::totals($stones));
+
+        if ((float) $fields['totalstoneweight'] > 0) {
+            $gross = array_values((array) $request->input('productgweight', []));
+            $purity = array_values((array) $request->input('productpurity', []));
+            $pure = array_values((array) $request->input('productpweight', []));
+            foreach ($stones as $i => $line) {
+                if ($line['stone_weight'] > 0) {
+                    $pure[$i] = (string) InvoiceMath::weight(Stones::netWeight($gross[$i] ?? 0, $line['stone_weight']) * InvoiceMath::num($purity[$i] ?? 0));
+                }
+            }
+            $fields['productpweight'] = $pure;
+            $fields['totalpweightshow'] = (string) InvoiceMath::weight(array_sum(array_map(fn ($weight) => InvoiceMath::num($weight), $pure)));
+        }
+
+        return $fields;
     }
 
     /** A real day as the pages post it (dd/mm/yyyy, or yyyy-mm-dd): todbdate() would roll 31/02 over to 03/03. */

@@ -4,7 +4,7 @@
 
 @php
     $prefix = strtolower($analysis::NOUN).'report';
-    $figures = ['qty', 'gweight', 'net', 'average'];
+    $figures = $analysis->withStones(['qty', 'gweight', 'net', 'average']);
     $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
 @endphp
 

@@ -6,6 +6,8 @@
 @php($fta = \App\Support\TaxInvoice::ftaLayout()) {{-- ?format=fta: the FTA tax-invoice print; without it the existing layout --}}
 @section('print-document', '1')
 @php($showvat = PrintLocale::showVat($rowinvoice->vat))
+{{-- Stones (App\Support\Stones): the Stone Wt / Stone Value columns and totals print only on an invoice with stones --}}
+@php($hasStones = (float) ($rowinvoice->totalstoneweight ?? 0) > 0 || collect($rows ?? [])->contains(fn ($r) => (float) ($r['details']->stone_weight ?? 0) > 0))
 
 @section('title'){{ $rowparty->party_name ?? '' }}@if ($rowinvoice->branch != 2) {{ pt('Invoice #:id', ['id' => $rowinvoice->id]) }}@endif @endsection
 @section('body-class', '')
@@ -240,6 +242,10 @@
                 <td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
                 <td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
+                @if ($hasStones)
+                <td style="text-align:center"><strong>{{ pt('Stone Wt') }}</strong></td>
+                <td style="text-align:center"><strong>{{ pt('Stone Value') }}</strong></td>
+                @endif
                 <td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
                 </tr>
 
@@ -255,6 +261,10 @@
                             <td style="text-align:center">{{ $rowinvoicedetails->description }}</td>
                             <td style="text-align:center">-</td>
                             <td style="text-align:center">-</td>
+                            @if ($hasStones)
+                            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_weight ?? 0), (int) $weight_accuracy) }} {{ pt('g') }}</td>
+                            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_value ?? 0), (int) $amount_accuracy) }}</td>
+                            @endif
                             <td style="text-align:center">{{ number_format((float) $rowinvoicedetails->total, (int) $amount_accuracy) }}</td>
                             </tr>
                     @else
@@ -263,6 +273,10 @@
                             <td style="text-align:center">{{ $rowinvoicedetails->description }}</td>
                             <td style="text-align:center">{{ $row['item']->karat ?? '' }}{{ pt('K') }}</td>
                             <td style="text-align:center">{{ number_format((float) $row['gweight'], (int) $weight_accuracy) }} {{ pt('g') }}</td>
+                            @if ($hasStones)
+                            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_weight ?? 0), (int) $weight_accuracy) }} {{ pt('g') }}</td>
+                            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_value ?? 0), (int) $amount_accuracy) }}</td>
+                            @endif
                             <td style="text-align:center">{{ number_format((float) $rowinvoicedetails->total, (int) $amount_accuracy) }}</td>
                             </tr>
                     @endif
@@ -276,11 +290,15 @@
                         <td ></td>
                         <td ></td>
                         <td ></td>
+                        @if ($hasStones)
+                        <td ></td>
+                        <td ></td>
+                        @endif
                         </tr>
                 @endwhile
 
                         <tr style="border:0px">
-                        <td colspan="3" rowspan="{{ $showvat ? 4 : 2 }}" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
+                        <td colspan="{{ $hasStones ? 5 : 3 }}" rowspan="{{ ($showvat ? 4 : 2) + ($hasStones ? 2 : 0) }}" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
                         <li>{{ pt('The original sale invoice is required for any exchange/refund.') }}</li>
                         <li>{{ pt('Jewelery can be exchanged within 7 days of purchase if in good condition and without signs of use.') }}</li>
                         <li>{{ pt('Within 7 days, a refund can be given if the jewelery has an evident manufacturing defect and is not repairable.') }}</li>
@@ -298,6 +316,18 @@
                         <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $totalgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
 
                         </tr>
+
+                        @if ($hasStones)
+                        <tr style="border:0px">
+                        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Stone Wt') }} </strong></td>
+                        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) ($rowinvoice->totalstoneweight ?? 0), (int) $weight_accuracy) }} {{ pt('g') }}</td>
+                        </tr>
+
+                        <tr style="border:0px">
+                        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Stone Value') }} </strong></td>
+                        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) ($rowinvoice->totalstonevalue ?? 0), (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
+                        </tr>
+                        @endif
 
                         @if ($showvat)<tr style="border:0px">
                         <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Subtotal') }} </strong></td>
@@ -438,6 +468,10 @@
 <td style="text-align:center"><strong>{{ pt('Description') }}</strong></td>
 <td style="text-align:center"><strong>{{ pt('Karat') }}</strong></td>
 <td style="text-align:center"><strong>{{ pt('Weight') }}</strong></td>
+@if ($hasStones)
+<td style="text-align:center"><strong>{{ pt('Stone Wt') }}</strong></td>
+<td style="text-align:center"><strong>{{ pt('Stone Value') }}</strong></td>
+@endif
 <td style="text-align:center"><strong>{{ pt('Total Value') }}</strong></td>
 </tr>
 
@@ -453,6 +487,10 @@
             <td style="text-align:center">{{ $rowinvoicedetails->description }}</td>
             <td style="text-align:center">-</td>
             <td style="text-align:center">-</td>
+            @if ($hasStones)
+            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_weight ?? 0), (int) $weight_accuracy) }} {{ pt('g') }}</td>
+            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_value ?? 0), (int) $amount_accuracy) }}</td>
+            @endif
             <td style="text-align:center">{{ number_format((float) $rowinvoicedetails->total, (int) $amount_accuracy) }}</td>
             </tr>
     @else
@@ -461,6 +499,10 @@
             <td style="text-align:center">{{ $rowinvoicedetails->description }}</td>
             <td style="text-align:center">{{ $row['item']->karat ?? '' }}{{ pt('K') }}</td>
             <td style="text-align:center">{{ number_format((float) $row['gweight'], (int) $weight_accuracy) }} {{ pt('g') }}</td>
+            @if ($hasStones)
+            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_weight ?? 0), (int) $weight_accuracy) }} {{ pt('g') }}</td>
+            <td style="text-align:center">{{ number_format((float) ($rowinvoicedetails->stone_value ?? 0), (int) $amount_accuracy) }}</td>
+            @endif
             <td style="text-align:center">{{ number_format((float) $rowinvoicedetails->total, (int) $amount_accuracy) }}</td>
             </tr>
     @endif
@@ -474,11 +516,15 @@
         <td ></td>
         <td ></td>
         <td ></td>
+        @if ($hasStones)
+        <td ></td>
+        <td ></td>
+        @endif
         </tr>
 @endwhile
 
         <tr style="border:0px">
-        <td colspan="3" rowspan="4" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
+        <td colspan="{{ $hasStones ? 5 : 3 }}" rowspan="{{ $hasStones ? 6 : 4 }}" style="border:0px;width:60%;padding:2%;font-size:14px;line-height: 15px;">
 
 
 
@@ -490,6 +536,18 @@
         <td colspan="2" style="border-inline-start:0px">{{ number_format((float) $totalgweight, (int) $weight_accuracy) }} {{ pt('g') }}</td>
 
         </tr>
+
+        @if ($hasStones)
+        <tr style="border:0px">
+        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Stone Wt') }} </strong></td>
+        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) ($rowinvoice->totalstoneweight ?? 0), (int) $weight_accuracy) }} {{ pt('g') }}</td>
+        </tr>
+
+        <tr style="border:0px">
+        <td colspan="1" style="border-inline-end:0px;text-align:center"><strong>{{ pt('Stone Value') }} </strong></td>
+        <td colspan="2" style="border-inline-start:0px">{{ number_format((float) ($rowinvoice->totalstonevalue ?? 0), (int) $amount_accuracy) }} {{ fetchcurrencyabb($rowinvoice->currency) }}</td>
+        </tr>
+        @endif
 
 
 

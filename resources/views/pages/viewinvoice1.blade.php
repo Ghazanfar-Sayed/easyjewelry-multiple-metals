@@ -1,6 +1,8 @@
 {{-- Port of viewinvoice1.php --}}
 @extends('layouts.app')
 @php($branch = $pagebranch) {{-- the global view composer overrides $branch with the session branch; restore the invoice's branch --}}
+{{-- Stones (App\Support\Stones): the Stone Wt / Stone Value columns and totals show only on an invoice with stones --}}
+@php($hasStones = (float) ($roweditinvoice->totalstoneweight ?? 0) > 0 || collect($editinvoicedetails)->contains(fn ($d) => (float) ($d['details']->stone_weight ?? 0) > 0))
 
 @section('content')
 <form type="action" method="post"  action="{{ url('/viewinvoice1?id='.$id) }}" >
@@ -237,9 +239,15 @@
             <th>Purity</th>
             <th>Quantity</th>
             <th>Gross Weight</th>
+            @if ($hasStones)
+            <th>Stone Wt</th>
+            @endif
             <th>Pure Weight</th>
             <th>Unit Making</th>
             <th>Subtotal Making</th>
+            @if ($hasStones)
+            <th>Stone Value</th>
+            @endif
             <th>Subtotal</th>
             <th>VAT</th>
             <th>Total</th>
@@ -283,6 +291,22 @@
                   <span class="input-group-text"><b>g</b></span>
                   </div>
           </div>
+          @if ($hasStones)
+          <label>Total Stone Wt</label>
+                <div class="input-group">
+                  <input type="text" class="form-control" id="totalstoneweightshow" value="{{ number_format((float) ($roweditinvoice->totalstoneweight ?? 0), (int) $weight_accuracy) }}" autocomplete="off" readonly>
+                  <div class="input-group-append">
+                  <span class="input-group-text"><b>g</b></span>
+                  </div>
+          </div>
+          <label>Total Stone Value</label>
+                <div class="input-group">
+                  <input type="text" class="form-control" id="totalstonevalueshow" value="{{ number_format((float) ($roweditinvoice->totalstonevalue ?? 0), (int) $amount_accuracy) }}" autocomplete="off" readonly>
+                  <div class="input-group-append">
+                    <span class="input-group-text"><b>{{ fetchcurrencyabb($roweditinvoice->currency) }}</b></span>
+                  </div>
+          </div>
+          @endif
           </div>
 
 
@@ -458,9 +482,15 @@ $.ajax({
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
             html+='<td><input type="text" class="form-control  pqty  pqty'+count+' autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" min="0"  required ></td>';
             html+='<td><input type="text"   class="form-control  pgweight autonumericweightrow'+count+'" name="productgweight[]" autocomplete="off" placeholder="Gross Weight"  required ></td>';
+@if ($hasStones)
+            html+='<td><input type="text" class="form-control pstoneweight pstoneweight'+count+'" autocomplete="off" placeholder="Stone Wt" readonly></td>';
+@endif
             html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
             html+='<td ><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making"  required > </td>';
             html+='<td ><input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Subtotal Making"   required ></td>';
+@if ($hasStones)
+            html+='<td><input type="text" class="form-control pstonevalue pstonevalue'+count+'" autocomplete="off" placeholder="Stone Value" readonly></td>';
+@endif
             html+='<td ><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  readonly></td>';
             html+='<td ><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td ><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  readonly></td>';
@@ -782,6 +812,10 @@ $.ajax({
                 AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.psubtotal').set({{ (float) $roweditinvoicedetails->subtotal }});
                 AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.pvat').set({{ (float) $roweditinvoicedetails->vat }});
                 AutoNumeric.getAutoNumericElement('.autonumericamountrow'+editcount+'.ptotal').set({{ (float) $roweditinvoicedetails->total }});
+@if ($hasStones)
+                $('.pstoneweight'+editcount).val(@json(number_format((float) ($roweditinvoicedetails->stone_weight ?? 0), (int) $weight_accuracy)));
+                $('.pstonevalue'+editcount).val(@json(number_format((float) ($roweditinvoicedetails->stone_value ?? 0), (int) $amount_accuracy)));
+@endif
 
                 $('.pidreal'+editcount).val({{ (int) $roweditinvoicedetails->item_id }});
                 $('.ptaxable'+editcount).val({{ (int) ($rowitembarcodeable->taxable ?? 0) }});

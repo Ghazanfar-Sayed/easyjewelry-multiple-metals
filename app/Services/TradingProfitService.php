@@ -54,6 +54,10 @@ use Illuminate\Support\Facades\Schema;
  *  - The sell side also shows the **making cost** of what it took out of stock (`makingCost()`),
  *    next to the making charged for it. It never enters a side's total; `making_summary` sets
  *    it against the making charged.
+ *  - **Stones** (App\Support\Stones): a document's stone value (`totalstonevalue`, Fix or Unfix)
+ *    is neither metal nor making: gold = subtotal − subtotalmaking − totalstonevalue, and the
+ *    sell side earns the stones as their own figure (`stones`, part of the side's total, like the
+ *    making). The buy side, priced metal only, leaves them out like the making.
  *
  * Expenses are the period's movement on the Expense accounts (tbl_account.type = 2), other
  * income the movement on Sales Income / Other Income (types 3 and 4), from the cheque lines
@@ -100,7 +104,7 @@ class TradingProfitService
     ];
 
     /** Header column => the line column it is the sum of, on the trade documents. */
-    private const DOCUMENT_SPLIT = ['totalpweight' => 'pweight', 'subtotal' => 'subtotal', 'subtotalmaking' => 'totalmaking'];
+    private const DOCUMENT_SPLIT = ['totalpweight' => 'pweight', 'subtotal' => 'subtotal', 'subtotalmaking' => 'totalmaking', 'totalstonevalue' => 'stone_value'];
 
     /** The same on a metal revaluation (its lines carry the header's own column names). */
     private const REVALUATION_SPLIT = [
@@ -204,9 +208,10 @@ class TradingProfitService
     /**
      * One Fix or Unfix line of an invoice / bill / return table.
      *
-     * Fix:   gold = subtotal − subtotalmaking, making = subtotalmaking, pure counted.
+     * Fix:   gold = subtotal − subtotalmaking − totalstonevalue, making = subtotalmaking, pure counted.
      * Unfix: gold = 0, making = subtotalmaking, pure shown but not counted (the metal is still
      *        an open position, its price has not been agreed yet).
+     * Both:  stones = totalstonevalue (App\Support\Stones), part of the total.
      */
     private function document(string $label, string $type, string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch, ?int $metal = null): array
     {
@@ -219,12 +224,14 @@ class TradingProfitService
         )->selectRaw(
             'count(*) as documents,'
             .' coalesce(sum(totalpweight), 0) as pure,'
-            .' coalesce(sum((subtotal - subtotalmaking) * exchangerate), 0) as gold,'
-            .' coalesce(sum(subtotalmaking * exchangerate), 0) as making'
+            .' coalesce(sum((subtotal - subtotalmaking - coalesce(totalstonevalue, 0)) * exchangerate), 0) as gold,'
+            .' coalesce(sum(subtotalmaking * exchangerate), 0) as making,'
+            .' coalesce(sum(coalesce(totalstonevalue, 0) * exchangerate), 0) as stones'
         )->first();
 
         $gold = $fix ? (float) $row->gold : 0.0;
         $making = (float) $row->making;
+        $stones = (float) $row->stones;
 
         return [
             'label' => $label,
@@ -235,11 +242,12 @@ class TradingProfitService
             'pure_counted' => $fix,
             'gold' => $gold,
             'making' => $making,
+            'stones' => $stones,
             // null on the buy side, which carries no making
             'making_cost' => isset(self::OUT_DETAILS[$table])
                 ? $this->makingCost($table, $typeColumn, $typeValue, $range, $branch, $metal)
                 : null,
-            'total' => $gold + $making,
+            'total' => $gold + $making + $stones,
         ];
     }
 
@@ -295,12 +303,12 @@ class TradingProfitService
     }
 
     /**
-     * A buy-side line: the price paid for the metal, its making left out. On a metal tab the line
+     * A buy-side line: the price paid for the metal, its making and stones left out. On a metal tab the line
      * already holds only that metal's Fix lines (or fixings), so the rule reads the same per metal.
      */
     private function goldOnly(array $row): array
     {
-        return array_merge($row, ['making' => 0.0, 'total' => $row['gold']]);
+        return array_merge($row, ['making' => 0.0, 'stones' => 0.0, 'total' => $row['gold']]);
     }
 
     /** A Metal Fixing line: pure weight and the agreed amount, never a making charge. */
@@ -327,6 +335,7 @@ class TradingProfitService
             'pure_counted' => true,
             'gold' => $gold,
             'making' => 0.0,
+            'stones' => 0.0,
             'making_cost' => 0.0,
             'total' => $gold,
         ];
@@ -335,12 +344,13 @@ class TradingProfitService
     /** "Total Pure Fix" of a side: the unfixed pure weights are deliberately left out. */
     private function totals(array $rows): array
     {
-        $totals = ['pure' => 0.0, 'pure_unfixed' => 0.0, 'gold' => 0.0, 'making' => 0.0, 'making_cost' => 0.0, 'total' => 0.0];
+        $totals = ['pure' => 0.0, 'pure_unfixed' => 0.0, 'gold' => 0.0, 'making' => 0.0, 'stones' => 0.0, 'making_cost' => 0.0, 'total' => 0.0];
 
         foreach ($rows as $row) {
             $totals[$row['pure_counted'] ? 'pure' : 'pure_unfixed'] += $row['pure'];
             $totals['gold'] += $row['gold'];
             $totals['making'] += $row['making'];
+            $totals['stones'] += $row['stones'] ?? 0.0;
             $totals['making_cost'] += $row['making_cost'] ?? 0.0;
             $totals['total'] += $row['total'];
         }

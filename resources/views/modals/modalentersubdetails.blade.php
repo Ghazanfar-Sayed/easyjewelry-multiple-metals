@@ -48,6 +48,10 @@
             <th>Item Code</th>
             <th>G.Weight (g)</th>
             <th>G.Weight Tag (g)</th>
+            {{-- a purchase bill's pieces carry their own stones (App\Support\BillStones) --}}
+            @if (in_array((int) $entersubdetailstype, [1, 11], true))
+            <th>Stone Wt (g)</th>
+            @endif
             <th>Remarks</th>
             <th>Location</th>
 
@@ -98,6 +102,24 @@
       var weight_accuracy = {{ (int) $weight_accuracy }};
       var entersubdetailstype = {{ (int) $entersubdetailstype }};
       var inid = "{{ $id }}";
+      // a purchase bill (Enter / Edit Bill): every piece row posts its stone weight, dstoneweight[] (App\Support\BillStones)
+      var billstones = (entersubdetailstype == 1 || entersubdetailstype == 11);
+      var stonecell = function (value, extra) {
+        return billstones ? '<td><input type="text" class="form-control dstoneweight autonumericweightsubdetailrow'+countrowtypes+'" name="dstoneweight[]" autocomplete="off" placeholder="Stone Wt (g)" value="'+(value === undefined || value === null ? '' : value)+'" '+(extra || '')+'></td>' : '';
+      };
+      var stonetotalcell = function (tbody) {
+        return billstones ? '<td><input type="text" class="form-control totaleachrowstone autonumericweightsubdetailrow'+countrowtypes+'" autocomplete="off" readonly><small class="text-muted">Line stones '+(tbody.find('.pstoneweight').val() || '0')+' g</small></td>' : '';
+      };
+      var sumstones = function () {
+        var tbody = $(this).closest('tbody');
+        var val = 0;
+        tbody.find('.dstoneweight').each(function () { val += window.ejNum($(this).val()); });
+        var total = tbody.find('.totaleachrowstone');
+        if (total.length) {
+          AutoNumeric.getAutoNumericElement(total[0]).set(val);
+        }
+      };
+      $(document).on('change keyup', '#subdetailstable .dstoneweight', sumstones);
 
       var buttontodisable = "";
       var disablecount = 0;
@@ -175,6 +197,7 @@
                                 html+='<td><input type="text"   class="form-control dproductid" name="dproductid[]" style="display:none" value="'+tbody.find(".pid").val()+'" readonly><input type="text"   class="form-control dproductcode" name="dproductcode[]" value="'+tbody.find(".pid option:selected").text()+'" tabindex="-1"  readonly></td>';
                                 html+='<td><input type="text"   class="form-control dgweight autonumericweightsubdetailrow'+countrowtypes+'" name="dgweight[]" autocomplete="off" placeholder="Gross Weight (g)" ></td>';
                                 html+='<td><input type="text"   class="form-control dgweighttag'+detailcount+' autonumericweightsubdetailrow'+countrowtypes+'" name="dgweighttag[]" autocomplete="off" placeholder="Gross Weight (g)" ></td>';
+                                html+=stonecell('');
                                 html+='<td><input type="text"   class="form-control dremarks" name="dremarks[]" autocomplete="off" placeholder="Remarks" ></td>';
                                 html+= '<td> <select  class="form-control dlocation" name="dlocation[]"  readonly style="pointer-events:none" tabindex="-1"><option value="0" selected>Select Location</option>{!! $locationoptionssubdetails !!}</select></td>';
 
@@ -201,6 +224,7 @@
                                     html+='</div>';
                                     html+='</td>';
                                     html+='<td></td>';
+                                    html+=stonetotalcell(tbody);
                                     html+='<td></td>';
                                     html+='<td></td>';
                                     html += '<td></td>';
@@ -215,6 +239,9 @@
                                     AutoNumeric.getAutoNumericElement('.autonumericweightsubdetailrow'+countrowtypes+'.dgweight').set(tbody.find(".pgweight").val().replace(/,/g,''));
 
                                     AutoNumeric.getAutoNumericElement('.autonumericweightsubdetailrow'+countrowtypes+'.dgweighttag'+detailcount).set(tbody.find(".pgweight").val().replace(/,/g,''));
+                                    if (billstones) {
+                                      AutoNumeric.getAutoNumericElement('.autonumericweightsubdetailrow'+countrowtypes+'.dstoneweight').set(window.ejNum(tbody.find('.pstoneweight').val()));
+                                    }
                                   }
                                 }
 
@@ -252,6 +279,7 @@
                               });
 
                               $('.autonumericweightsubdetailrow'+countrowtypes+'.dgweight').trigger("change");
+                              $('.autonumericweightsubdetailrow'+countrowtypes+'.dstoneweight').first().trigger("change");
 
 
 
@@ -373,6 +401,7 @@
 
                                 html+='<td><input type="text"   class="form-control dgweight autonumericweightsubdetailrow'+countrowtypes+'" name="dgweight[]" autocomplete="off" placeholder="Gross Weight (g)" value="'+item.gweight+'" '+notavailablereadonly+'></td>';
                                 html+='<td><input type="text"   class="form-control dgweighttag'+detailcount+' autonumericweightsubdetailrow'+countrowtypes+'" name="dgweighttag[]" autocomplete="off" placeholder="Gross Weight (g)"  value="'+item.gweighttag+'" '+notavailablereadonly+'></td>';
+                                html+=stonecell(item.stone_weight !== undefined ? item.stone_weight : ((window.ejPieceStones || {})[item.id] || 0), notavailablereadonly);
                                 html+='<td><input type="text"   class="form-control dremarks" name="dremarks[]" autocomplete="off" placeholder="Remarks"  value="'+item.remarks+'" '+notavailablereadonly+'></td>';
                                 html+= '<td> <select  class="form-control dlocation dlocation'+detailcount+'d'+countrowtypes+'" name="dlocation[]"  ><option value="0" selected>Select Location</option>';
                                 if(item.location != 0){
@@ -396,6 +425,7 @@
 
                                 html+='<td><input type="text"   class="form-control dgweight autonumericweightsubdetailrow'+countrowtypes+'" name="dgweight[]" autocomplete="off" placeholder="Gross Weight (g)" ></td>';
                                 html+='<td><input type="text"   class="form-control dgweighttag'+detailcount+' autonumericweightsubdetailrow'+countrowtypes+'" name="dgweighttag[]" autocomplete="off" placeholder="Gross Weight (g)" ></td>';
+                                html+=stonecell('');
                                 html+='<td><input type="text"   class="form-control dremarks" name="dremarks[]" autocomplete="off" placeholder="Remarks" ></td>';
                                 html+= '<td> <select  class="form-control dlocation" name="dlocation[]"  ><option value="0" selected>Select Location</option>{!! $locationoptionssubdetails !!}</select></td>';
 
@@ -424,6 +454,7 @@
                                     html+='</div>';
                                     html+='</td>';
                                     html+='<td></td>';
+                                    html+=stonetotalcell(tbody);
                                     html+='<td></td>';
                                     html+='<td><input style="display:none"  value="'+userSpecifiedQuantity+'" class="userSpecifiedQuantity"/></td>';
 
@@ -467,6 +498,7 @@
                           });
 
                           $('.autonumericweightsubdetailrow'+countrowtypes+'.dgweight').trigger("change");
+                          $('.autonumericweightsubdetailrow'+countrowtypes+'.dstoneweight').first().trigger("change");
 
                           $(document).on('click','.btndelete', function(){
 

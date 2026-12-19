@@ -124,6 +124,8 @@
         @foreach ($sides as $side)
           @php($rows = $pnl[$side['key']]['rows'])
           @php($totals = $pnl[$side['key']]['totals'])
+          {{-- a Stones column only when the sales of the period carried stones (App\Support\Stones) --}}
+          @php($stones = $side['making'] && round((float) ($totals['stones'] ?? 0), $amount_accuracy) != 0)
 
           <table class="table table-bordered pnl-table" width="100%">
             <thead class="pnl-head">
@@ -136,6 +138,9 @@
                 <th class="num">{{ $metalname }} Price</th>
                 @if ($side['making'])
                   <th class="num">Making</th>
+                  @if ($stones)
+                    <th class="num">Stones</th>
+                  @endif
                   <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
                   <th class="num">Total</th>
                 @endif
@@ -155,6 +160,9 @@
                   <td class="num">{{ number_format($row['gold'], $amount_accuracy) }}</td>
                   @if ($side['making'])
                     <td class="num">{{ number_format($row['making'], $amount_accuracy) }}</td>
+                    @if ($stones)
+                      <td class="num">{{ number_format($row['stones'] ?? 0, $amount_accuracy) }}</td>
+                    @endif
                     <td class="num">{{ number_format($row['making_cost'], $amount_accuracy) }}</td>
                     <td class="num">{{ number_format($row['total'], $amount_accuracy) }}</td>
                   @endif
@@ -171,6 +179,9 @@
                 @endif
                 <td class="num">{{ number_format($totals['gold'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['making'], $amount_accuracy) }}</td>
+                @if ($stones)
+                  <td class="num">{{ number_format($totals['stones'], $amount_accuracy) }}</td>
+                @endif
                 <td class="num">{{ number_format($totals['making_cost'], $amount_accuracy) }}</td>
                 <td class="num">{{ number_format($totals['total'], $amount_accuracy) }}</td>
               </tr>
@@ -180,7 +191,7 @@
                 @if ($showgrams)
                   <td class="num">{{ number_format($totals['pure'], $weight_accuracy) }} <b>g</b></td>
                 @endif
-                <td class="num" colspan="{{ $side['making'] ? 4 : 1 }}">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
+                <td class="num" colspan="{{ $side['making'] ? ($stones ? 5 : 4) : 1 }}">{{ number_format($totals['total'], $amount_accuracy) }} <b>{{ $currency }}</b></td>
               </tr>
             </tbody>
           </table>

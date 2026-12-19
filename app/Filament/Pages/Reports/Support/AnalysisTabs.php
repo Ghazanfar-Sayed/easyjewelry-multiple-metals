@@ -384,6 +384,7 @@ trait AnalysisTabs
         if (! $keepGrams && $this->isAllMetals()) {
             $names = array_diff($names, TradeAnalysis::GRAM_FIGURES);
         }
+        $names = $this->analysis()->withStones(array_values($names));
 
         return array_values(array_map(fn (string $name): TextColumn => self::cell($name, $labels[$name])->alignEnd(), $names));
     }

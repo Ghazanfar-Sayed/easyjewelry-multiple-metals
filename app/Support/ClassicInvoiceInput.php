@@ -24,6 +24,10 @@ use Illuminate\Support\Facades\Log;
  *  - metal(): one metal per invoice (App\Support\DocumentMetal, tbl_invoice.metal_type_id) and a
  *    non-gold invoice's own metal rate (App\Support\InvoiceMetalRate, tbl_invoice.metal_rate); error()
  *    and normalize() take that metal so a non-gold invoice's hedge check and lines use its rate.
+ *  - stones (App\Support\Stones): a line's productstoneweight[] / productstonerate[] are checked like the
+ *    other numbers, normalize() works the stone value out again (productstonevalue[], read by
+ *    MakingVat::fromRequest()) with the line's pure weight from its net weight, and stoneColumns() /
+ *    stoneTotals() give the controllers what tbl_invoice_details / tbl_invoice store.
  */
 class ClassicInvoiceInput
 {
@@ -32,13 +36,14 @@ class ClassicInvoiceInput
         'productqty' => 'quantity', 'productgweight' => 'gweight', 'productpurity' => 'purity', 'productpweight' => 'pweight',
         'productunitmaking' => 'unitmaking', 'producttotalmaking' => 'totalmaking', 'productsubtotal' => 'subtotal',
         'productvat' => 'vat', 'producttotal' => 'total', 'productbarcodeable' => 'barcodeable',
+        'productstoneweight' => 'stone_weight', 'productstonerate' => 'stone_rate',
     ];
 
     /** InvoiceMath line key => what the page calls the field (the messages name it, never the internal key) */
     public const LINE_LABELS = [
         'quantity' => 'quantity', 'gweight' => 'gross weight', 'purity' => 'purity', 'pweight' => 'pure weight',
         'unitmaking' => 'unit making', 'totalmaking' => 'making', 'subtotal' => 'subtotal', 'vat' => 'VAT', 'total' => 'total',
-        'barcodeable' => 'item kind',
+        'barcodeable' => 'item kind', 'stone_weight' => 'stone weight', 'stone_rate' => 'stone rate',
     ];
 
     /** Header fields checked as numbers => what the page calls them */
@@ -51,6 +56,7 @@ class ClassicInvoiceInput
     public const TOTALS = [
         'totalquantityshow' => 'totalquantity', 'totalgweightshow' => 'totalgweight', 'totalpweightshow' => 'totalpweight',
         'subtotalamountshow' => 'subtotal', 'vatamountshow' => 'vat', 'totalamountshow' => 'total', 'roundingamount' => 'roundingamount',
+        'totalstoneweightshow' => 'totalstoneweight', 'totalstonevalueshow' => 'totalstonevalue',
     ];
 
     /**
@@ -132,7 +138,7 @@ class ClassicInvoiceInput
                 if (! self::isNumber($value)) {
                     return 'Line '.($i + 1).': "'.$value.'" is not a number ('.$label.').';
                 }
-                if (in_array($key, ['quantity', 'gweight', 'purity', 'pweight'], true) && InvoiceMath::num($value) < 0) {
+                if (in_array($key, ['quantity', 'gweight', 'purity', 'pweight', 'stone_weight', 'stone_rate'], true) && InvoiceMath::num($value) < 0) {
                     return 'Line '.($i + 1).': the '.$label.' cannot be negative.';
                 }
             }
@@ -244,6 +250,8 @@ class ClassicInvoiceInput
             }
             $merge[$field] = array_map(fn (array $row) => (string) InvoiceMath::num($row[$key] ?? 0), array_values($data['items']));
         }
+        // the stone value as the server worked it out (App\Support\Stones; MakingVat::requestLines() reads it)
+        $merge[Stones::REQUEST_FIELDS['stone_value']] = array_map(fn (array $row) => (string) InvoiceMath::num($row['stone_value'] ?? 0), array_values($data['items']));
         foreach (self::TOTALS as $field => $key) {
             $merge[$field] = (string) InvoiceMath::num($data[$key] ?? 0);
         }
@@ -260,6 +268,34 @@ class ClassicInvoiceInput
         }
 
         $request->merge($merge);
+    }
+
+    /**
+     * The stone columns of line $i for tbl_invoice_details, as normalize() worked them out (App\Support\Stones).
+     *
+     * @return array{stone_weight: float, stone_rate: float, stone_value: float}
+     */
+    public static function stoneColumns(Request $request, int $i): array
+    {
+        $columns = [];
+        foreach (Stones::REQUEST_FIELDS as $column => $field) {
+            $columns[$column] = InvoiceMath::num(array_values((array) $request->input($field, []))[$i] ?? 0);
+        }
+
+        return $columns;
+    }
+
+    /**
+     * The header stone totals for tbl_invoice, as normalize() worked them out (App\Support\Stones).
+     *
+     * @return array{totalstoneweight: float, totalstonevalue: float}
+     */
+    public static function stoneTotals(Request $request): array
+    {
+        return [
+            'totalstoneweight' => InvoiceMath::num($request->input('totalstoneweightshow', 0)),
+            'totalstonevalue' => InvoiceMath::num($request->input('totalstonevalueshow', 0)),
+        ];
     }
 
     /** A number as the pages post it ("1,234.50", "" = 0). */

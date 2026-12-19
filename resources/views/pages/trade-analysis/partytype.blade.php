@@ -2,7 +2,7 @@
      ($analysis->byPartyType()); the button opens $partyPage (the per-party page) of that type --}}
 @extends('layouts.app')
 
-@php($figures = ['qty', 'gweight', 'pweight', 'gold', 'making', 'net', 'share'])
+@php($figures = $analysis->withStones(['qty', 'gweight', 'pweight', 'gold', 'making', 'net', 'share']))
 @php($figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures)
 
 @section('content')

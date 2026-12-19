@@ -229,6 +229,8 @@ class ViewInvoice extends ViewRecord
                 'purity' => number_format((float) $row->purity, $weight),
                 'quantity' => (string) (int) $row->quantity,
                 'gweight' => number_format((float) $row->gweight, $weight).' g',
+                'stone_weight' => number_format((float) ($row->stone_weight ?? 0), $weight).' g',
+                'stone_value' => DocumentViewActions::money($row->stone_value ?? 0, $currency),
                 'pweight' => number_format((float) $row->pweight, $weight).' g',
                 'totalmaking' => DocumentViewActions::money($row->totalmaking, $currency),
                 'subtotal' => DocumentViewActions::money($row->subtotal, $currency),
@@ -238,6 +240,13 @@ class ViewInvoice extends ViewRecord
         }
 
         return $lines;
+    }
+
+    /** Whether the invoice carries stones (App\Support\Stones): only then the view shows their columns and totals. */
+    public function hasStones(): bool
+    {
+        return (float) $this->getRecord()->totalstoneweight > 0
+            || DB::table('tbl_invoice_details')->where('invoice_id', $this->getRecord()->getKey())->where('stone_weight', '>', 0)->exists();
     }
 
     /**
@@ -289,6 +298,35 @@ class ViewInvoice extends ViewRecord
     {
         $weight = (int) cfg('weight_accuracy');
         $rate = (int) cfg('exchange_rate_accuracy');
+        $stones = $this->hasStones();
+
+        // the line table: Stone Wt / Stone Value after the gross weight, only on an invoice with stones
+        $columns = [
+            TableColumn::make('Item'),
+            TableColumn::make('Description'),
+            TableColumn::make('Purity')->alignment(Alignment::End),
+            TableColumn::make('Quantity')->alignment(Alignment::End),
+            TableColumn::make('Gross Weight')->alignment(Alignment::End),
+            ...($stones ? [TableColumn::make('Stone Wt')->alignment(Alignment::End), TableColumn::make('Stone Value')->alignment(Alignment::End)] : []),
+            TableColumn::make('Pure Weight')->alignment(Alignment::End),
+            TableColumn::make('Subtotal Making')->alignment(Alignment::End),
+            TableColumn::make('Subtotal')->alignment(Alignment::End),
+            TableColumn::make('VAT')->alignment(Alignment::End),
+            TableColumn::make('Total')->alignment(Alignment::End),
+        ];
+        $cells = [
+            TextEntry::make('item')->hiddenLabel(),
+            TextEntry::make('description')->hiddenLabel(),
+            TextEntry::make('purity')->hiddenLabel()->alignEnd(),
+            TextEntry::make('quantity')->hiddenLabel()->alignEnd(),
+            TextEntry::make('gweight')->hiddenLabel()->alignEnd(),
+            ...($stones ? [TextEntry::make('stone_weight')->hiddenLabel()->alignEnd(), TextEntry::make('stone_value')->hiddenLabel()->alignEnd()] : []),
+            TextEntry::make('pweight')->hiddenLabel()->alignEnd(),
+            TextEntry::make('totalmaking')->hiddenLabel()->alignEnd(),
+            TextEntry::make('subtotal')->hiddenLabel()->alignEnd(),
+            TextEntry::make('vat')->hiddenLabel()->alignEnd(),
+            TextEntry::make('total')->hiddenLabel()->alignEnd(),
+        ];
 
         return $schema
             ->columns(1)
@@ -344,30 +382,8 @@ class ViewInvoice extends ViewRecord
                             ->hiddenLabel()
                             ->state(fn () => $this->lines())
                             ->placeholder('No items.')
-                            ->table([
-                                TableColumn::make('Item'),
-                                TableColumn::make('Description'),
-                                TableColumn::make('Purity')->alignment(Alignment::End),
-                                TableColumn::make('Quantity')->alignment(Alignment::End),
-                                TableColumn::make('Gross Weight')->alignment(Alignment::End),
-                                TableColumn::make('Pure Weight')->alignment(Alignment::End),
-                                TableColumn::make('Subtotal Making')->alignment(Alignment::End),
-                                TableColumn::make('Subtotal')->alignment(Alignment::End),
-                                TableColumn::make('VAT')->alignment(Alignment::End),
-                                TableColumn::make('Total')->alignment(Alignment::End),
-                            ])
-                            ->schema([
-                                TextEntry::make('item')->hiddenLabel(),
-                                TextEntry::make('description')->hiddenLabel(),
-                                TextEntry::make('purity')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('quantity')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('gweight')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('pweight')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('totalmaking')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('subtotal')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('vat')->hiddenLabel()->alignEnd(),
-                                TextEntry::make('total')->hiddenLabel()->alignEnd(),
-                            ]),
+                            ->table($columns)
+                            ->schema($cells),
                     ]),
 
                 Section::make('Totals')
@@ -379,6 +395,10 @@ class ViewInvoice extends ViewRecord
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $weight).' g'),
                         TextEntry::make('totalpweight')->label('Total Pure Weight')
                             ->formatStateUsing(fn ($state) => number_format((float) $state, $weight).' g'),
+                        TextEntry::make('totalstoneweight')->label('Total Stone Weight')->visible($stones)
+                            ->formatStateUsing(fn ($state) => number_format((float) $state, $weight).' g'),
+                        TextEntry::make('totalstonevalue')->label('Total Stone Value')->visible($stones)
+                            ->state(fn (Invoice $record) => DocumentViewActions::money($record->totalstonevalue, $record->currency)),
                         TextEntry::make('totalmaking')->label('Total Making')
                             ->state(fn (Invoice $record) => DocumentViewActions::money($record->totalmaking, $record->currency)),
                         TextEntry::make('subtotal')->label('Subtotal')

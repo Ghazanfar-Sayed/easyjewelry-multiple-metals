@@ -14,7 +14,7 @@
 @use('App\Support\InvoiceTemplate')
 
 @php
-    $columns = InvoiceTemplate::activeColumns($doc, $tpl);
+    $columns = InvoiceTemplate::activeColumns($doc, $tpl, $rowinvoice ?? null);
     $lineCount = count($lines);
     $fillerRows = max(0, (int) $tpl['min_rows'] - $lineCount);
 

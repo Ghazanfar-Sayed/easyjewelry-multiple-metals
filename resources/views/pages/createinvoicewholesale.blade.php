@@ -277,6 +277,9 @@
             <th>Description</th>
             <th>Purity</th>
             <th>Gross Weight</th>
+            <th>Stone Wt</th>
+            <th>Stone Rate ({{ fetchcurrencyabb(1) }}/g)</th>
+            <th>Stone Value</th>
             <th>Pure Weight</th>
             <th>Unit Making</th>
             <th>Subtotal Making</th>
@@ -321,6 +324,21 @@
                   <input type="text" class="form-control autonumericweight" name="totalpweightshow" id="totalpweightshow"    autocomplete="off" readonly>
                   <div class="input-group-append">
                   <span class="input-group-text"><b>g</b></span>
+                  </div>
+          </div>
+          {{-- stones (App\Support\Stones): grams inside the gross weight, their value apart from the metal and the making --}}
+          <label>Total Stone Weight</label>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericweight" id="totalstoneweightshow" autocomplete="off" readonly>
+                  <div class="input-group-append">
+                  <span class="input-group-text"><b>g</b></span>
+                  </div>
+          </div>
+          <label>Total Stone Value</label>
+                <div class="input-group">
+                  <input type="text" class="form-control autonumericamount" id="totalstonevalueshow" autocomplete="off" readonly>
+                  <div class="input-group-append">
+                    <span class="input-group-text currency_abbchange"><b>{{ fetchcurrencyabb(1) }}</b></span>
                   </div>
           </div>
           </div>
@@ -524,6 +542,11 @@ $(document).ready (function (){
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required >';
             html+='<input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" min="0" value="0" style="display:none"  required ></td>';
             html+='<td><input type="text"   class="form-control  pgweight autonumericweightrow'+count+'" name="productgweight[]" autocomplete="off" placeholder="Gross Weight"  required ></td>';
+            // stones (App\Support\Stones): Stone Wt comes off the gross weight (the pure weight is the net × purity), Stone Rate per gram
+            // in the base currency, Stone Value = weight × rate ÷ exchange rate, apart from the metal and the making, never taxed
+            html+='<td><input type="text" class="form-control pstoneweight autonumericweightrow'+count+'" name="productstoneweight[]" autocomplete="off" placeholder="Stone Wt"><small class="text-muted pnetweight"></small></td>';
+            html+='<td><input type="text" class="form-control pstonerate autonumericamountrow'+count+'" name="productstonerate[]" autocomplete="off" placeholder="Stone Rate"></td>';
+            html+='<td><input type="text" class="form-control pstonevalue autonumericamountrow'+count+'" name="productstonevalue[]" autocomplete="off" placeholder="Stone Value" tabindex="-1" readonly></td>';
             html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
             html+='<td ><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making"  required > </td>';
             html+='<td ><input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Subtotal Making"   required ></td>';
@@ -622,6 +645,11 @@ $(document).ready (function (){
                         tbody.find('.pqty').attr("readonly",true);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.pgweight').set(data['gweight']);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppweight').set(data['pweight']);
+                        // the piece's stones (App\Support\Stones): its stone weight, and its stone cost per gram as the rate to start from
+                        AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.pstoneweight').set(data['stone_weight'] || 0);
+                        AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.pstonerate').set(data['stone_rate'] || 0);
+                        tbody.find('.pstoneweight').attr("readonly",true).attr("tabindex","-1");
+                        tbody.find('.pstonerate').trigger('change');
                         tbody.find('.ptaxable').val(data['taxable']);
                         tbody.find('.pkarat').val(data['karat'] || '');   // karat rate of this line (navbar)
                         tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal: only a Gold line takes a karat rate
@@ -642,13 +670,17 @@ $(document).ready (function (){
 
              });
 
-             $(".pgweight,.ppurity").on('change keyup' , function(e){
+             $(".pgweight,.ppurity,.pstoneweight").on('change keyup' , function(e){
 
 
                 var tbody = $(this).parent().parent().parent();
                 var rowcount = tbody.find(".pid").attr("id");
 
-                var val = tbody.find('.pgweight').val().replace(/,/g,'') * tbody.find('.ppurity').val().replace(/,/g,'');
+                // the gold is the net weight: gross − stones (App\Support\Stones)
+                var stoneweight = window.ejNum(tbody.find('.pstoneweight').val());
+                var netweight = Math.max(0, window.ejNum(tbody.find('.pgweight').val()) - stoneweight);
+                tbody.find('.pnetweight').text(stoneweight > 0 ? 'Net ' + netweight.toFixed(weight_accuracy) + ' g' : '');
+                var val = netweight * window.ejNum(tbody.find('.ppurity').val());
 
                 AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppweight').set(val);
 
@@ -682,7 +714,7 @@ $(document).ready (function (){
 
 
 
-          $(document).on('change keyup','.ptotalmaking,.punitmaking,.pgweight,.ppurity,#metalgrate,#metalozrate,#metalexchangerate,#invoicetax,#exchangeratecreateinvoice', function(){
+          $(document).on('change keyup','.pstoneweight,.pstonerate,.ptotalmaking,.punitmaking,.pgweight,.ppurity,#metalgrate,#metalozrate,#metalexchangerate,#invoicetax,#exchangeratecreateinvoice', function(){
 
                   var vat_rate = {{ $vat_rate }};
                   var grams_per_ounce_rate = {{ $grams_per_ounce_rate }};
@@ -722,7 +754,12 @@ $(document).ready (function (){
                         var metalvalue = window.ejNoGoldValue() ? 0 : window.ejKaratValue(tbody, ( tbody.find(".ppweight").val().replace(/,/g,'') / grams_per_ounce ) * ( $('#metalexchangerate').val().replace(/,/g,'') * $('#metalozrate').val().replace(/,/g,'')  ))
 
 
-                        var subtotal = (Number(totalmaking) + Number(metalvalue)) / Number($('#exchangeratecreateinvoice').val().replace(/,/g,''));
+                        // stones (App\Support\Stones): stone weight × stone rate in the base currency, part of the subtotal, never taxed
+                        var stonebase = Number((window.ejNum(tbody.find('.pstoneweight').val()) * window.ejNum(tbody.find('.pstonerate').val())).toFixed(amount_accuracy));
+                        var exchangerate = window.ejNum($('#exchangeratecreateinvoice').val()) || 1;
+                        AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.pstonevalue').set(stonebase / exchangerate);
+
+                        var subtotal = (Number(totalmaking) + Number(metalvalue) + stonebase) / Number($('#exchangeratecreateinvoice').val().replace(/,/g,''));
                         var vat = (Number(totalmaking) / Number($('#exchangeratecreateinvoice').val().replace(/,/g,''))) * (vat_rate/100); // making in the document currency (FTA plan F4)
                         var total = subtotal + vat;
 
@@ -790,6 +827,13 @@ $(document).ready (function (){
                         AutoNumeric.getAutoNumericElement('#totalquantityshow').set(tqty);
                         AutoNumeric.getAutoNumericElement('#totalgweightshow').set(tgweight);
                         AutoNumeric.getAutoNumericElement('#totalpweightshow').set(tpweight);
+
+                        // stones (App\Support\Stones)
+                        var tstoneweight = 0, tstonevalue = 0;
+                        $(".pstoneweight").each(function () { tstoneweight = Number(tstoneweight) + window.ejNum($(this).val()); });
+                        $(".pstonevalue").each(function () { tstonevalue = Number(tstonevalue) + window.ejNum($(this).val()); });
+                        AutoNumeric.getAutoNumericElement('#totalstoneweightshow').set(tstoneweight);
+                        AutoNumeric.getAutoNumericElement('#totalstonevalueshow').set(tstonevalue);
 
                         AutoNumeric.getAutoNumericElement('#subtotalamountshow').set(tsubtotal);
                         AutoNumeric.getAutoNumericElement('#vatamountshow').set(tvat);

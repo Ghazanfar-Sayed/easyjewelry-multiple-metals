@@ -3,7 +3,7 @@
 @extends('layouts.app')
 
 @php
-    $figures = ['parties', 'documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'net', 'share'];
+    $figures = $analysis->withStones(['parties', 'documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'net', 'share']);
     $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
 @endphp
 

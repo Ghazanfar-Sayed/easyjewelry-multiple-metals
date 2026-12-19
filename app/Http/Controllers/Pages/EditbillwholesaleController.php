@@ -6,6 +6,7 @@ use App\Exceptions\SupplierCreditException;
 use App\Support\BillImport;
 use App\Support\BillMetalRate;
 use App\Support\BillReference;
+use App\Support\BillStones;
 use App\Support\ClassicDocumentInput;
 use App\Support\DocumentFixing;
 use App\Support\DocumentMetal;
@@ -75,7 +76,7 @@ class EditbillwholesaleController extends PageController
 
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
 
-        return view('pages.editbillwholesale', $vars + compact('editbilldetails', 'editpaymentdetails') + EditbillController::billMetalVars($vars['roweditbill']));
+        return view('pages.editbillwholesale', $vars + compact('editbilldetails', 'editpaymentdetails') + ['piecestones' => BillStones::pieceStonesOf((int) $id)] + EditbillController::billMetalVars($vars['roweditbill']));
     }
 
     /** Legacy isset($_POST['saveeditbill']) block. */
@@ -117,6 +118,10 @@ class EditbillwholesaleController extends PageController
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
         ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill', wholesale: true);
+        // stones (App\Support\BillStones): the pieces' stone weights add up to their line's
+        if (($stoneError = BillStones::requestError($request)) !== null) {
+            return swal_redirect('Please try again !', $stoneError)->withInput();
+        }
 
         $vat_rate = (float) cfg('vat_rate');
         $userid = Legacy::userId();
@@ -196,6 +201,7 @@ class EditbillwholesaleController extends PageController
                                 'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
                                 'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
                             ]);
+                        BillStones::stockOut($rowbilldetail); // its stones out of the stock row too
                     }
                 }
 
@@ -233,12 +239,14 @@ class EditbillwholesaleController extends PageController
                     'total' => (float) $request->input('totalamountshow', 0),
                     'purchaser' => (int) $request->input('billpurchaser'),
                     'supplier_credit' => $suppliercredit,
+                    ...BillStones::requestTotals($request), // stones (App\Support\Stones)
                 ]);
 
                 // Legacy: if( $update->execute() ) — a prepared update "executes" successfully even when 0 rows change.
                 $bill_id = $id;
 
                 for ($i = 0; $i < count($item_ids); $i++) {
+                    $lineStones = BillStones::requestLine($request, $i); // stone_weight / stone_rate / stone_value
                     $detailrow = [
                         'bill_id' => $bill_id,
                         'item_id' => (int) ($item_ids[$i] ?? 0),
@@ -253,7 +261,7 @@ class EditbillwholesaleController extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $editbillbranch,
-                    ] + TaxCodeOverride::columnsFromRequest($request, $i); // FTA plan R1.1: a tax code chosen for the line
+                    ] + $lineStones + TaxCodeOverride::columnsFromRequest($request, $i); // FTA plan R1.1: a tax code chosen for the line
 
                     try {
                         if (($productindetailsid[$i] ?? '') != '') {
@@ -270,6 +278,7 @@ class EditbillwholesaleController extends PageController
                     }
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
+                        $pieceStones = BillStones::requestPieceWeights($request, BillStones::requestPieceKeys($request, $i), $lineStones['stone_weight']);
                         foreach (array_keys($dproductid, $item_ids[$i] ?? null) as $x) {
                             if ($i != ($countrowtypes[$x] ?? null) || ($dnotavailable[$x] ?? '') == 'readonly') {
                                 continue;
@@ -277,7 +286,8 @@ class EditbillwholesaleController extends PageController
 
                             $in_type = 1;
 
-                            $pweight = (float) ($dgweight[$x] ?? 0) * (float) ($productpurity[$i] ?? 0);
+                            // the piece's pure weight from its net weight, its stones and their cost (App\Support\BillStones)
+                            $pieceColumns = BillStones::pieceColumns($dgweight[$x] ?? 0, $pieceStones[$x] ?? 0.0, $productpurity[$i] ?? 0, $lineStones['stone_rate']);
 
                             $barcoderow = [
                                 'in_type' => $in_type,
@@ -290,7 +300,9 @@ class EditbillwholesaleController extends PageController
                                 'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
                                 'remarks' => (string) ($dremarks[$x] ?? ''),
                                 'location' => (int) ($dlocation[$x] ?? 0),
-                                'pweight' => $pweight,
+                                'pweight' => $pieceColumns['pweight'],
+                                'stone_weight' => $pieceColumns['stone_weight'],
+                                'stone_value' => $pieceColumns['stone_value'],
                                 'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $editbillbranch,
                             ];
@@ -339,6 +351,7 @@ class EditbillwholesaleController extends PageController
                                 'branch' => $editbillbranch,
                             ]);
                         }
+                        BillStones::stockIn((int) ($item_ids[$i] ?? 0), (int) $editbillbranch, $lineStones['stone_weight'], $lineStones['stone_rate']); // App\Support\StoneStock
                     }
                 }
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stones on purchases and sales</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#5d6676; --line:#dde1e7; --accent:#1f6feb; --ok:#1a7f37; --warn:#9a6700; --pill:#eef2f8; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0f1218; --card:#171b23; --ink:#e6e9ef; --muted:#9aa3b2; --line:#2a303b; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --pill:#1f2631; } }
+  :root[data-theme="dark"] { --bg:#0f1218; --card:#171b23; --ink:#e6e9ef; --muted:#9aa3b2; --line:#2a303b; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --pill:#1f2631; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; } h2 { font-size:1.15rem; margin:28px 0 10px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:10px 0; }
+  .pill { display:inline-block; font-size:.78rem; padding:2px 9px; border-radius:99px; background:var(--pill); color:var(--muted); margin-right:6px; }
+  .pill.ok { color:var(--ok); } .pill.warn { color:var(--warn); }
+  table { width:100%; border-collapse:collapse; font-size:.92rem; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code { font:.86em ui-monospace,Consolas,monospace; background:var(--pill); padding:1px 5px; border-radius:4px; }
+  .wrap { overflow-x:auto; }
+  ul { margin:6px 0 0 18px; padding:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stones on purchases and sales</h1>
+  <p class="sub">Multi-metal app · branch <code>local/ej-laravel-site</code> · 2026-12-19</p>
+
+  <div class="card">
+    <span class="pill ok">Done</span> Fixing &amp; Premium stones removed (<code>5e225f05</code> + migration dropping the 4 columns). Ships with this feature in one deploy.
+  </div>
+
+  <h2>Your decisions</h2>
+  <div class="card wrap">
+    <table>
+      <tr><th>Question</th><th>Decision</th></tr>
+      <tr><td>Accounts</td><td>Own lines: <b>Purchases — Stones</b> and <b>Sales — Stones</b> on the Trial Balance and P&amp;L, apart from metal and making</td></tr>
+      <tr><td>VAT</td><td><b>No VAT</b> on the stone value</td></tr>
+      <tr><td>Barcodes</td><td>Each barcode <b>remembers</b> its stone weight and stone cost; selling it fills the stones in</td></tr>
+      <tr><td>Deploy</td><td>Together with the removal from Fixing &amp; Premium</td></tr>
+    </table>
+  </div>
+
+  <h2>How a line works</h2>
+  <div class="card wrap">
+    <table>
+      <tr><th>Field</th><th>Rule</th><th>Example</th></tr>
+      <tr><td>Gross Weight</td><td>typed, the whole piece</td><td>100.000 g</td></tr>
+      <tr><td>Stone Wt.</td><td>typed (barcode: the pieces' own stone weights)</td><td>5.000 g</td></tr>
+      <tr><td>Net Wt.</td><td>gross − stones = the metal</td><td>95.000 g</td></tr>
+      <tr><td>Pure Wt.</td><td>net × purity</td><td>95 × 0.880 = 83.600 g</td></tr>
+      <tr><td>Metal value</td><td>on the pure weight, as today</td><td>—</td></tr>
+      <tr><td>Stone Rate</td><td>typed, AED per gram (like making)</td><td>10.00</td></tr>
+      <tr><td>Stone Value</td><td>stone wt × stone rate, in the document currency; part of the line subtotal, never taxed</td><td>50.00</td></tr>
+      <tr><td>Making</td><td>retail: price − metal − stones; wholesale: unit making × gross, as today</td><td>—</td></tr>
+    </table>
+  </div>
+
+  <h2>Phases</h2>
+  <div class="card">
+    <span class="pill">1</span><b>Schema + maths + accounts</b>
+    <ul>
+      <li>Columns: lines <code>stone_weight, stone_rate, stone_value</code>; headers <code>totalstoneweight, totalstonevalue</code> (bills, invoices, and 0 on both returns); barcodes <code>stone_weight, stone_value</code>; non-barcode stock <code>rem_stone_weight, rem_stone_value</code>.</li>
+      <li>Trial Balance: new Purchases — Stones / Sales — Stones; metal line = subtotal − making − stones; Unfix party money = making + stones.</li>
+      <li>Party balances, hedge fixing amount (total − making − stones), metal shares, Trading P&amp;L stones row with stone cost (barcode cost or stock average), VAT reports exclude stones.</li>
+    </ul>
+  </div>
+  <div class="card"><span class="pill">2</span><b>Purchases</b> — panel Bill form (retail + wholesale) and the Classic enter / edit bill pages: stone fields per line and per barcode piece; stock gets the stones.</div>
+  <div class="card"><span class="pill">3</span><b>Sales</b> — panel Invoice form and the Classic create / edit invoice pages: stone fields per line, filled from the barcode.</div>
+  <div class="card"><span class="pill">4</span><b>Prints + hedge voucher</b> — bill, wholesale bill, all invoice prints: Stone Wt / Stone Value when a document has stones; hedge voucher page: gross − stones = net and a STONES row.</div>
+  <div class="card"><span class="pill">5</span><b>Tests, one full suite, deploy</b> demo → ale → kheyoot (with the Fixing &amp; Premium removal).</div>
+
+  <h2>Not in this round</h2>
+  <div class="card">
+    <span class="pill warn">Later</span> Sales / purchase returns, openings and metal exchanges keep working without stones (their stone columns stay 0).
+  </div>
+</main>
+</body>
+</html>

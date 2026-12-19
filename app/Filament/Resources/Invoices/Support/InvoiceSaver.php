@@ -13,6 +13,8 @@ use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\NoGoldValue;
+use App\Support\Stones;
+use App\Support\StoneStock;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +31,10 @@ use RuntimeException;
  *    out_ref_id / out_ref_details_id and available = 1, non-barcode lines reduce
  *    tbl_item_nonbarcode (rem_qty / rem_gweight / rem_pweight, inserting a negative row
  *    when the item has no stock row in the branch);
- *  - a tbl_fix_metal row for hedged invoices (amount = subtotal − Σ line making);
+ *  - a tbl_fix_metal row for hedged invoices (amount = total − total making, the metal value only: the
+ *    header total making carries the stones, App\Support\MakingVat);
+ *  - stones (App\Support\Stones): stone_weight / stone_rate / stone_value per line, their totals on the header,
+ *    a non-barcode line's stone grams out of (an edit: back into) the stock (App\Support\StoneStock);
  *  - tbl_transaction_currency receipts (type 2) for each payment row (retail only);
  *  - tbl_invoice_audit via recordInvoiceAudit().
  *
@@ -116,6 +121,7 @@ class InvoiceSaver
                     'totalquantity' => InvoiceMath::num($data['totalquantity'] ?? 0),
                     'totalgweight' => InvoiceMath::num($data['totalgweight'] ?? 0),
                     'totalpweight' => InvoiceMath::num($data['totalpweight'] ?? 0),
+                    ...self::stoneTotals($items),
                     'subtotalmaking' => $subtotalmaking,
                     'totalmaking' => $totalmaking,
                     'subtotal' => InvoiceMath::num($data['subtotal'] ?? 0),
@@ -186,6 +192,8 @@ class InvoiceSaver
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [(float) $old->quantity, (float) $old->gweight, (float) $old->pweight, $old->item_id, $old->branch]
                     );
+                    // its stones back in stock too (App\Support\StoneStock)
+                    StoneStock::back((int) $old->item_id, (int) $old->branch, (float) $old->stone_weight, (float) $old->stone_rate);
                 }
             }
 
@@ -216,6 +224,7 @@ class InvoiceSaver
                 'totalquantity' => InvoiceMath::num($data['totalquantity'] ?? 0),
                 'totalgweight' => InvoiceMath::num($data['totalgweight'] ?? 0),
                 'totalpweight' => InvoiceMath::num($data['totalpweight'] ?? 0),
+                ...self::stoneTotals($items),
                 'subtotalmaking' => $subtotalmaking,
                 'totalmaking' => $totalmaking,
                 'subtotal' => InvoiceMath::num($data['subtotal'] ?? 0),
@@ -252,6 +261,8 @@ class InvoiceSaver
             }
 
             $lines[] = [
+                // the line's stones, their value worked out again (App\Support\Stones)
+                ...Stones::line($row, $data['exchangerate'] ?? 1),
                 'item_id' => $itemId,
                 'item_details_id' => $detailsId,
                 'barcodeable' => $barcodeable,
@@ -380,6 +391,17 @@ class InvoiceSaver
         return [$subtotalmaking, MakingVat::total($data['invoicetype'] ?? null, $data['invoicetax'] ?? 1, $items, (float) $subtotalmaking, (float) $totalmaking, $data['invoicehedgetype'] ?? null)];
     }
 
+    /**
+     * tbl_invoice.totalstoneweight / totalstonevalue: Σ of the lines' stones (App\Support\Stones).
+     *
+     * @param  list<array<string, mixed>>  $items  lines()
+     * @return array{totalstoneweight: float, totalstonevalue: float}
+     */
+    protected static function stoneTotals(array $items): array
+    {
+        return Stones::totals($items);
+    }
+
     protected static function insertLines(int $invoiceId, array $items, int $branch): void
     {
         foreach ($items as $row) {
@@ -392,6 +414,9 @@ class InvoiceSaver
                 'quantity' => $row['quantity'],
                 'gweight' => $row['gweight'],
                 'pweight' => $row['pweight'],
+                'stone_weight' => $row['stone_weight'],
+                'stone_rate' => $row['stone_rate'],
+                'stone_value' => $row['stone_value'],
                 'unitmaking' => $row['unitmaking'],
                 'totalmaking' => $row['totalmaking'],
                 'subtotal' => $row['subtotal'],
@@ -429,6 +454,9 @@ class InvoiceSaver
                         'branch' => $branch,
                     ]);
                 }
+
+                // its stones leave the stock at their average cost (App\Support\StoneStock); a barcode keeps its own
+                StoneStock::out($row['item_id'], $branch, $row['stone_weight']);
             }
         }
     }

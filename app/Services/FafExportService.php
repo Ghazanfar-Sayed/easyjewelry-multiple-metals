@@ -31,6 +31,10 @@ use Illuminate\Support\Facades\Storage;
  * length (default empty), counts as whole numbers. check() is the self-check run before a download (the
  * FTA's output control): footers equal their lines, the ledger balances, the company TRN is valid, every
  * line has a tax code.
+ *
+ * Stones (App\Support\Stones) are never taxed (user's choice 2026-12-19): a bill / invoice line with stones
+ * is reported without them (a Fix line W/O Hedge: subtotal − stone value) and its stones follow as a line of
+ * their own with tax code ZR and no VAT, as on the printed tax invoice (App\Support\TaxInvoice).
  */
 class FafExportService
 {
@@ -244,7 +248,7 @@ class FafExportService
             ->selectRaw("h.id, h.date, h.{$typeColumn} as doctype, h.{$taxColumn} as tax, h.{$refColumn} as ref, h.exchangerate as rate,"
                 ." c.currency_abbreviation as currency, c.primary_currency as base{$customs}{$debit},"
                 .' p.party_name, p.trn, p.country,'
-                .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code,'
+                .' d.description, d.subtotal, d.totalmaking, d.vat, d.vat_code, d.stone_value,'
                 .' case when '.HedgeFixing::taxedOnSubtotalSql('h', $typeColumn, HedgeFixing::COLUMNS[$header] ?? null).' then 1 else 0 end as onsubtotal')
             ->get();
 
@@ -254,7 +258,9 @@ class FafExportService
             // the value of a line: Fix W/O Hedge its subtotal, Unfix or hedged (App\Support\HedgeFixing) its making
             $fix = (int) $r->onsubtotal === 1;
             $rate = (float) $r->rate ?: 1.0;
-            $fcy = (float) ($fix ? $r->subtotal : $r->totalmaking) * $sign;
+            // never the stones (App\Support\Stones): they follow as a ZR line of their own below
+            $stones = (float) $r->stone_value * $sign;
+            $fcy = ($fix ? (float) $r->subtotal * $sign - $stones : (float) $r->totalmaking * $sign);
             $vatFcy = ((int) $r->tax === 1 ? (float) $r->vat : 0.0) * $sign;
             $foreign = (int) $r->base !== 1 && abs($rate - 1.0) > 0.0000001;
             $lineNo[$r->id] = ($lineNo[$r->id] ?? 0) + 1;
@@ -279,6 +285,19 @@ class FafExportService
                     'Country' => Countries::isUae($country) ? '' : Countries::name($country)];
             }
             $lines[] = $line;
+
+            if ($stones != 0.0) {
+                $lineNo[$r->id]++;
+                $lines[] = array_merge($line, [
+                    'LineNo' => $lineNo[$r->id],
+                    'ProductDescription' => trim((string) $r->description.' — Stones (no VAT)'),
+                    'TaxCode' => 'ZR',
+                    $purchase ? 'PurchaseFCY' : 'SupplyFCY' => $foreign ? $stones : 0.0,
+                    'VATFCY' => 0.0,
+                    $purchase ? 'PurchaseValueAED' : 'SupplyValueAED' => $stones * $rate,
+                    'VATValueAED' => 0.0,
+                ]);
+            }
         }
 
         return $lines;

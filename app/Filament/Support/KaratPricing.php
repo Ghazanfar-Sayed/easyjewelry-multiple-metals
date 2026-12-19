@@ -4,6 +4,7 @@ namespace App\Filament\Support;
 
 use App\Services\MetalRates;
 use App\Support\Metal;
+use App\Support\Stones;
 
 /**
  * Added after the port — the per-karat gold rate applied to one document line, which is the
@@ -39,8 +40,9 @@ class KaratPricing
      * The line's metal value from its karat rate, or null when the karat rate does not apply
      * and the caller must fall back to its own formula.
      *
-     * @param  array<string, mixed>  $line  the line's form state; 'item_id', 'karat' and 'gweight' are
-     *                                      read ('pweight' / 'purity' for a non-gold line)
+     * @param  array<string, mixed>  $line  the line's form state; 'item_id', 'karat', 'gweight' and 'stone_weight'
+     *                                      (the stones come off the gross weight, 0 when absent) are read
+     *                                      ('pweight' / 'purity' for a non-gold line)
      * @param  mixed  $pweight  the line's pure weight when the caller has just worked it out
      * @param  mixed  $metalRate  the document's own price of one pure gram of a non-gold line's metal (a non-gold
      *                            purchase bill's / sales invoice's / return's metal_rate, App\Support\DocumentMetalRate); null = Metal::rate()
@@ -74,7 +76,9 @@ class KaratPricing
                 return null;
             }
 
-            $value = Metal::value(Metal::GOLD, self::num($line['gweight'] ?? 0), 0.0, $karat);
+            // a karat rate prices the gold's own grams: the gross weight less the line's stones (App\Support\Stones)
+            $grams = self::num($line['stone_weight'] ?? 0) > 0 ? Stones::netWeight($line['gweight'] ?? 0, $line['stone_weight']) : self::num($line['gweight'] ?? 0);
+            $value = Metal::value(Metal::GOLD, $grams, 0.0, $karat);
         }
         $exchangerate = $exchangerate === null ? 0.0 : self::num($exchangerate);
 

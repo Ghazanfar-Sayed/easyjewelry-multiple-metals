@@ -329,8 +329,9 @@ class InvoiceTemplate
                 'value' => fn ($r, $c) => $weight($r->pweight ?? 0, $c),
                 'total' => fn ($inv, $c) => $weight($inv->totalpweight ?? 0, $c)],
             'metalamount' => ['align' => 'center', 'format' => 'amount',
-                'value' => fn ($r, $c) => $amount((float) ($r->subtotal ?? 0) - (float) ($r->totalmaking ?? 0), $c),
-                'total' => fn ($inv, $c) => $amount((float) ($inv->subtotal ?? 0) - (float) ($inv->subtotalmaking ?? 0), $c)],
+                // the stones are apart from the metal (App\Support\Stones)
+                'value' => fn ($r, $c) => $amount((float) ($r->subtotal ?? 0) - (float) ($r->totalmaking ?? 0) - (float) ($r->stone_value ?? 0), $c),
+                'total' => fn ($inv, $c) => $amount((float) ($inv->subtotal ?? 0) - (float) ($inv->subtotalmaking ?? 0) - (float) ($inv->totalstonevalue ?? 0), $c)],
             'makingrate' => ['align' => 'center', 'format' => 'amount',
                 'value' => fn ($r, $c) => $amount($r->unitmaking ?? 0, $c), 'total' => null],
             'makingamount' => ['align' => 'center', 'format' => 'amount',
@@ -341,7 +342,8 @@ class InvoiceTemplate
                 'total' => fn ($inv, $c) => $amount($inv->vat ?? 0, $c)],
             'totalmaking' => ['align' => 'center', 'format' => 'amount',
                 'value' => fn ($r, $c) => $amount((float) ($r->vat ?? 0) + (float) ($r->totalmaking ?? 0), $c),
-                'total' => fn ($inv, $c) => $amount($inv->totalmaking ?? 0, $c)],
+                // the header totalmaking also carries the stones (App\Support\MakingVat)
+                'total' => fn ($inv, $c) => $amount((float) ($inv->totalmaking ?? 0) - (float) ($inv->totalstonevalue ?? 0), $c)],
             'linesubtotal' => ['align' => 'center', 'format' => 'amount',
                 'value' => fn ($r, $c) => $amount($r->subtotal ?? 0, $c),
                 'total' => fn ($inv, $c) => $amount($inv->subtotal ?? 0, $c)],
@@ -371,9 +373,9 @@ class InvoiceTemplate
                 'makingvat' => ['label' => 'Making Amount VAT (5%)', 'gate' => 'vat', 'currency' => true,
                     'value' => fn ($inv, $c) => $amount($inv->vat ?? 0, $c)],
                 'totalmaking' => ['label' => 'Total Making Amount', 'gate' => null, 'currency' => true,
-                    'value' => fn ($inv, $c) => $amount($inv->totalmaking ?? 0, $c)],
+                    'value' => fn ($inv, $c) => $amount((float) ($inv->totalmaking ?? 0) - (float) ($inv->totalstonevalue ?? 0), $c)],
                 'totalmetal' => ['label' => 'Total Metal Amount', 'gate' => null, 'currency' => true,
-                    'value' => fn ($inv, $c) => $amount((float) ($inv->subtotal ?? 0) - (float) ($inv->subtotalmaking ?? 0), $c)],
+                    'value' => fn ($inv, $c) => $amount((float) ($inv->subtotal ?? 0) - (float) ($inv->subtotalmaking ?? 0) - (float) ($inv->totalstonevalue ?? 0), $c)],
                 'totalparty' => ['label' => 'Total Party Amount', 'gate' => null, 'currency' => true,
                     'value' => fn ($inv, $c) => $amount($inv->totalmaking ?? 0, $c)],
                 'totalinvoice' => ['label' => 'Total Invoice Amount', 'gate' => null, 'currency' => true,
@@ -751,7 +753,7 @@ class InvoiceTemplate
     }
 
     /** The visible columns of $tpl, in order, each with its resolved heading and registry spec. */
-    public static function activeColumns(string $doc, array $tpl): array
+    public static function activeColumns(string $doc, array $tpl, ?object $invoice = null): array
     {
         $registry = self::columnRegistry($doc);
         $active = [];
@@ -769,6 +771,51 @@ class InvoiceTemplate
             ];
         }
 
+        return $invoice !== null && self::hasStones($invoice) ? self::withStoneColumns($doc, $active) : $active;
+    }
+
+    /** Whether the invoice carries stones (App\Support\Stones): its sheets then print the stone columns. */
+    public static function hasStones(object $invoice): bool
+    {
+        return (float) ($invoice->totalstoneweight ?? 0) > 0 || (float) ($invoice->totalstonevalue ?? 0) > 0;
+    }
+
+    /**
+     * An invoice with stones prints Stone Wt and Stone Value right after the gross weight (at the end when the
+     * template hides the weight). Part of the sheet's structure, not a template option: a template only decides
+     * what an invoice WITHOUT stones shows, and a sheet never hides the stones an invoice charged.
+     *
+     * @param  list<array<string, mixed>>  $active
+     * @return list<array<string, mixed>>
+     */
+    protected static function withStoneColumns(string $doc, array $active): array
+    {
+        $amount = fn (mixed $v, array $c) => number_format((float) $v, $c['aacc']);
+        $weight = fn (mixed $v, array $c) => number_format((float) $v, $c['wacc']);
+        // retail lines are the print's row arrays with the raw tbl_invoice_details row under 'details'
+        $field = fn ($line, string $name) => is_array($line) ? ($line['details']->{$name} ?? null) : ($line->{$name} ?? null);
+
+        $stones = [
+            ['key' => 'stoneweight', 'visible' => true, 'align' => 'center', 'heading' => pt('Stone Wt'),
+                'spec' => ['align' => 'center', 'format' => 'weight',
+                    'value' => fn ($line, $c) => ($v = $field($line, 'stone_weight')) === null ? '' : $weight($v, $c),
+                    'total' => fn ($inv, $c) => $weight($inv->totalstoneweight ?? 0, $c)]],
+            ['key' => 'stonevalue', 'visible' => true, 'align' => 'center', 'heading' => pt('Stone Value'),
+                'spec' => ['align' => 'center', 'format' => 'amount',
+                    'value' => fn ($line, $c) => ($v = $field($line, 'stone_value')) === null ? '' : $amount($v, $c),
+                    'total' => fn ($inv, $c) => $amount($inv->totalstonevalue ?? 0, $c)]],
+        ];
+
+        $after = $doc === 'wholesale' ? 'gweight' : 'weight';
+        $position = count($active);
+        foreach ($active as $i => $column) {
+            if (($column['key'] ?? null) === $after) {
+                $position = $i + 1;
+                break;
+            }
+        }
+        array_splice($active, $position, 0, $stones);
+
         return $active;
     }
 
@@ -778,7 +825,7 @@ class InvoiceTemplate
      * "vat_lines" off hides the VAT rows; on still defers to PrintLocale::showVat(), so outside the
      * UAE a document without VAT keeps printing lines that add up.
      */
-    public static function activeSummary(string $doc, array $tpl, mixed $vatAmount): array
+    public static function activeSummary(string $doc, array $tpl, mixed $vatAmount, ?object $invoice = null): array
     {
         if (empty($tpl['sections']['summary'])) {
             return [];
@@ -790,6 +837,12 @@ class InvoiceTemplate
         foreach (self::summaryRegistry($doc) as $key => $spec) {
             if ($spec['gate'] === 'vat' && ! $showVat) {
                 continue;
+            }
+
+            // an invoice with stones adds its untaxed stone value just before the closing total (App\Support\Stones)
+            if ($invoice !== null && self::hasStones($invoice) && in_array($key, ['total', 'totalparty'], true)) {
+                $rows['stonevalue'] = ['label' => 'Stone Value', 'gate' => null, 'currency' => true,
+                    'value' => fn ($inv, $c) => number_format((float) ($inv->totalstonevalue ?? 0), $c['aacc'])];
             }
 
             $rows[$key] = $spec;

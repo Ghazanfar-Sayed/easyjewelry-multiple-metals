@@ -7,8 +7,8 @@ use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\LegacyOptions;
 use App\Support\ClosingDate;
 use App\Support\Legacy;
-use App\Support\Metal;
 use App\Support\LegacyAccess;
+use App\Support\Metal;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -422,6 +422,9 @@ class TransferMetal extends Page
             'location' => $rowitembarcode->location ?? null,
             'pweight' => $rowitembarcode->pweight ?? null,
             'unitmaking' => $rowitembarcode->unitmaking ?? null,
+            // the piece's stones travel with it (App\Support\Stones)
+            'stone_weight' => $rowitembarcode->stone_weight ?? 0,
+            'stone_value' => $rowitembarcode->stone_value ?? 0,
             'branch' => $tobranch,
             'barcode' => $rowitembarcode->barcode ?? null,
         ]);

@@ -19,8 +19,9 @@ use Illuminate\Support\Facades\Schema;
  *  - grams: the lines of that metal. Gold also keeps whatever header weight is not on a line of
  *    another metal (the Trial Balance rule, MetalLedgerService::share()), so on Gold-only data the
  *    Gold tab's grams are exactly the old header grams;
- *  - money: the making / subtotal / VAT / total of those lines. Money that lives on the header only
- *    (round off, a header discount, VAT not on the lines) stays on "All metals" (NOTE).
+ *  - money: the making / subtotal / VAT / total / stones of those lines (an Unfix document's
+ *    totalmaking there = the lines' making + their stone value, App\Support\Stones). Money that lives
+ *    on the header only (round off, a header discount, VAT not on the lines) stays on "All metals" (NOTE).
  *
  * headers() hands the report a query on a table named like the header table with the same columns,
  * those figures replaced by the metal's, so a report's header query (sum(totalpweight), sum(total *
@@ -125,6 +126,8 @@ final class TradeReportMetal
                 $sum($mine, 'subtotal').' as mine_subtotal',
                 $sum($mine, 'vat').' as mine_vat',
                 $sum($mine, 'total').' as mine_total',
+                $sum($mine, 'stone_weight').' as mine_stone_g',
+                $sum($mine, 'stone_value').' as mine_stone',
                 "coalesce(sum(case when {$mine} then 1 else 0 end), 0) as mine_n",
                 $sum($others, 'gweight').' as others_g',
                 $sum($others, 'pweight').' as others_p',
@@ -140,7 +143,10 @@ final class TradeReportMetal
             'totalgweight' => $gweight,
             'totalpweight' => $pweight,
             'subtotalmaking' => 'coalesce(s.mine_making, 0)',
-            'totalmaking' => 'coalesce(s.mine_making, 0)',
+            // the header totalmaking carries the (untaxed) stones too (App\Support\MakingVat)
+            'totalmaking' => 'coalesce(s.mine_making, 0) + coalesce(s.mine_stone, 0)',
+            'totalstoneweight' => 'coalesce(s.mine_stone_g, 0)',
+            'totalstonevalue' => 'coalesce(s.mine_stone, 0)',
             'subtotal' => 'coalesce(s.mine_subtotal, 0)',
             'vat' => 'coalesce(s.mine_vat, 0)',
             'roundoff' => '0',

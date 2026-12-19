@@ -23,6 +23,8 @@ use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\NoGoldValue;
 use App\Support\RequestMemo;
+use App\Support\Stones;
+use App\Support\StoneStock;
 use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -392,6 +394,10 @@ class InvoiceForm
             $columns[] = TableColumn::make('Quantity');
         }
         $columns[] = TableColumn::make('Gross Weight');
+        // stones inside the gross weight (App\Support\Stones)
+        $columns[] = TableColumn::make('Stone Wt');
+        $columns[] = TableColumn::make('Stone Rate ('.InvoiceMetalRate::currency().'/g)');
+        $columns[] = TableColumn::make('Stone Value');
         $columns[] = TableColumn::make('Pure Weight');
         $columns[] = TableColumn::make('Unit Making');
         $columns[] = TableColumn::make($mode === self::RETAIL ? 'Total Making' : 'Subtotal Making');
@@ -471,6 +477,39 @@ class InvoiceForm
             ->readOnly(fn (Get $get) => ! $wholesale && (int) $get('barcodeable') === 1)
             ->live(onBlur: true)
             ->afterStateUpdated($recompute('gweight'));
+
+        // stones (App\Support\Stones): their grams come off the gross weight (the gold is valued on the net), their value
+        // (grams × rate per gram in the base currency) is part of the subtotal, apart from the gold and the making, untaxed
+        $schema[] = TextInput::make('stone_weight')
+            ->label('Stone Wt')
+            ->numeric()
+            ->minValue(0)
+            // a barcode's stones are the piece's, like its gross weight (the wholesale page may change both)
+            ->readOnly(fn (Get $get) => ! $wholesale && (int) $get('barcodeable') === 1)
+            ->helperText(fn (Get $get) => InvoiceMath::num($get('stone_weight')) > 0
+                ? 'Net '.InvoiceMath::fmtWeight(Stones::netWeight($get('gweight'), $get('stone_weight'))).' g'
+                : null)
+            ->rules([
+                fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                    if (InvoiceMath::num($value) > InvoiceMath::num($get('gweight'))) {
+                        $fail('The stone weight is more than the gross weight.');
+                    }
+                },
+            ])
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('stone_weight'));
+
+        $schema[] = TextInput::make('stone_rate')
+            ->label('Stone Rate ('.InvoiceMetalRate::currency().'/g)')
+            ->numeric()
+            ->minValue(0)
+            ->live(onBlur: true)
+            ->afterStateUpdated($recompute('stone_rate'));
+
+        $schema[] = TextInput::make('stone_value')
+            ->label('Stone Value')
+            ->numeric()
+            ->readOnly();
 
         $schema[] = TextInput::make('pweight')
             ->label('Pure Weight')
@@ -621,6 +660,11 @@ class InvoiceForm
             $row('totalquantityshow', 'Quantity', fn (Get $get) => number_format($totals($get)['quantity']).' Pcs'),
             $row('totalgweightshow', 'Gross weight', fn (Get $get) => number_format($totals($get)['gweight'], $weightAccuracy).' g'),
             $row('totalpweightshow', 'Pure weight', fn (Get $get) => number_format($totals($get)['pweight'], $weightAccuracy).' g'),
+            // stones (App\Support\Stones): only while a line has some
+            $row('totalstoneweightshow', 'Stone weight', fn (Get $get) => number_format($totals($get)['totalstoneweight'], $weightAccuracy).' g')
+                ->visible(fn (Get $get) => $totals($get)['totalstoneweight'] > 0),
+            $row('totalstonevalueshow', 'Stone value', fn (Get $get) => $money($totals($get)['totalstonevalue'], $get))
+                ->visible(fn (Get $get) => $totals($get)['totalstoneweight'] > 0),
             $row('subtotalamountshow', 'Subtotal', fn (Get $get) => $money($totals($get)['subtotal'], $get)),
             $row('vatamountshow', 'VAT', fn (Get $get) => $money($totals($get)['vat'], $get)),
 
@@ -806,6 +850,12 @@ class InvoiceForm
             }
         }
 
+        // the piece's stones (its stone cost per gram as the selling rate, the user may change it); a non-barcode
+        // item starts without stones, at the average cost of the stones in stock
+        foreach (self::itemStones($info, $get('../../branch')) as $field => $stoneValue) {
+            $set($field, $stoneValue);
+        }
+
         self::recomputeRow($get, $set, self::math($mode));
     }
 
@@ -813,7 +863,7 @@ class InvoiceForm
     public static function recomputeRow(Get $get, Set $set, string $math, ?string $trigger = null): void
     {
         $row = [];
-        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'karat', 'tax_code', 'description', 'purity', 'quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+        foreach (['pid', 'item_id', 'barcodeable', 'taxable', 'karat', 'tax_code', 'description', 'purity', 'quantity', 'gweight', 'stone_weight', 'stone_rate', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
             $row[$field] = $get($field);
         }
 
@@ -890,7 +940,7 @@ class InvoiceForm
                 'gweight' => InvoiceMath::fmtWeight($info['gweight']),
                 'pweight' => InvoiceMath::fmtWeight($info['pweight']),
                 'unitmaking' => $mode === self::WHOLESALE ? InvoiceMath::fmtAmount($info['unitmaking']) : null,
-            ];
+            ] + self::itemStones($info);
         }
 
         if ($mode === self::WHOLESALE) {
@@ -898,6 +948,31 @@ class InvoiceForm
         }
 
         return [(string) Str::uuid() => $row];
+    }
+
+    /**
+     * The stones a picked item brings to its line (App\Support\Stones): a barcode's own stone weight, priced at its
+     * stone cost per gram (tbl_item_barcode.stone_value ÷ stone_weight); a non-barcode item none, its rate the
+     * average cost of the stones in the branch's stock (App\Support\StoneStock), 0 without any.
+     *
+     * @param  array<string, mixed>  $info  ItemPicker::describe()
+     * @return array{stone_weight: string, stone_rate: string}
+     */
+    public static function itemStones(array $info, int|string|null $branch = null): array
+    {
+        if ((int) ($info['barcodeable'] ?? 0) === 1) {
+            $piece = DB::table('tbl_item_barcode')->where('id', (int) ($info['item_details_id'] ?? 0))->first(['stone_weight', 'stone_value']);
+            $weight = (float) ($piece->stone_weight ?? 0);
+
+            return [
+                'stone_weight' => InvoiceMath::fmtWeight($weight),
+                'stone_rate' => (string) ($weight > 0 ? round((float) $piece->stone_value / $weight, 8) : 0),
+            ];
+        }
+
+        $rate = $branch === null ? 0.0 : StoneStock::averageRate((int) ($info['item_id'] ?? 0), (int) $branch);
+
+        return ['stone_weight' => InvoiceMath::fmtWeight(0), 'stone_rate' => (string) round($rate, 8)];
     }
 
     public static function wholesaleType(int|string|null $branch): int

@@ -11,6 +11,7 @@ use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\NoGoldValueToggle;
 use App\Models\BillNumber;
 use App\Support\BillMetalRate;
+use App\Support\BillStones;
 use App\Support\Countries;
 use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
@@ -44,15 +45,20 @@ use Illuminate\Support\Str;
  *
  * State names follow the tbl_bill columns (so EditRecord's default fill works)
  * and the legacy input names for the line / piece / payment arrays:
- *   details[]  item_id description purity quantity gweight pweight unitmaking totalmaking subtotal vat total
- *              taxable barcodeable indetailsid tid pieces[]
- *   pieces[]   did dbarcode dgweight dgweighttag dremarks dlocation dnotavailable
+ *   details[]  item_id description purity quantity gweight stone_weight stone_rate stone_value pweight unitmaking
+ *              totalmaking subtotal vat total taxable barcodeable indetailsid tid pieces[]
+ *              (stones, App\Support\Stones: Stone Wt comes off the gross weight, Stone Rate per gram in the base
+ *              currency, Stone Value = weight × rate ÷ exchange rate, untaxed and apart from the metal and the making)
+ *   pieces[]   did dbarcode dgweight dgweighttag dstoneweight dremarks dlocation dnotavailable
  *   payments[] method bank_account amount
  *
  * Every JavaScript formula lives in App\Filament\Support\BillMath.
  */
 class BillForm
 {
+    /** The line fields the server works out (BillMath::recomputeLine()), set back on the form after a change. */
+    public const COMPUTED = ['pweight', 'stone_value', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'];
+
     public static function configure(Schema $schema, string $variant): Schema
     {
         $wholesale = $variant === BillMath::WHOLESALE;
@@ -330,6 +336,11 @@ class BillForm
                         self::totalPlaceholder('totalquantity', 'Total Quantity', fn ($t) => number_format($t['totalquantity']).' Pcs'),
                         self::totalPlaceholder('totalgweight', 'Total Gross Weight', fn ($t) => BillMath::fmt($t['totalgweight'], $wa).' g'),
                         self::totalPlaceholder('totalpweight', 'Total Pure Weight', fn ($t) => BillMath::fmt($t['totalpweight'], $wa).' g'),
+                        // stones (App\Support\Stones): only while a line has some
+                        self::totalPlaceholder('totalstoneweight', 'Total Stone Weight', fn ($t) => BillMath::fmt($t['totalstoneweight'], $wa).' g')
+                            ->visible(fn (Get $get) => self::hasStones($get('details'))),
+                        self::totalPlaceholder('totalstonevalue', 'Total Stone Value', fn ($t, $cur) => BillMath::fmt($t['totalstonevalue'], $aa).' '.$cur)
+                            ->visible(fn (Get $get) => self::hasStones($get('details'))),
                         $wholesale ? self::totalPlaceholder('subtotalmaking', 'Subtotal Making', fn ($t, $cur) => BillMath::fmt($t['subtotalmaking'], $aa).' '.$cur) : null,
                         self::totalPlaceholder('subtotal', 'Subtotal', fn ($t, $cur) => BillMath::fmt($t['subtotal'], $aa).' '.$cur),
                         self::totalPlaceholder('vat', 'VAT', fn ($t, $cur) => BillMath::fmt($t['vat'], $aa).' '.$cur),
@@ -464,7 +475,7 @@ class BillForm
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
-                            $items[$key] = array_merge($line, array_intersect_key(self::computeLine($line, $header, $variant, $divide), array_flip(['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'])));
+                            $items[$key] = array_merge($line, array_intersect_key(self::computeLine($line, $header, $variant, $divide), array_flip(self::COMPUTED)));
                         }
                     }
 
@@ -523,10 +534,49 @@ class BillForm
                         self::syncPieces($get, $set);
                     }),
 
+                // stones (App\Support\Stones): their grams come off the gross weight, their value is apart from the
+                // metal and the making and never taxed
+                TextInput::make('stone_weight')
+                    ->label('Stone Wt')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->suffix('g')
+                    ->default(0)
+                    ->live(onBlur: true)
+                    ->helperText(fn (Get $get) => BillMath::n($get('stone_weight')) > 0
+                        ? 'Net Wt '.BillMath::fmt(max(0.0, BillMath::n($get('gweight')) - BillMath::n($get('stone_weight'))), $wa).' g'
+                        : null)
+                    ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                        if (BillMath::n($value) > BillMath::n($get('gweight'))) {
+                            $fail('The stone weight cannot be more than the gross weight.');
+                        }
+                    })
+                    ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant) {
+                        self::recomputeLine($get, $set, $variant, $operation);
+                        self::syncPieces($get, $set);
+                    }),
+
+                TextInput::make('stone_rate')
+                    ->label(fn () => 'Stone Rate ('.(fetchcurrencyabb(1) ?: 'AED').'/g)')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $aa))
+                    ->default(0)
+                    ->live(onBlur: true)
+                    ->afterStateUpdated($recompute),
+
+                TextInput::make('stone_value')
+                    ->label('Stone Value')
+                    ->numeric()
+                    ->readOnly()
+                    ->dehydrated(),
+
                 TextInput::make('pweight')
                     ->label('Pure Weight')
                     ->numeric()
                     ->suffix('g')
+                    ->helperText(fn (Get $get) => BillMath::n($get('stone_weight')) > 0 ? 'Net weight × purity' : null)
                     ->readOnly()
                     ->dehydrated(),
 
@@ -615,7 +665,12 @@ class BillForm
         return Repeater::make('pieces')
             ->label('Pieces (barcodes)')
             ->helperText(fn (Get $get) => 'Line gross weight '.BillMath::fmt(BillMath::n($get('gweight')), $wa).' g — pieces total '
-                .BillMath::fmt(array_reduce($get('pieces') ?? [], fn ($c, $p) => $c + BillMath::n($p['dgweight'] ?? 0), 0.0), $wa).' g')
+                .BillMath::fmt(array_reduce($get('pieces') ?? [], fn ($c, $p) => $c + BillMath::n($p['dgweight'] ?? 0), 0.0), $wa).' g'
+                // stones (App\Support\BillStones): each piece its own, adding up to the line's
+                .(BillMath::n($get('stone_weight')) > 0 || self::hasStones($get('pieces'), 'dstoneweight')
+                    ? '; line stones '.BillMath::fmt(BillMath::n($get('stone_weight')), $wa).' g — pieces stones '
+                        .BillMath::fmt(array_reduce($get('pieces') ?? [], fn ($c, $p) => $c + BillMath::n($p['dstoneweight'] ?? 0), 0.0), $wa).' g'
+                    : ''))
             ->visible(fn (Get $get) => (int) $get('barcodeable') === 1)
             ->columnSpanFull()
             ->defaultItems(0)
@@ -630,10 +685,22 @@ class BillForm
                     $fail('The number of pieces must match the quantity ('.(int) BillMath::n($get('quantity')).').');
                 }
             })
+            // the pieces' stone weights add up to the line's (App\Support\BillStones; a one-piece line takes the line's)
+            ->rule(fn (Get $get) => function (string $attribute, $value, Closure $fail) use ($get) {
+                $pieces = array_filter((array) $value, 'is_array');
+                if ((int) $get('barcodeable') !== 1 || $pieces === []) {
+                    return;
+                }
+                $stones = BillStones::pieceWeights(array_map(fn (array $piece) => $piece['dstoneweight'] ?? null, $pieces), BillMath::n($get('stone_weight')));
+                if (($error = BillStones::pieceError(1, BillMath::n($get('stone_weight')), $stones, array_map(fn (array $piece) => $piece['dgweight'] ?? 0, $pieces))) !== null) {
+                    $fail(str_replace('Line 1: ', '', $error));
+                }
+            })
             ->table([
                 TableColumn::make('Barcode'),
                 TableColumn::make('G.Weight (g)'),
                 TableColumn::make('G.Weight Tag (g)'),
+                TableColumn::make('Stone Wt (g)'),
                 TableColumn::make('Remarks'),
                 TableColumn::make('Location'),
             ])
@@ -658,6 +725,13 @@ class BillForm
                     ->step(1 / (10 ** $wa))
                     ->disabled($locked)
                     ->dehydrated(),
+                TextInput::make('dstoneweight')
+                    ->numeric()
+                    ->minValue(0)
+                    ->step(1 / (10 ** $wa))
+                    ->disabled($locked)
+                    ->dehydrated()
+                    ->live(onBlur: true),
                 TextInput::make('dremarks')
                     ->maxLength(200)
                     ->disabled($locked)
@@ -741,6 +815,8 @@ class BillForm
             'purity' => $get('purity'),
             'quantity' => $get('quantity'),
             'gweight' => $get('gweight'),
+            'stone_weight' => $get('stone_weight'),
+            'stone_rate' => $get('stone_rate'),
             'subtotal' => $get('subtotal'),
             'totalmaking' => $get('totalmaking'),
             'taxable' => $get('taxable'),
@@ -757,7 +833,7 @@ class BillForm
             'metalrate' => self::metalRateState($get('../../'.BillMetalRate::INPUT)),
         ], $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
 
-        foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $key) {
+        foreach (self::COMPUTED as $key) {
             $set($key, $line[$key]);
         }
     }
@@ -784,7 +860,7 @@ class BillForm
                 $line['subtotal'] = BillMath::n($line['totalmaking'] ?? 0) + BillMath::n($priced['subtotal']) - BillMath::n($priced['totalmaking']);
             }
             $line = self::computeLine($line, $header, $variant, $divide);
-            foreach (['pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'] as $field) {
+            foreach (self::COMPUTED as $field) {
                 $set("details.{$key}.{$field}", $line[$field]);
             }
         }
@@ -839,6 +915,8 @@ class BillForm
             if (blank($pieces[$key]['did'] ?? null)) {
                 $pieces[$key]['dgweight'] = BillMath::n($get('gweight')) ?: null;
                 $pieces[$key]['dgweighttag'] = $pieces[$key]['dgweight'];
+                // its stones are the line's (App\Support\BillStones)
+                $pieces[$key]['dstoneweight'] = BillMath::n($get('stone_weight')) ?: null;
             }
         }
 
@@ -848,7 +926,23 @@ class BillForm
     /** @return array<string, mixed> */
     public static function blankPiece(): array
     {
-        return ['did' => null, 'dbarcode' => 'NEW', 'dgweight' => null, 'dgweighttag' => null, 'dremarks' => null, 'dlocation' => 0, 'dnotavailable' => ''];
+        return ['did' => null, 'dbarcode' => 'NEW', 'dgweight' => null, 'dgweighttag' => null, 'dstoneweight' => null, 'dremarks' => null, 'dlocation' => 0, 'dnotavailable' => ''];
+    }
+
+    /**
+     * Whether some lines (or pieces, $field = 'dstoneweight') carry stones (App\Support\Stones).
+     *
+     * @param  mixed  $rows  the repeater's state
+     */
+    public static function hasStones(mixed $rows, string $field = 'stone_weight'): bool
+    {
+        foreach ((array) $rows as $row) {
+            if (is_array($row) && BillMath::n($row[$field] ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected static function totalPlaceholder(string $name, string $label, Closure $format): Placeholder

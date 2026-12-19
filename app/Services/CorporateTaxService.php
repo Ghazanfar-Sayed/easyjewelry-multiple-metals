@@ -59,7 +59,7 @@ class CorporateTaxService
     public const PAYABLE_TYPE = 5;
 
     /** The Trial Balance lines no account holds that are revenue (credit = revenue, debit reduces it). */
-    private const REVENUE_LINES = ['sales_gold', 'sales_making', 'sales_return_gold', 'sales_return_making', 'fixing_sell', 'loan_interest'];
+    private const REVENUE_LINES = ['sales_gold', 'sales_making', 'sales_stone', 'sales_return_gold', 'sales_return_making', 'fixing_sell', 'loan_interest'];
 
     /** tbl_account.type of the income accounts: Sales Income, Other Income. */
     private const INCOME_TYPES = [3, 4];

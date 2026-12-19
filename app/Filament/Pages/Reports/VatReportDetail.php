@@ -9,6 +9,7 @@ use App\Services\VatRegisterService;
 use App\Support\Attachments;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\Stones;
 use App\Support\VoidedDocument;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\TextColumn;
@@ -177,7 +178,7 @@ class VatReportDetail extends ReportPage
                 foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_invoice'))->whereBetween('date', $range)->where('invoicetax', 1)))->get() as $row) {
                     $vat_debit = 0;
                     if ($row->invoicetype == 1) {
-                        $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
+                        $vat_credit = Stones::makingVat($row) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_credit = ((float) $row->total - (float) $row->subtotal + (float) $row->roundoff) * (float) $row->exchangerate;
@@ -198,7 +199,7 @@ class VatReportDetail extends ReportPage
                     $attachmentbtncolor = self::attachmentBadge(3, $row->id);
 
                     if ($row->billtype == 1) {
-                        $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking + (float) $row->roundoff) * (float) $row->exchangerate;
+                        $vat_debit = (Stones::makingVat($row) + (float) $row->roundoff) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_debit = ((float) $row->total - (float) $row->subtotal) * (float) $row->exchangerate;
@@ -246,7 +247,7 @@ class VatReportDetail extends ReportPage
                 foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_sales_return'))->whereBetween('date', $range)->where('salesreturntax', 1)))->get() as $row) {
                     $vat_credit = 0;
                     if ($row->salesreturntype == 1) {
-                        $vat_debit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
+                        $vat_debit = Stones::makingVat($row) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_debit = ((float) $row->total - (float) $row->subtotal + (float) $row->roundoff) * (float) $row->exchangerate;
@@ -264,7 +265,7 @@ class VatReportDetail extends ReportPage
                 foreach (chronological_order($scope(VoidedDocument::notVoided(DB::table('tbl_purchase_return'))->whereBetween('date', $range)->where('purchasereturntax', 1)))->get() as $row) {
                     $vat_debit = 0;
                     if ($row->purchasereturntype == 1) {
-                        $vat_credit = ((float) $row->totalmaking - (float) $row->subtotalmaking) * (float) $row->exchangerate;
+                        $vat_credit = Stones::makingVat($row) * (float) $row->exchangerate;
                         $ctotal = (float) $row->totalmaking * (float) $row->exchangerate;
                     } else {
                         $vat_credit = ((float) $row->total - (float) $row->subtotal + (float) $row->roundoff) * (float) $row->exchangerate;

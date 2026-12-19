@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\HedgeFixing;
+use App\Support\Stones;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxCodeStamper;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,11 @@ use RuntimeException;
  *  10      reverse-charge purchases (box 3) plus the import VAT of box 6, recovered
  *  11      inputs total
  *  12–14  VAT due, recoverable VAT, net payable (negative: refundable)
+ *
+ * Stones (App\Support\Stones) are never taxed (user's choice 2026-12-19): a line's stone value is left out
+ * of its taxable amount (a Fix line W/O Hedge: subtotal − stone value) and reported as a zero-rated supply
+ * in box 4 on the sales side, like the Zero Rated Sales register (VatRegisterService); on the purchase
+ * side it is not reported, as zero-rated purchases are not.
  *
  * Credit and debit notes (sales / purchase returns) are netted into the box of their code, as negative
  * amounts. Out-of-scope lines (OS) and zero-rated / exempt purchases are not reported. The Adjustment
@@ -124,10 +130,10 @@ class VatReturnService
                 ->whereNull('h.voided_at') // FTA plan R1.6: a voided document (all zero) is left out
                 ->orderBy('h.date')->orderBy('h.id')->orderBy('d.id')
                 ->selectRaw("h.id, h.date, h.party, h.branch, h.exchangerate as rate, h.{$typeColumn} as doctype, h.{$taxColumn} as tax,"
-                    .' h.total, h.subtotal, h.roundoff, h.totalmaking, h.subtotalmaking'.$customs.','
+                    .' h.total, h.subtotal, h.roundoff, h.totalmaking, h.subtotalmaking, h.totalstonevalue'.$customs.','
                     // a Fix line W/O Hedge is taxed on its subtotal, an Unfix or hedged line on its making (HedgeFixing)
                     .' case when '.HedgeFixing::taxedOnSubtotalSql('h', $typeColumn, HedgeFixing::COLUMNS[$header] ?? null).' then 1 else 0 end as onsubtotal,'
-                    .' d.id as line, d.description, d.subtotal as lsubtotal, d.totalmaking as lmaking, d.vat as lvat, d.vat_code')
+                    .' d.id as line, d.description, d.subtotal as lsubtotal, d.totalmaking as lmaking, d.vat as lvat, d.vat_code, d.stone_value as lstones')
                 ->get()
                 ->groupBy('id');
 
@@ -147,7 +153,8 @@ class VatReturnService
 
                 // goods through UAE customs: the whole bill (or its debit note) is an import, box 6 and box 10
                 if ($kind === 'bill' && trim((string) ($first->customs_declaration_no ?? '')) !== '') {
-                    $amount = $documentLines->sum(fn ($l) => (float) ($onSubtotal ? $l->lsubtotal : $l->lmaking)) * $rate;
+                    // the whole bill, its stones too
+                    $amount = $documentLines->sum(fn ($l) => (float) ($onSubtotal ? $l->lsubtotal : (float) $l->lmaking + (float) $l->lstones)) * $rate;
                     $vat = (float) $first->import_vat_paid;
                     $add('6', $amount, $vat, $document + ['code' => 'IMPORT', 'description' => 'Customs declaration '.$first->customs_declaration_no]);
                     $add('10', $amount, $vat, $document + ['code' => 'IMPORT', 'description' => 'Import VAT recovered']);
@@ -157,15 +164,21 @@ class VatReturnService
 
                 // the document's VAT (with its roundoff) less what its lines carry goes on its first VAT line
                 $documentVat = $taxable
-                    ? ($fix ? (float) $first->total - (float) $first->subtotal + (float) $first->roundoff : (float) $first->totalmaking - (float) $first->subtotalmaking)
+                    ? ($fix ? (float) $first->total - (float) $first->subtotal + (float) $first->roundoff : Stones::makingVat($first))
                     : 0.0;
                 $lineVat = $taxable ? $documentLines->sum(fn ($l) => (float) $l->lvat) : 0.0;
                 $rounding = $documentVat - $lineVat;
 
                 foreach ($documentLines as $l) {
                     $code = (string) $l->vat_code;
-                    // the taxable amount: a Fix line's subtotal, an Unfix or hedged line's making (App\Support\HedgeFixing)
-                    $amount = (float) ($onSubtotal ? $l->lsubtotal : $l->lmaking) * $rate * $sign;
+                    // the taxable amount: a Fix line's subtotal, an Unfix or hedged line's making (App\Support\HedgeFixing),
+                    // never its stones (App\Support\Stones): on a sale they are a zero-rated supply, box 4
+                    $stones = (float) $l->lstones;
+                    $amount = (float) ($onSubtotal ? (float) $l->lsubtotal - $stones : $l->lmaking) * $rate * $sign;
+                    // (a line not reported at all, out of scope, keeps its stones out too)
+                    if ($side === 'sale' && $stones != 0.0 && (self::BOX[$side][$code] ?? null) !== null) {
+                        $add('4', $stones * $rate * $sign, 0.0, $document + ['code' => 'ZR', 'description' => 'Stones (no VAT): '.(string) $l->description]);
+                    }
                     $vat = ($taxable ? (float) $l->lvat : 0.0);
                     if ($vat != 0.0 && abs($rounding) >= 0.0001) {
                         $vat += $rounding;

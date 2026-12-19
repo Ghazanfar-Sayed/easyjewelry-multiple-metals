@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan — Transaction Exchange Rates + Premium &amp; Discount</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1a2330; --mut:#5b6675; --line:#e2e7ee; --acc:#0b5fff; --warn:#9a5b00; --code:#eef2f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161c; --card:#1b222c; --ink:#e8edf4; --mut:#9aa7b8; --line:#2c3644; --acc:#6ea8ff; --warn:#e0a44a; --code:#232d3b; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  main { max-width:720px; margin:0 auto; padding:20px 14px 60px; }
+  h1 { font-size:21px; margin:8px 0 2px; }
+  h2 { font-size:17px; margin:26px 0 8px; padding-top:14px; border-top:1px solid var(--line); }
+  h3 { font-size:15px; margin:16px 0 6px; }
+  p, li { color:var(--ink); }
+  .mut { color:var(--mut); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:10px 0; }
+  code, pre { font:13px/1.5 ui-monospace,Consolas,monospace; }
+  code { background:var(--code); border-radius:5px; padding:1px 5px; }
+  pre { background:var(--code); border-radius:10px; padding:10px 12px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:13.5px; }
+  th, td { border:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; }
+  th { background:var(--code); }
+  .tag { display:inline-block; font-size:11.5px; font-weight:600; padding:1px 8px; border-radius:99px; background:var(--acc); color:#fff; }
+  .warn { color:var(--warn); font-weight:600; }
+  ul, ol { padding-left:20px; }
+  li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+<p class="mut">Easy Jewelry (multi-metal) · Phase 4 implementation plan · 2026-12-09 · awaits your approval, no code written yet</p>
+<h1>Transaction Exchange Rates + Premium &amp; Discount</h1>
+<p class="mut">Branch: demo/metal-demo-plus (worktree <code>ej-demo-plus</code>), via feature commits in the shared folder. No database migrations. Historical documents untouched; reports recompute, so both fixes are retroactive by construction.</p>
+
+<h2>Task 1 — Preserve transaction exchange rates</h2>
+<div class="card">
+<h3>What changes (Trial Balance / General Ledger posting of payments &amp; receipts)</h3>
+<p>For a payment of amount <code>a</code> with stored rate <code>rPay</code>, today's rate <code>rNow</code>, and — when the payment is allocated to an invoice/bill (<code>invoiceidpaid</code>/<code>billidpaid</code>, live columns used by audit services and prints) — the settled document's own rate <code>rDoc</code>:</p>
+<table>
+<tr><th>Side</th><th>Rate used</th></tr>
+<tr><td>Bank account</td><td><code>rNow</code> — <b>unchanged</b> (every balance report revalues account balances at today's rate; the TB must agree with them)</td></tr>
+<tr><td>Party, allocated</td><td><code>rDoc</code> — the invoice/bill's own rate, so settlement clears the receivable/payable <b>exactly</b></td></tr>
+<tr><td>Party, unallocated</td><td><code>rPay</code> (the payment's own stored rate); <b>legacy NULL rows → <code>rNow</code> (today's rate): unchanged, documented fallback — NULL rates are never backfilled and historical payment records are never modified</b></td></tr>
+<tr><td>Exchange Difference (existing SYSTEM key, 6910)</td><td>balancing figure <code>±a·(rNow − rParty)</code>, conceptually = unrealized <code>a·(rNow − rPay)</code> + realized <code>a·(rPay − rDoc)</code></td></tr>
+</table>
+<h3>Worked example (receipt, customer pays a USD invoice)</h3>
+<pre>Invoice 1,000 USD @ 3.6751  →  Dr Party 3,675.10 AED
+Receipt 1,000 USD @ 3.6751, today's rate 3.68:
+  Dr Bank                3,680.00   (at today's rate, as today)
+  Cr Party               3,675.10   (at the invoice's rate — clears exactly)
+  Cr Exchange Difference     4.90   (gain)
+Party line after settlement: 3,675.10 − 3,675.10 = 0  ✓
+(Today's software leaves a −4.90 residue in the party line forever.)</pre>
+<p>Signs: a realized <b>loss</b> is a Debit on Exchange Difference, a <b>gain</b> a Credit (verified against the existing VAT-payment pattern, <code>TrialBalanceService.php:603-610</code>). Pay direction mirrors.</p>
+</div>
+<div class="card">
+<h3>Other Task 1 changes</h3>
+<ul>
+<li><b>P2P currency transactions</b> (<code>TrialBalanceService.php:630-657</code>): the From side uses its stored rate <code>tc.exchangerate</code> (today: today's rate). The To side keeps today's rate (no stored To-rate column exists); Exchange Difference absorbs the difference, as it already does.</li>
+<li><b>Daily Report</b> — Classic <code>DailyreportController.php:442</code> and Filament <code>DailyReport/CurrencyTransactions.php:42</code>: each row converts at its own stored rate (<code>PaymentRate::of</code>), fallback today's rate for NULL legacy rows.</li>
+<li><b>VAT Register / VAT Ledger</b>: already use the stored rate for payments — no change; NULL legacy rows keep the today's-rate fallback (documented, not silently altered).</li>
+<li><b>Exchange Difference scope (confirmed 2026-12-09)</b>: Exchange Difference appears on the <b>Trial Balance / General Ledger only</b>, following the existing VAT-payment precedent. It is <b>not</b> added to the P&amp;L statement page at this stage; P&amp;L integration may come later if the client asks.</li>
+<li><b>Historical figures (confirmed 2026-12-09)</b>: TB/GL figures for periods containing payments with stored rates are expected to change — that is the intended fix. Payments whose stored rate is NULL keep their current behavior exactly (today's rate). No backfill, no modification of historical payment records.</li>
+<li><b>Deliberately unchanged</b>: document forms already store and reload their own rates; open (unsettled) foreign balances keep revaluing at today's rate on balance reports — the QuickBooks way too; a journal saved without a typed rate still stamps today's rate <i>at save time</i>; edit forms still refill the rate when the user <i>changes the party</i> (an intentional, visible re-price).</li>
+</ul>
+</div>
+
+<h2>Task 2 — Premium &amp; Discount as their own accounts</h2>
+<div class="card">
+<h3>Two new system accounts (constants + admin-renumberable, no migration)</h3>
+<table>
+<tr><th>Key</th><th>Label</th><th>Number</th><th>Class</th></tr>
+<tr><td><code>premium_paid</code></td><td>Premium Paid</td><td>5060</td><td>Cost of sales (expense)</td></tr>
+<tr><td><code>discount_received</code></td><td>Discount Received</td><td>4050</td><td>Income</td></tr>
+</table>
+<p class="mut">Added to <code>TrialBalanceService::SYSTEM</code> and <code>AccountCodes::DEFAULTS</code> — they then appear on the Trial Balance, General Ledger, FTA Audit File and the Account Numbers page automatically.</p>
+<h3>Posting split (only fixings raised by a Fixing &amp; Premium voucher)</h3>
+<p>The voucher's one <code>tbl_fix_metal</code> row stays the single movement of the supplier's balance — <b>untouched</b>. The split happens at report level, joining <code>tbl_purchase_fixing</code> via <code>purchase_fixing_id</code>. With <code>p' = premium_value ÷ rate</code>, <code>d' = discount ÷ rate</code> (mirroring <code>PurchaseFixingPosting::documentAmount()</code>) and <code>metal = amount − p' + d'</code> — so the parts reconcile to the existing net <b>by construction</b>:</p>
+<pre>Buy voucher (type 0)          Sell / Hedge voucher (type 1)
+  Cr Party        amount        Dr Party        amount
+  Dr Fixing—Buy   metal         Cr Fixing—Sell  metal
+  Dr Premium Paid p'            Cr Premium Paid p'   (premium received)
+  Cr Discount Rec d'            Dr Discount Rec d'   (discount given)</pre>
+<p>Ordinary fixings (no voucher) post exactly as before.</p>
+</div>
+<div class="card">
+<h3>Reports</h3>
+<ul>
+<li><b>Trading P&amp;L</b> (<code>TradingProfitService</code>, both UIs): the fixing rows carry the metal value only; two new lines below gross profit — "Premium Paid" (cost) and "Discount Received" (income), signed per direction, metal-tab aware. Net profit formula gains <code>− premium + discount</code>, so <b>net profit is identical to before</b> (no double counting — the same amounts are removed from the fixing line); gross profit now shows metal-only trading.</li>
+<li><b>Supplier statement</b> (<code>PartyStatement::build</code>): a voucher-linked fixing row shows the metal value; separate "Premium (Fixing &amp; Premium #N)" and "Discount (…)" rows carry p′ and d′ with their signs — the running balance is unchanged, the net reconciles exactly.</li>
+<li><b>Party balances</b> (<code>PartyBalanceService</code>): not touched — the balance stays one money movement per voucher, as you approved.</li>
+</ul>
+</div>
+
+<h2>Files</h2>
+<div class="card">
+<table>
+<tr><th>File</th><th>Change</th></tr>
+<tr><td><code>app/Services/TrialBalanceService.php</code></td><td>Task 1: payment/P2P posting rates + exchange-difference split. Task 2: two SYSTEM keys + fixing split</td></tr>
+<tr><td><code>app/Http/Controllers/Pages/DailyreportController.php</code></td><td>stored rate per row</td></tr>
+<tr><td><code>app/Filament/Pages/DailyReport/CurrencyTransactions.php</code></td><td>stored rate per row</td></tr>
+<tr><td><code>app/Support/AccountCodes.php</code></td><td>DEFAULTS: 5060 / 4050</td></tr>
+<tr><td><code>app/Services/TradingProfitService.php</code></td><td>metal-only fixing lines + premium/discount lines</td></tr>
+<tr><td>P&amp;L views (Classic blade + Filament)</td><td>the two new rows</td></tr>
+<tr><td><code>app/Filament/Pages/Reports/PartyStatement.php</code></td><td>premium/discount statement rows (verify Classic shares build())</td></tr>
+<tr><td><code>tests/Feature/ExchangeDifferenceTest.php</code> (new)</td><td>Task 1 cases below</td></tr>
+<tr><td><code>tests/Feature/PurchaseFixingPremiumDiscountTest.php</code> (new)</td><td>Task 2 cases below</td></tr>
+</table>
+<p><b>Database changes: none.</b> Data migration: none — retroactive recompute from untouched documents.</p>
+</div>
+
+<h2>Tests</h2>
+<div class="card">
+<ul>
+<li>Allocated receipt at invoice rate: party clears to 0, gain 4.90 Cr, TB balanced; pay direction mirror; different payment rate → realized loss/gain component exact.</li>
+<li><b>Stored-rate vs NULL-rate pair</b> (same amounts, same dates): the payment with a stored rate posts the party side at that rate with the Exchange Difference offset; the identical payment with <code>exchangerate = NULL</code> produces figures byte-identical to the current behavior (party at today's rate, no Exchange Difference) — proving the NULL fallback and that historical records are untouched.</li>
+<li>NULL-rate payments after a daily-rate change: still follow today's rate (regression lock for the legacy behavior).</li>
+<li>P2P uses the stored From rate; Daily Report uses stored rates (and today's rate for NULL rows).</li>
+<li>Voucher with premium 100 / discount 40 / charges / rounding: Premium Paid 100 Dr, Discount Received 40 Cr, Fixing—Buy = remainder, TB balanced, <code>fetchpartbal</code> identical to the lump.</li>
+<li>Sell + Hedge vouchers: sign mirror, parts reconcile; ordinary fixings unchanged.</li>
+<li>Trading P&amp;L: premium/discount lines present, net profit unchanged vs the lump, no double count; metal tabs add up.</li>
+<li>Supplier statement: premium/discount rows present, running balance reconciles.</li>
+<li>Targeted runs while building; ONE full suite (~1,874 tests) before any deploy, per policy.</li>
+</ul>
+</div>
+
+<h2>Risks / things to know</h2>
+<div class="card">
+<ul>
+<li>TB/GL figures for periods with stored-rate payments will change — that is the requested fix. NULL legacy payments keep today's figures.</li>
+<li>Exchange Difference absorbs the bank-side revaluation of open advances (same pattern as the existing VAT payments). Per your decision it shows on the <b>Trial Balance / General Ledger only</b>; the P&amp;L statement page is not changed.</li>
+<li>A fully settled party stops drifting (the fix); an open advance shows its revaluation inside Exchange Difference instead of inside the party line — the balance-sheet reports are untouched.</li>
+<li>Dev DB has no vouchers with premium/discount yet, so the before/after comparison runs on test fixtures; a read-only comparison against demo's live data is possible before deploy if you want it.</li>
+</ul>
+</div>
+</main>
+</body>
+</html>

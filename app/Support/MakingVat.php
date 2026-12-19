@@ -17,6 +17,10 @@ use Illuminate\Http\Request;
  * A Fix document W/O Hedge keeps the total making its caller worked out. A hedged document, Unfix
  * (decision 2026-11-28) or Fix (2026-11-29), is taxed like an Unfix one (App\Support\HedgeFixing): its lines
  * carry the VAT on their making only, and this works its total making out the same way.
+ *
+ * Stones (App\Support\Stones): the header total making of every bill / invoice also carries the lines' stone
+ * value, untaxed — "the money part of the document" an Unfix party pays with the making, and what a hedged
+ * document's fixing leaves out (total − totalmaking = the metal value).
  */
 final class MakingVat
 {
@@ -28,11 +32,14 @@ final class MakingVat
      */
     public static function total(mixed $documentType, mixed $tax, iterable $lines, float $subtotalmaking, float $totalmaking, mixed $hedge = null): float
     {
+        $lines = is_array($lines) ? $lines : iterator_to_array($lines, false);
+        $stones = Stones::sum($lines);
+
         if ((int) $documentType !== HedgeFixing::UNFIX && ! HedgeFixing::vatOnMaking($documentType, $hedge)) {
-            return $totalmaking;
+            return $totalmaking + $stones;
         }
 
-        return TaxCodeOverride::totalMaking($lines, $subtotalmaking, (int) $tax === 1);
+        return TaxCodeOverride::totalMaking($lines, $subtotalmaking, (int) $tax === 1) + $stones;
     }
 
     /**
@@ -48,13 +55,15 @@ final class MakingVat
             $hedgeField === null ? null : $request->input($hedgeField));
     }
 
-    /** @return list<array{totalmaking: float, vat: float}> */
+    /** @return list<array{totalmaking: float, vat: float, stone_value: float}> */
     public static function requestLines(Request $request): array
     {
         $vats = array_values((array) $request->input('productvat', []));
+        // the stone value as ClassicDocumentInput / ClassicInvoiceInput::normalize() worked it out on the server
+        $stones = array_values((array) $request->input(Stones::REQUEST_FIELDS['stone_value'], []));
         $lines = [];
         foreach (array_values((array) $request->input('producttotalmaking', [])) as $i => $making) {
-            $lines[] = ['totalmaking' => InvoiceMath::num($making), 'vat' => InvoiceMath::num($vats[$i] ?? 0)];
+            $lines[] = ['totalmaking' => InvoiceMath::num($making), 'vat' => InvoiceMath::num($vats[$i] ?? 0), 'stone_value' => InvoiceMath::num($stones[$i] ?? 0)];
         }
 
         return $lines;

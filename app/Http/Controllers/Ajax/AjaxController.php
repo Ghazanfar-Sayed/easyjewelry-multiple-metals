@@ -36,6 +36,7 @@ use App\Support\PostedDocument;
 use App\Support\PurchaseFixingHedge;
 use App\Support\PurchaseFixingMath;
 use App\Support\ReturnNote;
+use App\Support\StoneStock;
 use App\Support\SupplierCredit;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
@@ -178,6 +179,10 @@ class AjaxController extends Controller
             $item = DB::table('tbl_item')->where('id', $row->item_id)->first(['karat', 'metal_type_id']);
             $row->karat = (string) ($item->karat ?? '');
             $row->metal_type_id = Metal::normalise($item->metal_type_id ?? null);
+            // its stones (App\Support\Stones): the row's stone_weight, and their cost per gram (stone_value ÷
+            // stone_weight, base currency) as the selling stone rate the page starts from (the user may change it)
+            $stoneWeight = (float) ($row->stone_weight ?? 0);
+            $row->stone_rate = $stoneWeight > 0 ? round((float) ($row->stone_value ?? 0) / $stoneWeight, 8) : 0.0;
         }
 
         // added: a document of one metal (App\Support\DocumentMetal) asks with ?metal= — an item (7) or a barcode (8)
@@ -617,6 +622,8 @@ class AjaxController extends Controller
             // no rate: the grams come back at the rate they left at, never at the line's making,
             // which is a price agreed with the party (a sale's making is not what the stock cost)
             $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+            // a sale's stones back in stock too (App\Support\StoneStock; a return line carries none yet)
+            StoneStock::back((int) $detail->item_id, (int) $detail->branch, (float) ($detail->stone_weight ?? 0), (float) ($detail->stone_rate ?? 0));
         }
     }
 
@@ -747,7 +754,7 @@ class AjaxController extends Controller
             ->where('b.in_type', $request->input('intype'))
             ->where('b.in_ref_id', $request->input('inid'))
             ->orderBy('b.id')
-            ->get(['b.id', 'b.barcode', 'b.gweight', 'b.gweighttag', 'b.remarks', 'b.location', 'b.available', 'b.layaway', 'b.soldtoshopify', 'd.code']);
+            ->get(['b.id', 'b.barcode', 'b.gweight', 'b.stone_weight', 'b.gweighttag', 'b.remarks', 'b.location', 'b.available', 'b.layaway', 'b.soldtoshopify', 'd.code']); // stone_weight: App\Support\Stones
 
         return response()->json($rows->map(fn ($r) => (array) $r)->all());
     }

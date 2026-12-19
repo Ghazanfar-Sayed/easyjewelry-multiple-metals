@@ -46,6 +46,8 @@
         @php($totals = $pnl[$side]['totals'])
         {{-- the purchase side is priced metal only: no making, so no Total either (it would be the Metal Price again) --}}
         @php($sell = $side === 'sell')
+        {{-- a Stones column only when the sales of the period carried stones (App\Support\Stones) --}}
+        @php($stones = $sell && round((float) ($totals['stones'] ?? 0), $a) != 0)
 
         <x-filament::section>
             <x-slot name="heading">{{ $summary }}</x-slot>
@@ -65,6 +67,9 @@
                         <th class="num">{{ $metalName }} Price</th>
                         @if ($sell)
                             <th class="num">Making</th>
+                            @if ($stones)
+                                <th class="num">Stones</th>
+                            @endif
                             <th class="num" title="The stock making of what went out; for reading only, not part of Total">Making Cost</th>
                             <th class="num">Total</th>
                         @endif
@@ -84,6 +89,9 @@
                             <td class="num">{{ $money($row['gold']) }}</td>
                             @if ($sell)
                                 <td class="num">{{ $money($row['making']) }}</td>
+                                @if ($stones)
+                                    <td class="num">{{ $money($row['stones'] ?? 0) }}</td>
+                                @endif
                                 <td class="num">{{ $money($row['making_cost']) }}</td>
                                 <td class="num">{{ $money($row['total']) }}</td>
                             @endif
@@ -98,6 +106,9 @@
                             @endif
                             <td class="num">{{ $money($totals['gold']) }}</td>
                             <td class="num">{{ $money($totals['making']) }}</td>
+                            @if ($stones)
+                                <td class="num">{{ $money($totals['stones']) }}</td>
+                            @endif
                             <td class="num">{{ $money($totals['making_cost']) }}</td>
                             <td class="num">{{ $money($totals['total']) }}</td>
                         </tr>
@@ -107,7 +118,7 @@
                         @if ($showGrams)
                             <td class="num">{{ $gram($totals['pure']) }}</td>
                         @endif
-                        <td class="num" colspan="{{ $sell ? 4 : 1 }}">{{ $money($totals['total']) }} <b>{{ $abb }}</b></td>
+                        <td class="num" colspan="{{ $sell ? ($stones ? 5 : 4) : 1 }}">{{ $money($totals['total']) }} <b>{{ $abb }}</b></td>
                     </tr>
                 </tbody>
             </table>

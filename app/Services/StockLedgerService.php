@@ -493,7 +493,7 @@ class StockLedgerService
         $billLines = $this->keyed(
             'tbl_bill_details',
             $rows->filter(fn ($r) => (int) $r->in_type === 1)->pluck('in_ref_details_id')->all(),
-            ['id', 'item_id', 'quantity', 'pweight', 'totalmaking', 'subtotal'],
+            ['id', 'item_id', 'quantity', 'pweight', 'totalmaking', 'subtotal', 'stone_value'],
         );
 
         // the lines of the pieces of a Fix opening: priced at the opening's rate
@@ -700,7 +700,8 @@ class StockLedgerService
     }
 
     /**
-     * The metal paid for on a bill line, in the base currency, excl. VAT and making; null when the
+     * The metal paid for on a bill line, in the base currency, excl. VAT, making and stones
+     * (App\Support\Stones); null when the
      * metal was not priced (a wholesale / Unfix bill without a metal rate) or the line is missing.
      */
     protected function billLineMetal(?object $bill, ?object $line): ?float
@@ -713,7 +714,7 @@ class StockLedgerService
             return null;
         }
 
-        return max(0.0, ((float) $line->subtotal - (float) $line->totalmaking) * self::rate($bill->exchangerate));
+        return max(0.0, ((float) $line->subtotal - (float) $line->totalmaking - (float) ($line->stone_value ?? 0)) * self::rate($bill->exchangerate));
     }
 
     protected function pieceStatus(object $piece): string

@@ -6,6 +6,7 @@ use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
 use App\Support\HedgeFixing;
 use App\Support\PaymentRate;
+use App\Support\Stones;
 use App\Support\VoidedDocument;
 use Illuminate\Support\Facades\DB;
 
@@ -18,8 +19,9 @@ use Illuminate\Support\Facades\DB;
  * The VAT of a document is the figure the VAT Report and the Trial Balance use, so each register
  * adds up to its VAT Report line:
  *
- *   invoice / bill / return  Fix: total − subtotal + roundoff, Unfix: totalmaking − subtotalmaking,
- *                            only on a taxable document (invoicetax / billtax / … = 1);
+ *   invoice / bill / return  Fix: total − subtotal + roundoff, Unfix: totalmaking − subtotalmaking −
+ *                            totalstonevalue (the header totalmaking carries the untaxed stones,
+ *                            App\Support\Stones), only on a taxable document (invoicetax / billtax / … = 1);
  *   expense cheque           total − subtotal of tbl_expense_main, less the lines marked "VAT not
  *                            recoverable" (FTA plan R1.2: that VAT is a cost, not input VAT);
  *   VAT payment              tbl_transaction_currency without a party: type 1 paid, type 2 received
@@ -39,6 +41,13 @@ use Illuminate\Support\Facades\DB;
  * document is not priced yet; a hedged document, Unfix or Fix: its fixing carries the metal value
  * VAT-free and the document is taxed on its making, App\Support\HedgeFixing). The roundoff stays out
  * of the amounts.
+ *
+ * Stones (App\Support\Stones) are never taxed (user's choice 2026-12-19): a line's stone value is left
+ * out of its taxable value (a Fix line W/O Hedge: subtotal − stone value) and goes to the zero-rated
+ * amount, the register's only VAT-free bucket of money supplied, whether the line itself is standard or
+ * zero rated (a document with stones and otherwise only standard-rated lines is on Zero Rated Sales with
+ * the reason "Stones (no VAT)"). The VAT return reports it the same way: box 4 (zero-rated supplies) on
+ * the sales side, not reported on the purchase side (VatReturnService).
  *
  * The line VAT is the `vat` column of the line; where the lines of a document do not add up to its
  * VAT (the roundoff of a Fix document), the line view adds one adjustment row, so both views have
@@ -437,7 +446,8 @@ class VatRegisterService
             [$header, $details, $parent, $type, $tax, $sign, $label, $ref] = self::DOCUMENTS[$kind];
             $sign = $signed ? $sign : 1;
             // the taxable amount: a Fix line's subtotal, an Unfix or hedged line's making (App\Support\HedgeFixing)
-            $base = 'case when '.HedgeFixing::taxedOnSubtotalSql('h', $type, HedgeFixing::COLUMNS[$header] ?? null).' then d.subtotal else d.totalmaking end';
+            // (stones never taxed: App\Support\Stones; they go to the zero-rated amount below)
+            $base = 'case when '.HedgeFixing::taxedOnSubtotalSql('h', $type, HedgeFixing::COLUMNS[$header] ?? null).' then d.subtotal - coalesce(d.stone_value, 0) else d.totalmaking end';
 
             // a voided document (all zero) is left out, as in the VAT return (decision 2026-11-18)
             $query = VoidedDocument::notVoided(DB::table($header.' as h'), 'h')
@@ -452,6 +462,7 @@ class VatRegisterService
                     .' '.$this->documentVat($type).' as docvat,'
                     ." sum(case when d.vat <> 0 then {$base} else 0 end) as standard,"
                     ." sum(case when d.vat = 0 then {$base} else 0 end) as zero,"
+                    .' sum(coalesce(d.stone_value, 0)) as stones,'
                     // the codes of the standard-rated lines, and of the zero-rated ones (every line of a tax-free document)
                     ." group_concat(distinct case when h.{$tax} = 1 and d.vat <> 0 then ".self::LINE_CODE.' end order by '.self::LINE_CODE." separator ', ') as vatcodes,"
                     ." group_concat(distinct case when h.{$tax} <> 1 or d.vat = 0 then ".self::LINE_CODE.' end order by '.self::LINE_CODE." separator ', ') as zerocodes");
@@ -465,13 +476,15 @@ class VatRegisterService
                 $standard = $taxable ? (float) $document->standard * $rate : 0.0;
                 $vat = $taxable ? (float) $document->docvat * $rate : 0.0;
 
+                $stones = (float) $document->stones;
                 $rows[] = $this->documentColumns($kind, $document, $sign) + [
                     // a tax-free document is zero rated whole; on a taxable one, the lines without VAT
-                    'reason' => $taxable ? 'Non-taxable items' : 'Tax-free '.strtolower($label),
+                    // and the stones (never taxed)
+                    'reason' => $taxable ? ((float) $document->zero == 0 && $stones != 0 ? 'Stones (no VAT)' : 'Non-taxable items') : 'Tax-free '.strtolower($label),
                     'vatcodes' => (string) $document->vatcodes,
                     'zerocodes' => (string) $document->zerocodes,
                     'standard' => $standard,
-                    'zero' => ((float) $document->zero + ($taxable ? 0.0 : (float) $document->standard)) * $rate,
+                    'zero' => ((float) $document->zero + $stones + ($taxable ? 0.0 : (float) $document->standard)) * $rate,
                     'vat' => $vat,
                     'total' => $standard + $vat,
                 ];
@@ -503,7 +516,7 @@ class VatRegisterService
                 ->select([
                     'h.id', 'h.date', 'h.created_at', 'h.party', "h.{$type} as doctype", "h.{$tax} as tax", 'h.exchangerate as rate',
                     "h.{$ref} as ref", 'h.currency', 'h.branch', 'i.item_code', 'd.id as line', 'd.description', 'd.purity',
-                    'd.quantity', 'd.gweight', 'd.pweight', 'd.totalmaking', 'd.subtotal', 'd.vat',
+                    'd.quantity', 'd.gweight', 'd.pweight', 'd.totalmaking', 'd.subtotal', 'd.vat', 'd.stone_value',
                 ])
                 ->selectRaw(self::LINE_CODE.' as vatcode')
                 ->selectRaw($this->documentVat($type, 'h', false).' as docvat')
@@ -515,7 +528,9 @@ class VatRegisterService
             foreach (branch_scope($query, 'h.branch', $branch)->get() as $line) {
                 $taxable = (int) $line->tax === 1;
                 $rate = (float) $line->rate * $sign;
-                $base = (int) $line->onsubtotal === 1 ? (float) $line->subtotal : (float) $line->totalmaking;
+                // the taxable value (App\Support\Stones: never the stones, they are zero rated below)
+                $stones = (float) $line->stone_value;
+                $base = (int) $line->onsubtotal === 1 ? Stones::taxableSubtotal($line) : (float) $line->totalmaking;
                 $standardRated = $taxable && (float) $line->vat != 0;
                 $standard = $standardRated ? $base * $rate : 0.0;
                 $vat = $standardRated ? (float) $line->vat * $rate : 0.0;
@@ -531,7 +546,7 @@ class VatRegisterService
                     'pweight' => (float) $line->pweight * $sign,
                     'vatrate' => $standardRated && $base != 0 ? round((float) $line->vat / $base * 100, 2).'%' : '0%',
                     'standard' => $standard,
-                    'zero' => $standardRated ? 0.0 : $base * $rate,
+                    'zero' => (($standardRated ? 0.0 : $base) + $stones) * $rate,
                     'vat' => $vat,
                     'total' => $standard + $vat,
                 ];
@@ -608,7 +623,7 @@ class VatRegisterService
     /** The SQL of a document's VAT (see the class comment), aggregated unless $aggregate is false. */
     private function documentVat(string $type, string $alias = 'h', bool $aggregate = true): string
     {
-        $vat = "case when {$alias}.{$type} = 2 then {$alias}.total - {$alias}.subtotal + {$alias}.roundoff else {$alias}.totalmaking - {$alias}.subtotalmaking end";
+        $vat = "case when {$alias}.{$type} = 2 then {$alias}.total - {$alias}.subtotal + {$alias}.roundoff else ".Stones::makingVatSql($alias).' end';
 
         return $aggregate ? "max({$vat})" : $vat;
     }

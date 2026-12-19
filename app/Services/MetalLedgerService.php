@@ -7,6 +7,7 @@ use App\Support\Metal;
 use App\Support\MetalTabs;
 use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
+use App\Support\Stones;
 use App\Support\VoidedDocument;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
@@ -607,10 +608,10 @@ class MetalLedgerService
             ->selectRaw('count(*) as n');
     }
 
-    /** The metal value of each document's lines, sum of (subtotal - making): total, this metal's, any metal but Gold's. */
+    /** The metal value of each document's lines, sum of (subtotal - making - stones): total, this metal's, any metal but Gold's. */
     private function lineValues(string $details, string $key): Builder
     {
-        $value = '(coalesce(d.subtotal, 0) - coalesce(d.totalmaking, 0))';
+        $value = Stones::lineMetalSql('d');
 
         return $this->withItem(DB::table($details.' as d'), 'd.item_id')
             ->groupBy('d.'.$key)
@@ -719,7 +720,7 @@ class MetalLedgerService
      * @param  float  $physical  signed pure grams into (+) or out of (−) the company
      * @param  float  $party  signed pure grams on the parties' metal account, In (+) / Out (−)
      * @param  array{0: string, 1: ?int}|null  $link  classic page and id of the record (the partial turns it into
-     *                                               the panel's page on a panel request, App\Support\PanelLink::legacy())
+     *                                                the panel's page on a panel request, App\Support\PanelLink::legacy())
      * @param  array<string, mixed>  $other  the other party of a P2P (['to' => id] / ['from' => id]) or a ['note']
      * @param  string|null  $time  the created_at of the record, for a table that has one
      */

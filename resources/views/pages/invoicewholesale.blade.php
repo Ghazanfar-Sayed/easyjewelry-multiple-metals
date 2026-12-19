@@ -26,6 +26,10 @@
     // FTA plan F6: heading, parties and VAT lines of a tax invoice (partials/tax-particulars)
     $tax = \App\Support\TaxInvoice::for('invoice', $rowinvoice, $rowparty ?? null, $rowbranch ?? null);
     $fta = \App\Support\TaxInvoice::ftaLayout(); // ?format=fta: the FTA tax-invoice print; without it the existing layout
+    // Stones (App\Support\Stones): the Stone Wt / Stone Value columns and totals print only on an invoice with stones;
+    // then the metal amount leaves the stones out and the header totalmaking (making + VAT + stones) is split again.
+    $hasStones = (float) ($rowinvoice->totalstoneweight ?? 0) > 0 || collect($invoicedetails)->contains(fn ($d) => (float) ($d->stone_weight ?? 0) > 0);
+    $totalstonevalue = $hasStones ? (float) ($rowinvoice->totalstonevalue ?? 0) : 0.0;
 @endphp
 
 @push('head')
@@ -288,9 +292,15 @@
                 <td><strong>{{ pt('S/N') }}</strong></td>
                 <td><strong>{{ pt('Desc') }}</strong></td>
                 <td><strong>{{ pt('Gross Weight') }}</strong></td>
+                @if ($hasStones)
+                <td><strong>{{ pt('Stone Wt') }}</strong></td>
+                @endif
                 <td><strong>{{ pt('Purity') }}</strong></td>
                 <td><strong>{{ pt('Pure Weight') }}</strong></td>
                 <td><strong>{{ pt('Metal Amount') }}</strong></td>
+                @if ($hasStones)
+                <td><strong>{{ pt('Stone Value') }}</strong></td>
+                @endif
                 <td><strong>{{ pt('Making Rate') }}</strong></td>
                 <td><strong>{{ pt('Making Amount') }}</strong></td>
                 <td><strong>{{ pt('Making Amount VAT (5%)') }}</strong></td>
@@ -302,9 +312,17 @@
                         <td>{{ $loop->iteration }}</td>
                         <td>{{ $rowinvoicedetails->description }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->gweight, $weightaccuracy) }}</td>
+                        @if ($hasStones)
+                        <td>{{ number_format((float) ($rowinvoicedetails->stone_weight ?? 0), $weightaccuracy) }}</td>
+                        @endif
                         <td>{{ number_format((float) $rowinvoicedetails->purity, $weightaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->pweight, $weightaccuracy) }}</td>
+                        @if ($hasStones)
+                        <td>{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoicedetails->subtotal - (float) $rowinvoicedetails->totalmaking - (float) ($rowinvoicedetails->stone_value ?? 0), $amountaccuracy) }}</td>
+                        <td>{{ number_format((float) ($rowinvoicedetails->stone_value ?? 0), $amountaccuracy) }}</td>
+                        @else
                         <td>{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoicedetails->subtotal - (float) $rowinvoicedetails->totalmaking, $amountaccuracy) }}</td>
+                        @endif
                         <td>{{ number_format((float) $rowinvoicedetails->unitmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->totalmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoicedetails->vat, $amountaccuracy) }}</td>
@@ -324,23 +342,39 @@
                         <td></td>
                         <td></td>
                         <td></td>
+                        @if ($hasStones)
+                        <td></td>
+                        <td></td>
+                        @endif
                         </tr>
                 @endfor
 
                        <tr style="border-bottom :1px solid black;background-color:grey">
                         <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                         <td>{{ number_format((float) $rowinvoice->totalgweight, $weightaccuracy) }}</td>
+                        @if ($hasStones)
+                        <td>{{ number_format((float) ($rowinvoice->totalstoneweight ?? 0), $weightaccuracy) }}</td>
+                        @endif
                         <td></td>
                         <td>{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
+                        @if ($hasStones)
+                        <td>{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking - $totalstonevalue, $amountaccuracy) }}</td>
+                        <td>{{ number_format($totalstonevalue, $amountaccuracy) }}</td>
+                        @else
                         <td>{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
+                        @endif
                         <td></td>
                         <td>{{ number_format((float) $rowinvoice->subtotalmaking, $amountaccuracy) }}</td>
                         <td>{{ number_format((float) $rowinvoice->vat, $amountaccuracy) }}</td>
+                        @if ($hasStones)
+                        <td>{{ number_format((float) $rowinvoice->totalmaking - $totalstonevalue, $amountaccuracy) }}</td>
+                        @else
                         <td>{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }}</td>
+                        @endif
                         </tr>
 
                     <tr style="border:0px">
-                        <td colspan="7" rowspan="7" style="width:60%;padding:1%;font-size:8px;line-height: 15px;">
+                        <td colspan="{{ $hasStones ? 9 : 7 }}" rowspan="{{ $hasStones ? 8 : 7 }}" style="width:60%;padding:1%;font-size:8px;line-height: 15px;">
                     {{-- FTA layout: the reverse-charge statement (Cabinet Decision 127/2024) is in partials/tax-particulars, printed only when a line is RC.
                          The existing layout keeps its UAE reverse-charge declaration (Cabinet Decision No. 25 of 2018), UAE only. --}}
                             @if (! $fta && PrintLocale::vat())
@@ -364,13 +398,28 @@
 
                     <tr style="border:0px">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Making Amount') }} </strong></td>
+                    @if ($hasStones)
+                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking - $totalstonevalue, $amountaccuracy) }} {{ $currencyabb }}</td>
+                    @else
                     <td colspan="1" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                    @endif
                     </tr>
 
                     <tr style="border:0px">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Metal Amount') }} </strong></td>
+                    @if ($hasStones)
+                    <td colspan="1" style="border-bottom:1px solid black;">{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking - $totalstonevalue, $amountaccuracy) }} {{ $currencyabb }}</td>
+                    @else
                     <td colspan="1" style="border-bottom:1px solid black;">{{ \App\Support\NoGoldValue::of($rowinvoice) ? '—' : number_format((float) $rowinvoice->subtotal - (float) $rowinvoice->subtotalmaking, $amountaccuracy) }} {{ $currencyabb }}</td>
+                    @endif
                     </tr>
+
+                    @if ($hasStones)
+                    <tr style="border:0px">
+                    <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Stone Value') }} </strong></td>
+                    <td colspan="1" style="border-bottom:1px solid black;">{{ number_format($totalstonevalue, $amountaccuracy) }} {{ $currencyabb }} ({{ number_format((float) ($rowinvoice->totalstoneweight ?? 0), $weightaccuracy) }} {{ pt('g') }})</td>
+                    </tr>
+                    @endif
 
                     <tr style="border:0px">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black"><strong>{{ pt('Total Party Amount') }} </strong></td>
@@ -387,13 +436,13 @@
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalmaking)) }}</td>
+                    <td colspan="{{ $hasStones ? 8 : 6 }}" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalmaking)) }}</td>
                     </tr>
 
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited GOLD(g)') }}</strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
+                    <td colspan="{{ $hasStones ? 8 : 6 }}" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
                     </tr>
 
                     @elseif (($rowinvoice->salesreturntype ?? null) == 1)
@@ -402,13 +451,13 @@
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalmaking, $amountaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalmaking)) }}</td>
+                    <td colspan="{{ $hasStones ? 8 : 6 }}" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalmaking)) }}</td>
                     </tr>
 
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Credited GOLD(g)') }}</strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->totalpweight, $weightaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
+                    <td colspan="{{ $hasStones ? 8 : 6 }}" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->totalpweight)) }}</td>
                     </tr>
 
                     @else
@@ -416,7 +465,7 @@
                     <tr style="border:0px;border-top: 1px solid black">
                     <td colspan="2" style="border-bottom:1px solid black; border-inline-start: 1px solid black; background-color:grey"><strong>{{ pt('Debited :currency', ['currency' => $currencyabb]) }} </strong></td>
                     <td colspan="2" style="border-bottom:1px solid black;">{{ number_format((float) $rowinvoice->total, $amountaccuracy) }}</td>
-                    <td colspan="6" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->total)) }}</td>
+                    <td colspan="{{ $hasStones ? 8 : 6 }}" style="border-bottom:1px solid black;">{{ ucwords($fmt->format((float) $rowinvoice->total)) }}</td>
                     </tr>
 
                     @endif

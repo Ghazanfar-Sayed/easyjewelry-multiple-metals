@@ -5,6 +5,7 @@ namespace App\Services\EInvoice\Provider;
 use App\Services\EInvoice\Inbound\InboundDocument;
 use App\Services\EInvoice\Inbound\UblParser;
 use App\Services\EInvoice\Inbound\UblWriter;
+use App\Support\Stones;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -181,7 +182,7 @@ class SampleProvider implements EInvoiceProvider
     {
         $vat = (int) $bill->billtype === 2
             ? (float) $bill->total - (float) $bill->subtotal + (float) $bill->roundoff
-            : (float) $bill->totalmaking - (float) $bill->subtotalmaking;
+            : Stones::makingVat($bill);
         $vat = round($vat, 2);
         $total = round((float) $bill->total + $extra, 2);
         $net = round($total - $vat, 2);

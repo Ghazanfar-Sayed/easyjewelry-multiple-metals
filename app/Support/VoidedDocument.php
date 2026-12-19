@@ -32,11 +32,11 @@ class VoidedDocument
     /** header columns set to zero (those a table has) */
     public const HEADER_ZERO = [
         'totalquantity', 'totalgweight', 'totalpweight', 'subtotalmaking', 'totalmaking', 'subtotal', 'vat', 'roundoff',
-        'total', 'credit', 'import_vat_paid', 'supplier_credit',
+        'total', 'credit', 'import_vat_paid', 'supplier_credit', 'totalstoneweight', 'totalstonevalue',
     ];
 
-    /** line columns set to zero */
-    public const LINE_ZERO = ['quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'];
+    /** line columns set to zero (those a table has; the stones: App\Support\Stones) */
+    public const LINE_ZERO = ['quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total', 'stone_weight', 'stone_rate', 'stone_value'];
 
     /**
      * The decision of 2026-11-18: a voided document is left out of the sales and purchase REPORTS (it still
@@ -197,7 +197,7 @@ class VoidedDocument
 
         $lineColumns = array_flip(Schema::getColumnListing($lines));
         foreach (DB::table($lines)->where($key, $id)->get() as $line) {
-            $update = array_fill_keys(self::LINE_ZERO, 0);
+            $update = array_fill_keys(array_values(array_filter(self::LINE_ZERO, fn ($c) => isset($lineColumns[$c]))), 0);
             if (trim((string) $line->description) === '') {
                 $barcode = isset($line->item_details_id) && (int) $line->item_details_id > 0
                     ? DB::table('tbl_item_barcode')->where('id', (int) $line->item_details_id)->value('barcode') : null;

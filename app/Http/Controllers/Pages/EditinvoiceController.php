@@ -16,6 +16,7 @@ use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
 use App\Support\NoGoldValue;
+use App\Support\StoneStock;
 use App\Support\TaxCodeOverride;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -168,6 +169,8 @@ class EditinvoiceController extends PageController
                         'update tbl_item_nonbarcode set rem_qty = rem_qty + ?, rem_gweight = rem_gweight + ?, rem_pweight = rem_pweight + ? where item_id = ? and branch = ?',
                         [(float) $rowinvoicedetail->quantity, (float) $rowinvoicedetail->gweight, (float) $rowinvoicedetail->pweight, $rowinvoicedetail->item_id, $rowinvoicedetail->branch]
                     );
+                    // and its stones (App\Support\StoneStock)
+                    StoneStock::back((int) $rowinvoicedetail->item_id, (int) $rowinvoicedetail->branch, (float) $rowinvoicedetail->stone_weight, (float) $rowinvoicedetail->stone_rate);
                 }
             }
 
@@ -208,6 +211,7 @@ class EditinvoiceController extends PageController
                 'totalquantity' => (float) $request->input('totalquantityshow'),
                 'totalgweight' => (float) $request->input('totalgweightshow'),
                 'totalpweight' => (float) $request->input('totalpweightshow'),
+                ...ClassicInvoiceInput::stoneTotals($request), // stones (App\Support\Stones): totalstoneweight / totalstonevalue
                 'subtotalmaking' => $subtotalmaking,
                 'totalmaking' => $totalmaking,
                 'subtotal' => (float) $request->input('subtotalamountshow'),
@@ -245,7 +249,7 @@ class EditinvoiceController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $editinvoicebranch,
-                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                ] + ClassicInvoiceInput::stoneColumns($request, $i) + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     DB::table('tbl_item_barcode')->where('id', $productdetailsid[$i] ?? null)->update([
@@ -276,6 +280,8 @@ class EditinvoiceController extends PageController
                             'branch' => $editinvoicebranch,
                         ]);
                     }
+                    // the stones sold leave the non-barcode stock at its average cost (App\Support\StoneStock)
+                    StoneStock::out((int) ($itemIds[$i] ?? 0), (int) $editinvoicebranch, ClassicInvoiceInput::stoneColumns($request, $i)['stone_weight']);
                 }
             }
 

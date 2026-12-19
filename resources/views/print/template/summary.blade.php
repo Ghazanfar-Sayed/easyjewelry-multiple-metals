@@ -11,7 +11,7 @@
 @use('App\Support\InvoiceTemplate')
 
 @php
-    $summary = InvoiceTemplate::activeSummary($doc, $tpl, $rowinvoice->vat ?? 0);
+    $summary = InvoiceTemplate::activeSummary($doc, $tpl, $rowinvoice->vat ?? 0, $rowinvoice ?? null);
 @endphp
 
 @if ($summary !== [])

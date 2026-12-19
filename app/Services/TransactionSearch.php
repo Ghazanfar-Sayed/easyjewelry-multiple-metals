@@ -47,12 +47,12 @@ class TransactionSearch
 
     protected const DOC_MONEY = [
         'h.total' => 'Total', 'h.subtotal' => 'Subtotal', 'h.vat' => 'VAT', 'h.totalmaking' => 'Making',
-        'h.subtotalmaking' => 'Subtotal Making', 'h.roundoff' => 'Round Off',
+        'h.subtotalmaking' => 'Subtotal Making', 'h.roundoff' => 'Round Off', 'h.totalstonevalue' => 'Stones',
     ];
 
     protected const DOC_WEIGHT = ['h.totalgweight' => ['Total G.Weight', 'g'], 'h.totalpweight' => ['Total P.Weight', 'p']];
 
-    protected const LINE_MONEY = ['d.total' => 'Line Total', 'd.subtotal' => 'Line Subtotal', 'd.vat' => 'Line VAT', 'd.totalmaking' => 'Line Making'];
+    protected const LINE_MONEY = ['d.total' => 'Line Total', 'd.subtotal' => 'Line Subtotal', 'd.vat' => 'Line VAT', 'd.totalmaking' => 'Line Making', 'd.stone_value' => 'Line Stones'];
 
     protected const LINE_WEIGHT = ['d.gweight' => ['Line G.Weight', 'g'], 'd.pweight' => ['Line P.Weight', 'p']];
 
@@ -686,12 +686,12 @@ class TransactionSearch
                 ]);
                 break;
 
-            // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
-            // case 'sold_fixing':
-            //     $put(DB::table('tbl_sold_metal_fixing')->whereIn('id', $ids)->get(), fn ($r) => [
-            //         'ref' => $r->reference, 'figure' => $this->grams($r->quantity).' · '.$money($r->amount),
-            //     ]);
-            //     break;
+                // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
+                // case 'sold_fixing':
+                //     $put(DB::table('tbl_sold_metal_fixing')->whereIn('id', $ids)->get(), fn ($r) => [
+                //         'ref' => $r->reference, 'figure' => $this->grams($r->quantity).' · '.$money($r->amount),
+                //     ]);
+                //     break;
 
             case 'cheque':
                 $put(DB::table('tbl_expense_main')->whereIn('id', $ids)->get(), fn ($r) => [

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\BillStones;
 use App\Support\Legacy;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
@@ -52,6 +53,6 @@ class ViewbillwholesaleController extends PageController
 
         return view('pages.viewbillwholesale', compact(
             'sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails'
-        ) + ['pagebranch' => $branch]);
+        ) + ['pagebranch' => $branch, 'piecestones' => BillStones::pieceStonesOf((int) $id)]);
     }
 }

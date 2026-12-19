@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PartyType;
 use App\Support\Metal;
+use App\Support\Stones;
 use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -19,8 +20,9 @@ use Illuminate\Support\Facades\DB;
  *
  * Every figure comes from the document lines and follows the money rules of TradingProfitService:
  *
- *  - VAT free: metal value = subtotal − totalmaking, making = totalmaking (the line subtotal is
- *    metal value + making on the retail and the wholesale pages alike, see InvoiceMath / BillMath);
+ *  - VAT free: metal value = subtotal − totalmaking − stone_value, making = totalmaking, stones =
+ *    stone_value (the line subtotal is metal value + making + stones on the retail and the wholesale
+ *    pages alike, see InvoiceMath / BillMath and App\Support\Stones; net = all three);
  *    the figure keeps its historical key 'gold' but is the value of whatever metal the line holds
  *    (column "Metal Value");
  *  - the metal value counts on Fix documents only (type 2): an Unfix document prices no metal, it
@@ -79,7 +81,7 @@ abstract class TradeAnalysis
     public const FIGURE_UNITS = [
         'qty' => 'pieces', 'parties' => 'count', 'documents' => 'count', 'cheques' => 'count',
         'gweight' => 'g', 'pweight' => 'g',
-        'gold' => 'money', 'making' => 'money', 'net' => 'money', 'making_cost' => 'money', 'making_profit' => 'money',
+        'gold' => 'money', 'making' => 'money', 'stones' => 'money', 'net' => 'money', 'making_cost' => 'money', 'making_profit' => 'money',
         'amount' => 'money', 'vat' => 'money', 'total' => 'money',
         'value' => 'money', 'cash' => 'money', 'received' => 'money', 'average' => 'money',
         'making_per_g' => 'per_g', 'cost_per_g' => 'per_g', 'unitmaking' => 'per_g',
@@ -89,10 +91,10 @@ abstract class TradeAnalysis
     /** The figures in grams (and per gram): never shown on "All metals", where they would add metals together. */
     public const GRAM_FIGURES = ['gweight', 'pweight', 'purity', 'making_per_g', 'cost_per_g', 'unitmaking'];
 
-    private const FIGURES = ['qty', 'gweight', 'pweight', 'gold', 'making'];
+    private const FIGURES = ['qty', 'gweight', 'pweight', 'gold', 'making', 'stones'];
 
     /** byParty() / byPartyType(): FIGURES and the making cost. */
-    private const PARTY_FIGURES = ['documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'making_cost'];
+    private const PARTY_FIGURES = ['documents', 'qty', 'gweight', 'pweight', 'gold', 'making', 'stones', 'making_cost'];
 
     /** @return array{0: string, 1: string, 2: string, 3: string, 4: string} details table, header table, header key on a line, Fix / Unfix column, tax column (1 = taxable) */
     abstract protected function tables(): array;
@@ -128,6 +130,34 @@ abstract class TradeAnalysis
         return $query->selectRaw('0 as making_cost');
     }
 
+    /** Whether this side has any document with stones (withStones()), looked up once per report. */
+    private ?bool $hasStones = null;
+
+    /**
+     * A report's figure columns with "stones" right after "making" when this side has any document with stones
+     * (App\Support\Stones) and the report adds the stones into a money total (net / value); a book without
+     * stones keeps its columns exactly as before.
+     *
+     * @param  list<string>  $figures
+     * @return list<string>
+     */
+    public function withStones(array $figures): array
+    {
+        $making = array_search('making', $figures, true);
+        if ($making === false || in_array('stones', $figures, true) || array_intersect(['net', 'value'], $figures) === []) {
+            return $figures;
+        }
+
+        $this->hasStones ??= DB::table($this->tables()[1])->where('totalstonevalue', '<>', 0)->exists();
+        if (! $this->hasStones) {
+            return $figures;
+        }
+
+        array_splice($figures, $making + 1, 0, ['stones']);
+
+        return $figures;
+    }
+
     /**
      * The column title of every figure of FIGURE_UNITS.
      *
@@ -137,7 +167,7 @@ abstract class TradeAnalysis
     {
         return [
             'qty' => 'Quantity', 'parties' => static::ROLE.'s', 'documents' => ucfirst(static::DOCUMENT).'s', 'cheques' => 'Cheques',
-            'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Metal Value', 'making' => 'Making', 'net' => static::NET_LABEL,
+            'gweight' => 'G.Weight', 'pweight' => 'P.Weight', 'gold' => 'Metal Value', 'making' => 'Making', 'stones' => 'Stones', 'net' => static::NET_LABEL,
             'making_per_g' => 'Making / g', 'unitmaking' => 'Unit Making', 'share' => 'Share',
             'making_cost' => 'Making Cost', 'cost_per_g' => 'Making / g', 'making_profit' => 'Making Profit', 'margin' => 'Margin',
             'amount' => 'Expenses', 'vat' => 'VAT', 'total' => 'Total',
@@ -498,9 +528,9 @@ abstract class TradeAnalysis
             ->groupBy('h.id')
             ->selectRaw("h.id, max(h.date) as date, max(h.created_at) as created_at, max(h.party) as party, max(h.{$typeColumn}) as doctype, max(h.exchangerate) as rate,"
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
-                ." sum(case when h.{$typeColumn} = 2 then d.subtotal - d.totalmaking else 0 end) as gold,"
-                .' sum(d.totalmaking) as making,'
-                ." max(case when h.{$taxColumn} <> 1 then 0 when h.{$typeColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) as vat,"
+                ." sum(case when h.{$typeColumn} = 2 then ".Stones::lineMetalSql('d').' else 0 end) as gold,'
+                .' sum(d.totalmaking) as making, sum(coalesce(d.stone_value, 0)) as stones,'
+                ." max(case when h.{$taxColumn} <> 1 then 0 when h.{$typeColumn} = 2 then h.total - h.subtotal + h.roundoff else ".Stones::makingVatSql('h').' end) as vat,'
                 ." max(case when h.{$typeColumn} = 2 then h.total else h.totalmaking end) as value");
 
         Metal::whereItemMetal($query, $metal, 'd.item_id');
@@ -511,7 +541,7 @@ abstract class TradeAnalysis
                 foreach (['qty', 'gweight', 'pweight'] as $figure) {
                     $row[$figure] = (float) $document->{$figure};
                 }
-                foreach (['gold', 'making', 'vat', 'value'] as $figure) {
+                foreach (['gold', 'making', 'stones', 'vat', 'value'] as $figure) {
                     $row[$figure] = (float) $document->{$figure} * (float) $document->rate;
                 }
 
@@ -539,7 +569,7 @@ abstract class TradeAnalysis
         return $this->finish(
             $rows,
             fn (array $a, array $b): int => [$a['date'], $a['created_at'], $a['id']] <=> [$b['date'], $b['created_at'], $b['id']],
-            ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value', 'received', 'cash'],
+            ['qty', 'gweight', 'pweight', 'gold', 'making', 'stones', 'vat', 'value', 'received', 'cash'],
             'value',
         );
     }
@@ -664,8 +694,9 @@ abstract class TradeAnalysis
                 .($monthly ? " date_format(h.date, '%Y-%m')" : " ''").' as src_month,'
                 .' max(i.item_code) as item_code, max(i.description) as description, max(i.karat) as karat, max(i.metal_type_id) as metal_type_id,'
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
-                ." sum(case when h.{$type} = 2 then (d.subtotal - d.totalmaking) * h.exchangerate else 0 end) as gold,"
-                .' sum(d.totalmaking * h.exchangerate) as making');
+                ." sum(case when h.{$type} = 2 then ".Stones::lineMetalSql('d').' * h.exchangerate else 0 end) as gold,'
+                .' sum(d.totalmaking * h.exchangerate) as making,'
+                .' sum(coalesce(d.stone_value, 0) * h.exchangerate) as stones');
 
         Metal::whereItemMetal($query, $metal, 'd.item_id');
 
@@ -700,8 +731,9 @@ abstract class TradeAnalysis
             ->groupBy('h.party', 'doctype')
             ->selectRaw("h.party, h.{$type} as doctype, count(distinct h.id) as documents, min(h.date) as first, max(h.date) as last,"
                 .' sum(d.quantity) as qty, sum(d.gweight) as gweight, sum(d.pweight) as pweight,'
-                .' sum((d.subtotal - d.totalmaking) * h.exchangerate) as metal,'
-                .' sum(d.totalmaking * h.exchangerate) as making');
+                .' sum('.Stones::lineMetalSql('d').' * h.exchangerate) as metal,'
+                .' sum(d.totalmaking * h.exchangerate) as making,'
+                .' sum(coalesce(d.stone_value, 0) * h.exchangerate) as stones');
 
         Metal::whereItemMetal($query, $metal, 'd.item_id');
 
@@ -714,7 +746,7 @@ abstract class TradeAnalysis
             $sums[$party] ??= array_fill_keys(self::PARTY_FIGURES, 0.0) + ['first' => (string) $group->first, 'last' => (string) $group->last];
             $sums[$party]['first'] = min($sums[$party]['first'], (string) $group->first);
             $sums[$party]['last'] = max($sums[$party]['last'], (string) $group->last);
-            foreach (['documents', 'qty', 'gweight', 'pweight', 'making', 'making_cost'] as $figure) {
+            foreach (['documents', 'qty', 'gweight', 'pweight', 'making', 'stones', 'making_cost'] as $figure) {
                 $sums[$party][$figure] += (float) $group->{$figure};
             }
             $sums[$party]['gold'] += $gold;
@@ -862,7 +894,7 @@ abstract class TradeAnalysis
         $ratio = fn (string $of, string $to): float => ($row[$to] ?? 0) != 0 ? ($row[$of] ?? 0) / $row[$to] : 0.0;
 
         if (isset($row['gold'], $row['making'])) {
-            $row['net'] = $row['gold'] + $row['making'];
+            $row['net'] = $row['gold'] + $row['making'] + ($row['stones'] ?? 0.0);
         }
         if (isset($row['gweight'])) {
             $row['making_per_g'] = $ratio('making', 'gweight');

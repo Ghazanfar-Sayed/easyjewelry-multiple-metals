@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Support\NoGoldValue;
+use App\Support\Stones;
 use App\Support\TaxCodeOverride;
 
 /**
@@ -32,6 +33,14 @@ use App\Support\TaxCodeOverride;
  *                  USD -> AED-scaled gramsPerOunce(), which made the gram rate $/AED times too big)
  *   totalmaking  = subtotalmaking * (1 + vat_rate/100) when billtax = 1 (store() did this)
  *   total        = sum(line total) - roundoff
+ *
+ * Stones (App\Support\Stones): a line's stone_weight comes off its gross weight (pweight = (gweight −
+ * stone_weight) * purity), its stone_value = stone_weight * stone_rate / exchangerate is part of its subtotal
+ * apart from the metal and the making, and is never taxed:
+ *   retail       totalmaking = subtotal - metalvalue - stone_value ; vat = (subtotal - stone_value) * rate/100
+ *                (typing "total": subtotal = (total + rate/100 * stone_value) / (1 + rate/100))
+ *   wholesale    subtotal = (totalmaking + metalvalue + stone_weight * stone_rate) / exchangerate ;
+ *                vat = (subtotal - stone_value) * rate/100
  *
  * Hedge, Unfix or Fix (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
  * Unfix bill (decisions 2026-11-28 / 2026-11-29); the hedge's fixing carries the metal value VAT-free:
@@ -160,28 +169,28 @@ final class BillMath
 
     // ---- retail lines -------------------------------------------------------
 
-    /** @return array{vat: float, total: float} */
-    public static function retailFromSubtotal(mixed $subtotal, float $rate): array
+    /** @return array{vat: float, total: float} ($stoneValue: the line's untaxed stones, App\Support\Stones) */
+    public static function retailFromSubtotal(mixed $subtotal, float $rate, float $stoneValue = 0.0): array
     {
         $subtotal = self::n($subtotal);
-        $vat = self::a($subtotal * ($rate / 100));
+        $vat = self::a(($subtotal - $stoneValue) * ($rate / 100));
 
         return ['vat' => $vat, 'total' => self::a($vat + $subtotal)];
     }
 
-    /** @return array{subtotal: float, vat: float} */
-    public static function retailFromTotal(mixed $total, float $rate): array
+    /** @return array{subtotal: float, vat: float} ($stoneValue: the line's untaxed stones, App\Support\Stones) */
+    public static function retailFromTotal(mixed $total, float $rate, float $stoneValue = 0.0): array
     {
         $total = self::n($total);
-        $subtotal = self::a($total / (1 + ($rate / 100)));
+        $subtotal = self::a(($total + ($rate / 100) * $stoneValue) / (1 + ($rate / 100)));
 
         return ['subtotal' => $subtotal, 'vat' => self::a($total - $subtotal)];
     }
 
-    /** @return array{unitmaking: float, totalmaking: float} */
-    public static function retailMaking(mixed $subtotal, float $metalvalue, mixed $gweight): array
+    /** @return array{unitmaking: float, totalmaking: float} ($stoneValue: the line's stones, App\Support\Stones) */
+    public static function retailMaking(mixed $subtotal, float $metalvalue, mixed $gweight, float $stoneValue = 0.0): array
     {
-        $totalmaking = self::n($subtotal) - $metalvalue;
+        $totalmaking = self::n($subtotal) - $metalvalue - $stoneValue;
 
         return [
             'unitmaking' => self::a(self::div($totalmaking, self::n($gweight))),
@@ -201,11 +210,15 @@ final class BillMath
         return self::a(self::div(self::n($totalmaking), self::n($gweight)));
     }
 
-    /** @return array{subtotal: float, vat: float, total: float} */
-    public static function wholesaleAmounts(mixed $totalmaking, float $metalvalue, mixed $exchangerate, float $rate): array
+    /**
+     * @param  float  $stoneBase  the line's stone value in the base currency; $stoneValue the same in the
+     *                            document currency (untaxed, App\Support\Stones)
+     * @return array{subtotal: float, vat: float, total: float}
+     */
+    public static function wholesaleAmounts(mixed $totalmaking, float $metalvalue, mixed $exchangerate, float $rate, float $stoneBase = 0.0, float $stoneValue = 0.0): array
     {
-        $subtotal = self::a(self::div(self::n($totalmaking) + $metalvalue, self::n($exchangerate)));
-        $vat = self::a($subtotal * ($rate / 100));
+        $subtotal = self::a(self::div(self::n($totalmaking) + $metalvalue + $stoneBase, self::n($exchangerate)));
+        $vat = self::a(($subtotal - $stoneValue) * ($rate / 100));
 
         return ['subtotal' => $subtotal, 'vat' => $vat, 'total' => self::a($subtotal + $vat)];
     }
@@ -230,7 +243,10 @@ final class BillMath
         $line['purity'] = self::w(self::n($line['purity'] ?? 0));
         $line['quantity'] = (int) self::n($line['quantity'] ?? 0);
         $line['gweight'] = self::w(self::n($line['gweight'] ?? 0));
-        $line['pweight'] = self::pureWeight($line['gweight'], $line['purity']);
+        // stones come off the gross weight; their value is apart from the metal and the making, untaxed
+        $line = array_merge($line, Stones::line($line, $header['exchangerate'] ?? 1));
+        $stoneValue = (float) $line['stone_value'];
+        $line['pweight'] = self::pureWeight(Stones::netWeight($line['gweight'], $line['stone_weight']), $line['purity']);
 
         $rate = self::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1, $line['tax_code'] ?? null);
 
@@ -254,7 +270,8 @@ final class BillMath
         if ($variant === self::WHOLESALE) {
             $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));
             $line['unitmaking'] = self::wholesaleUnitMaking($line['totalmaking'], $line['gweight']);
-            $line = array_merge($line, self::wholesaleAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate));
+            $line = array_merge($line, self::wholesaleAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate,
+                Stones::baseValue($line['stone_weight'], $line['stone_rate']), $stoneValue));
             if ($hedged) {
                 // Hedge (Unfix or Fix): the VAT on the making only, in the document currency
                 $line['vat'] = self::a(self::div($line['totalmaking'], self::n($header['exchangerate'] ?? 1)) * ($rate / 100));
@@ -263,18 +280,18 @@ final class BillMath
         } elseif ($hedged) {
             // Hedge (Unfix or Fix): the VAT on the making only (see the class comment)
             $line['subtotal'] = $trigger === 'total'
-                ? self::a((self::n($line['total'] ?? 0) + ($rate / 100) * $metalvalue) / (1 + $rate / 100))
+                ? self::a((self::n($line['total'] ?? 0) + ($rate / 100) * ($metalvalue + $stoneValue)) / (1 + $rate / 100))
                 : self::a(self::n($line['subtotal'] ?? 0));
-            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight']));
+            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight'], $stoneValue));
             $line['vat'] = self::a(self::n($line['totalmaking']) * ($rate / 100));
             $line['total'] = self::a($line['subtotal'] + $line['vat']);
         } else {
             if ($trigger === 'total') {
-                $line['subtotal'] = self::retailFromTotal($line['total'] ?? 0, $rate)['subtotal'];
+                $line['subtotal'] = self::retailFromTotal($line['total'] ?? 0, $rate, $stoneValue)['subtotal'];
             }
             $line['subtotal'] = self::a(self::n($line['subtotal'] ?? 0));
-            $line = array_merge($line, self::retailFromSubtotal($line['subtotal'], $rate));
-            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight']));
+            $line = array_merge($line, self::retailFromSubtotal($line['subtotal'], $rate, $stoneValue));
+            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight'], $stoneValue));
         }
 
         return $line;
@@ -285,7 +302,7 @@ final class BillMath
      *
      * @param  array<int|string, array<string, mixed>>  $lines
      * @param  array<int|string, array<string, mixed>>  $payments
-     * @return array{totalquantity: float, totalgweight: float, totalpweight: float, subtotalmaking: float, subtotal: float, vat: float, total: float, totalpayment: float}
+     * @return array{totalquantity: float, totalgweight: float, totalpweight: float, subtotalmaking: float, subtotal: float, vat: float, total: float, totalpayment: float, totalstoneweight: float, totalstonevalue: float}
      */
     public static function totals(array $lines, mixed $roundoff, array $payments = []): array
     {
@@ -300,6 +317,8 @@ final class BillMath
             'vat' => self::a($sum('vat')),
             'total' => self::a($sum('total') - self::n($roundoff)),
             'totalpayment' => self::a(array_reduce($payments, fn (float $c, $p) => $c + self::n(is_array($p) ? ($p['amount'] ?? 0) : 0), 0.0)),
+            'totalstoneweight' => self::w($sum('stone_weight')),
+            'totalstonevalue' => self::a($sum('stone_value')),
         ];
     }
 

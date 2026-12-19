@@ -16,6 +16,7 @@ use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\BillMetalRate;
+use App\Support\BillStones;
 use App\Support\ClosingDate;
 use App\Support\DocumentMetal;
 use App\Support\Legacy;
@@ -218,6 +219,8 @@ class ViewBill extends ViewRecord
                 'purity' => number_format((float) $row->purity, $weight),
                 'quantity' => (string) (int) $row->quantity,
                 'gweight' => number_format((float) $row->gweight, $weight).' g',
+                'stone_weight' => number_format((float) $row->stone_weight, $weight).' g',
+                'stone_value' => DocumentViewActions::money($row->stone_value, $currency),
                 'pweight' => number_format((float) $row->pweight, $weight).' g',
                 'unitmaking' => DocumentViewActions::money($row->unitmaking, $currency),
                 'totalmaking' => DocumentViewActions::money($row->totalmaking, $currency),
@@ -255,6 +258,7 @@ class ViewBill extends ViewRecord
                 'item' => (string) fetchitemcode($b->item_id),
                 'gweight' => number_format((float) $b->gweight, $weight).' g',
                 'gweighttag' => number_format((float) $b->gweighttag, $weight).' g',
+                'stone_weight' => number_format((float) $b->stone_weight, $weight).' g',
                 'location' => (string) (fetchlocationcode($b->location) ?: '-'),
                 'remarks' => (string) ($b->remarks ?: '-'),
                 'status' => $available ? 'In stock' : 'Sold / Layaway / Shopify',
@@ -293,6 +297,12 @@ class ViewBill extends ViewRecord
         return SupplierCredit::summary($this->getRecord());
     }
 
+    /** Whether the bill carries stones (App\Support\Stones): only then do its stone columns show. */
+    public function hasStones(): bool
+    {
+        return BillStones::shown($this->getRecord()->getAttributes(), DB::table('tbl_bill_details')->where('bill_id', $this->getRecord()->getKey())->get(['stone_weight']));
+    }
+
     public function totalPayment(): float
     {
         return (float) DB::table('tbl_transaction_currency')->where('billidpaid', $this->getRecord()->getKey())->sum('amount');
@@ -309,8 +319,14 @@ class ViewBill extends ViewRecord
             TableColumn::make('Purity')->alignment(Alignment::End),
             TableColumn::make('Quantity')->alignment(Alignment::End),
             TableColumn::make('Gross Weight')->alignment(Alignment::End),
-            TableColumn::make('Pure Weight')->alignment(Alignment::End),
         ];
+
+        if ($this->hasStones()) {
+            $columns[] = TableColumn::make('Stone Wt')->alignment(Alignment::End);
+            $columns[] = TableColumn::make('Stone Value')->alignment(Alignment::End);
+        }
+
+        $columns[] = TableColumn::make('Pure Weight')->alignment(Alignment::End);
 
         if (static::$wholesale) {
             $columns[] = TableColumn::make('Unit Making')->alignment(Alignment::End);
@@ -337,8 +353,14 @@ class ViewBill extends ViewRecord
             TextEntry::make('purity')->hiddenLabel()->alignEnd(),
             TextEntry::make('quantity')->hiddenLabel()->alignEnd(),
             TextEntry::make('gweight')->hiddenLabel()->alignEnd(),
-            TextEntry::make('pweight')->hiddenLabel()->alignEnd(),
         ];
+
+        if ($this->hasStones()) {
+            $entries[] = TextEntry::make('stone_weight')->hiddenLabel()->alignEnd();
+            $entries[] = TextEntry::make('stone_value')->hiddenLabel()->alignEnd();
+        }
+
+        $entries[] = TextEntry::make('pweight')->hiddenLabel()->alignEnd();
 
         if (static::$wholesale) {
             $entries[] = TextEntry::make('unitmaking')->hiddenLabel()->alignEnd();
@@ -369,6 +391,14 @@ class ViewBill extends ViewRecord
             TextEntry::make('totalpweight')->label('Total Pure Weight')
                 ->formatStateUsing(fn ($state) => number_format((float) $state, $weight).' g'),
         ];
+
+        if ($this->hasStones()) {
+            // stones (App\Support\Stones): inside the gross weight, their value apart from the metal and the making
+            $totals[] = TextEntry::make('totalstoneweight')->label('Total Stone Weight')
+                ->formatStateUsing(fn ($state) => number_format((float) $state, $weight).' g');
+            $totals[] = TextEntry::make('totalstonevalue')->label('Total Stone Value')
+                ->state(fn (Bill $record) => DocumentViewActions::money($record->totalstonevalue, $record->currency));
+        }
 
         if (static::$wholesale) {
             $totals[] = TextEntry::make('subtotalmaking')->label('Subtotal Making')
@@ -462,6 +492,7 @@ class ViewBill extends ViewRecord
                                 TableColumn::make('Item'),
                                 TableColumn::make('Gross Weight')->alignment(Alignment::End),
                                 TableColumn::make('Tag Weight')->alignment(Alignment::End),
+                                ...($this->hasStones() ? [TableColumn::make('Stone Wt')->alignment(Alignment::End)] : []),
                                 TableColumn::make('Location'),
                                 TableColumn::make('Remarks'),
                                 TableColumn::make('Status'),
@@ -471,6 +502,7 @@ class ViewBill extends ViewRecord
                                 TextEntry::make('item')->hiddenLabel(),
                                 TextEntry::make('gweight')->hiddenLabel()->alignEnd(),
                                 TextEntry::make('gweighttag')->hiddenLabel()->alignEnd(),
+                                ...($this->hasStones() ? [TextEntry::make('stone_weight')->hiddenLabel()->alignEnd()] : []),
                                 TextEntry::make('location')->hiddenLabel(),
                                 TextEntry::make('remarks')->hiddenLabel(),
                                 TextEntry::make('status')->hiddenLabel(),

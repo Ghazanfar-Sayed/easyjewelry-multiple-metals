@@ -34,6 +34,11 @@ use Illuminate\Support\Facades\Schema;
  * document's total making, e.g. demo Bill #1 (Fix + Hedge, total 552,500, totalmaking 52,500, Sell fixing
  * 1,000 g / 500,000.00): "Credited GOLD(g) 1,000.000" and "Credited AED 52,500.00"; a hedged Unfix bill
  * nets its grams to 0.000 and credits fixing + making + VAT.
+ *
+ * Stones (App\Support\Stones, user 2026-12-19): a document whose lines carry stones prints them under the
+ * fixing (stones()): each such line's gross weight, stone weight, net weight (gross − stones), stone rate per
+ * gram (base currency) and stone value. The fixing's grams and amount never include them: the pure weight is
+ * net × purity and the fixing amount total − totalmaking leaves the stone value (part of totalmaking) out.
  */
 final class DocumentHedgeVoucher
 {
@@ -54,7 +59,9 @@ final class DocumentHedgeVoucher
      *
      * @return list<array{type: int, title: string, prefix: string, number: string, rows: list<array{desc: string, metal: string, pweight: float, amount: float}>,
      *     pweight: float, amount: float, metals: list<array{label: string, pweight: float}>, currency: string, ozrate: float, gramrate: float, ratemetal: string|null,
-     *     net: array{metals: list<array{label: string, credited: bool, pweight: float}>, money: array{credited: bool, amount: float}, currency: string}}>
+     *     net: array{metals: list<array{label: string, credited: bool, pweight: float}>, money: array{credited: bool, amount: float}, currency: string},
+     *     stones: array{rows: list<array{desc: string, gweight: float, stone_weight: float, net_weight: float, stone_rate: float, stone_value: float}>,
+     *         gweight: float, stone_weight: float, net_weight: float, stone_value: float, rate_currency: string, currency: string}|null}>
      */
     public static function pages(string $kind, ?object $document): array
     {
@@ -74,6 +81,8 @@ final class DocumentHedgeVoucher
 
         // the footer: the document's net effect on the party, the same on every page of the document
         $net = self::net($kind, $document, $fixings);
+        // the document's stones, apart from the fixing (null without any)
+        $stones = self::stones($kind, $document);
 
         $pages = [];
         // Sell first: the direction of a hedged Fix bill / Unfix invoice (the legacy page order)
@@ -104,6 +113,7 @@ final class DocumentHedgeVoucher
                 // metal's rate per pure gram, not a gold ounce rate: the metal's name, else null
                 'ratemetal' => self::rateMetal($group),
                 'net' => $net,
+                'stones' => $stones,
             ];
         }
 
@@ -188,6 +198,51 @@ final class DocumentHedgeVoucher
             'money' => ['credited' => $side($money, $amountAccuracy), 'amount' => abs(round($money, $amountAccuracy))],
             // the party's balance is in its own currency
             'currency' => (string) fetchcurrencyabb($party->currency ?? $first->currency ?? $stored->currency ?? 1),
+        ];
+    }
+
+    /**
+     * The lines of a document that carry stones (App\Support\Stones), for the voucher's stones table; null
+     * when it has none (a document without stones prints its voucher as before).
+     *
+     * @return array{rows: list<array{desc: string, gweight: float, stone_weight: float, net_weight: float, stone_rate: float, stone_value: float}>,
+     *     gweight: float, stone_weight: float, net_weight: float, stone_value: float, rate_currency: string, currency: string}|null
+     */
+    public static function stones(string $kind, object $document): ?array
+    {
+        [$table] = self::KINDS[$kind];
+        [$details, $key] = $kind === 'bill' ? ['tbl_bill_details', 'bill_id'] : ['tbl_invoice_details', 'invoice_id'];
+        if (! Schema::hasColumn($details, 'stone_weight')) {
+            return null;
+        }
+
+        $rows = [];
+        foreach (DB::table($details)->where($key, (int) $document->id)->where('stone_weight', '>', 0)->orderBy('id')->get() as $line) {
+            $rows[] = [
+                'desc' => (string) $line->description,
+                'gweight' => (float) $line->gweight,
+                'stone_weight' => (float) $line->stone_weight,
+                'net_weight' => Stones::netWeight($line->gweight, $line->stone_weight),
+                'stone_rate' => (float) $line->stone_rate,
+                'stone_value' => (float) $line->stone_value,
+            ];
+        }
+        if ($rows === []) {
+            return null;
+        }
+
+        $currency = DB::table($table)->where('id', (int) $document->id)->value('currency') ?? $document->currency ?? 1;
+        $sum = fn (string $field): float => array_sum(array_column($rows, $field));
+
+        return [
+            'rows' => $rows,
+            'gweight' => $sum('gweight'),
+            'stone_weight' => $sum('stone_weight'),
+            'net_weight' => $sum('net_weight'),
+            'stone_value' => $sum('stone_value'),
+            // the stone rate is per gram in the base currency, the value in the document's currency
+            'rate_currency' => (string) fetchcurrencyabb(1),
+            'currency' => (string) fetchcurrencyabb($currency),
         ];
     }
 

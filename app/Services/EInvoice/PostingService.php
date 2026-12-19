@@ -9,6 +9,7 @@ use App\Support\DebitNote;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
 use App\Support\PostedDocument;
+use App\Support\Stones;
 use App\Support\VoidRegister;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -355,8 +356,9 @@ class PostingService
             // VatRegisterService::cheques(): the VAT of a cheque is total − subtotal
             $query->selectRaw('(h.total - h.subtotal) * h.exchangerate as vat, h.subtotal * h.exchangerate as net, h.total * h.exchangerate as total');
         } else {
-            // VatRegisterService::documentVat(): Fix total − subtotal + roundoff, Unfix totalmaking − subtotalmaking, taxable documents only
-            $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else h.totalmaking - h.subtotalmaking end) else 0 end) * h.exchangerate";
+            // VatRegisterService::documentVat(): Fix total − subtotal + roundoff, Unfix totalmaking − subtotalmaking −
+            // totalstonevalue (the untaxed stones, App\Support\Stones), taxable documents only
+            $vat = "(case when h.{$taxColumn} = 1 then (case when h.{$fixColumn} = 2 then h.total - h.subtotal + h.roundoff else ".Stones::makingVatSql('h').' end) else 0 end) * h.exchangerate';
             // the money of the document: Fix its total, Unfix its total making (making + VAT; a hedged one's
             // metal value is in its VAT-free fixing, not in the document: App\Support\HedgeFixing). A hedged Fix
             // document is its total too (the Tax Bill's "Total Bill Amount"); its VAT, total − subtotal, is the VAT

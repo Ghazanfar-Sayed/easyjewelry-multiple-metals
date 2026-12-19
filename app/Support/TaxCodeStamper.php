@@ -219,7 +219,8 @@ class TaxCodeStamper
     /**
      * FTA plan R1.1: on a taxable document with an overridden line, the making incl. VAT (totalmaking, the
      * VAT of an unfix document on the VAT registers) is the making plus the VAT on the making of the lines
-     * that carry VAT (TaxCodeOverride::totalMaking), not the whole making × (1 + rate).
+     * that carry VAT (TaxCodeOverride::totalMaking), not the whole making × (1 + rate) — plus the lines'
+     * untaxed stone value, which every bill / invoice header totalmaking carries (App\Support\MakingVat).
      *
      * @param  Collection<int, object>  $rows
      */
@@ -228,7 +229,7 @@ class TaxCodeStamper
         [$header, , , $taxColumn] = self::DOCUMENTS[$kind];
         $taxable = (int) ($document->{$taxColumn} ?? 1) === 1;
         $subtotalmaking = (float) ($document->subtotalmaking ?? $rows->sum(fn ($row) => (float) ($row->totalmaking ?? 0)));
-        $totalmaking = TaxCodeOverride::totalMaking($rows, $subtotalmaking, $taxable);
+        $totalmaking = TaxCodeOverride::totalMaking($rows, $subtotalmaking, $taxable) + Stones::sum($rows);
 
         if (abs($totalmaking - (float) ($document->totalmaking ?? 0)) >= 0.0001) {
             DB::table($header)->where('id', (int) $document->id)->update(['totalmaking' => $totalmaking]);

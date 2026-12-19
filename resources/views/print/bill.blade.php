@@ -189,12 +189,18 @@
             <span style="font-size:small"><strong>@include('print.partials.bill-rate-text', ['rateBill' => $rowbill, 'rateAccuracy' => $amountaccuracy])</strong></span>
         </div>
         <br>
+        {{-- stones (App\Support\Stones): their columns only on a bill that has some, so others print as before --}}
+        @php($hasStones = \App\Support\BillStones::shown($rowbill, $billdetails))
         <table>
 
             <tr style="border-bottom :1px solid black;background-color:grey">
                 <td><strong>{{ pt('S/N') }}</strong></td>
                 <td><strong>{{ pt('Desc') }}</strong></td>
                 <td><strong>{{ pt('Gross Weight') }}</strong></td>
+                @if ($hasStones)
+                    <td><strong>{{ pt('Stone Weight') }}</strong></td>
+                    <td><strong>{{ pt('Stone Value') }}</strong></td>
+                @endif
                 <td><strong>{{ pt('Purity') }}</strong></td>
                 <td><strong>{{ pt('Pure Weight') }}</strong></td>
                 <td><strong>{{ pt('Amount') }}</strong></td>
@@ -205,6 +211,10 @@
                     <td>{{ $i + 1 }}</td>
                     <td>{{ $rowbilldetails->description }}</td>
                     <td>{{ number_format((float) $rowbilldetails->gweight, $weightaccuracy) }}</td>
+                    @if ($hasStones)
+                        <td>{{ number_format((float) ($rowbilldetails->stone_weight ?? 0), $weightaccuracy) }}</td>
+                        <td>{{ number_format((float) ($rowbilldetails->stone_value ?? 0), $amountaccuracy) }}</td>
+                    @endif
                     <td>{{ number_format((float) $rowbilldetails->purity, $weightaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->pweight, $weightaccuracy) }}</td>
                     <td>{{ number_format((float) $rowbilldetails->total, $amountaccuracy) }}</td>
@@ -219,12 +229,20 @@
                     <td></td>
                     <td></td>
                     <td></td>
+                    @if ($hasStones)
+                        <td></td>
+                        <td></td>
+                    @endif
                 </tr>
             @endfor
 
             <tr style="border-bottom :1px solid black;background-color:grey">
                 <td colspan="2"><strong>{{ pt('Total') }}</strong></td>
                 <td>{{ number_format((float) $rowbill->totalgweight, $weightaccuracy) }}</td>
+                @if ($hasStones)
+                    <td>{{ number_format((float) ($rowbill->totalstoneweight ?? 0), $weightaccuracy) }}</td>
+                    <td>{{ number_format((float) ($rowbill->totalstonevalue ?? 0), $amountaccuracy) }}</td>
+                @endif
                 <td>-</td>
                 <td>{{ number_format((float) $rowbill->totalpweight, $weightaccuracy) }}</td>
                 <td>{{ number_format((float) $rowbill->total, $amountaccuracy) }}</td>

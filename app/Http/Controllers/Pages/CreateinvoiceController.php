@@ -2,22 +2,23 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Exceptions\BranchStockPullException;
 use App\Filament\Support\InvoiceMath;
 use App\Services\BranchStockPull;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
-use App\Support\InvoiceMetalRate;
+use App\Support\DocumentMetal;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
+use App\Support\HedgeVoucherMessage;
+use App\Support\InvoiceMetalRate;
 use App\Support\InvoiceNumber;
-use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\StoneStock;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -184,7 +185,7 @@ class CreateinvoiceController extends PageController
         $failed = false;
 
         // a BranchStockPullException rolls everything back and renders as a SweetAlert
-        DB::transaction(function () use ($invoicemetal, $invoicemetalrate, 
+        DB::transaction(function () use ($invoicemetal, $invoicemetalrate,
             &$failed, $request, $branch, $userId, &$invoice_id, $invoiceDate, $invoiceCurrency, $subtotalmaking, $totalmaking,
             $createinvoicebranch, $itemIds, $productdetailsid, $productdesc, $productpurity, $productqty, $productgweight,
             $productpweight, $productunitmaking, $producttotalmaking, $productsubtotal, $productvat, $producttotal,
@@ -219,6 +220,7 @@ class CreateinvoiceController extends PageController
                     'totalquantity' => (float) $request->input('totalquantityshow'),
                     'totalgweight' => (float) $request->input('totalgweightshow'),
                     'totalpweight' => (float) $request->input('totalpweightshow'),
+                    ...ClassicInvoiceInput::stoneTotals($request), // stones (App\Support\Stones): totalstoneweight / totalstonevalue
                     'subtotalmaking' => $subtotalmaking,
                     'totalmaking' => $totalmaking,
                     'subtotal' => (float) $request->input('subtotalamountshow'),
@@ -262,7 +264,7 @@ class CreateinvoiceController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $createinvoicebranch,
-                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                ] + ClassicInvoiceInput::stoneColumns($request, $i) + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     DB::table('tbl_item_barcode')->where('id', $productdetailsid[$i] ?? null)->update([
@@ -293,6 +295,8 @@ class CreateinvoiceController extends PageController
                             'branch' => $createinvoicebranch,
                         ]);
                     }
+                    // the stones sold leave the non-barcode stock at its average cost (App\Support\StoneStock)
+                    StoneStock::out((int) ($itemIds[$i] ?? 0), (int) $createinvoicebranch, ClassicInvoiceInput::stoneColumns($request, $i)['stone_weight']);
                 }
             }
 

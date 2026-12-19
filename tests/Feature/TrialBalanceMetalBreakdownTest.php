@@ -351,7 +351,7 @@ class TrialBalanceMetalBreakdownTest extends TestCase
         $year = 2031;
         foreach ([2031, 2032] as $y) {
             [$from, $to] = $service->period($y);
-            if ($from <= self::DATE && self::DATE <= $to) {
+            if ($from <= self::DATE && $to >= self::DATE) {
                 $year = $y;
             }
         }
@@ -360,7 +360,7 @@ class TrialBalanceMetalBreakdownTest extends TestCase
         // revenue as before: the revenue lines of the plain trial balance, every branch, every metal
         $plain = app(TrialBalanceService::class)->build($from, $to, null);
         $income = DB::table('tbl_account')->whereIn('type', [3, 4])->pluck('id')->map(fn ($id) => 'account:'.(int) $id)->all();
-        $keys = array_flip(['sales_gold', 'sales_making', 'sales_return_gold', 'sales_return_making', 'fixing_sell', 'loan_interest', ...$income]);
+        $keys = array_flip(['sales_gold', 'sales_making', 'sales_stone', 'sales_return_gold', 'sales_return_making', 'fixing_sell', 'loan_interest', ...$income]);
         $expected = 0.0;
         $metal = 0.0;
         foreach ($plain['rows'] as $row) {

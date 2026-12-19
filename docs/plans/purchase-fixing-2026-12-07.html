@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purchase Fixing — Implementation Plan (Multi-Metal Easy Jewelry)</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1a202c;--muted:#5a6572;--accent:#1d4ed8;--border:#e2e8f0;--code:#eef2ff;--ok:#047857}
+@media (prefers-color-scheme: dark){:root{--bg:#0f172a;--card:#1e293b;--text:#e5e7eb;--muted:#94a3b8;--accent:#60a5fa;--border:#334155;--code:#172554;--ok:#34d399}}
+body.light{--bg:#f6f7f9;--card:#fff;--text:#1a202c;--muted:#5a6572;--accent:#1d4ed8;--border:#e2e8f0;--code:#eef2ff;--ok:#047857}
+body.dark{--bg:#0f172a;--card:#1e293b;--text:#e5e7eb;--muted:#94a3b8;--accent:#60a5fa;--border:#334155;--code:#172554;--ok:#34d399}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 -apple-system,"Segoe UI",Roboto,sans-serif;max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:8px 0 4px}
+h2{font-size:16px;margin:22px 0 6px;color:var(--accent)}
+h3{font-size:14px;margin:14px 0 4px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:12px 0}
+code,.code{background:var(--code);border-radius:6px;padding:1px 6px;font-size:13px;font-family:ui-monospace,Consolas,monospace}
+ul,ol{padding-left:20px;margin:6px 0}
+li{margin:4px 0}
+.muted{color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{border:1px solid var(--border);padding:4px 8px;text-align:left}
+.tag{display:inline-block;background:var(--code);color:var(--accent);border-radius:10px;padding:1px 8px;font-size:11px;font-weight:600}
+button{position:fixed;right:12px;bottom:12px;background:var(--accent);color:#fff;border:0;border-radius:20px;padding:8px 14px;font-size:13px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Purchase Fixing — Implementation Plan</h1>
+<p class="muted">Multi-metal version · <code>D:\laragon\www\easyjewelry-multiple-metals</code> · 2026-12-07 · Based on the Farsi voice note + WinGold Next screenshots</p>
+
+<div class="card">
+<h2 style="margin-top:0">What the voice note says (English translation)</h2>
+<p>"Fixing is like a purchase — when we purchase we don't have making charges; fixing differs because instead of 'making' it has a <b>premium</b>. The screenshots I sent show it working like a simple purchase voucher. When they fix, for example they fix one kilo of silver at $46 per ounce, and then the ounce has, say, $0.5 or $2 premium — sometimes the premium is positive, sometimes negative. In the system they define the metal rate: you can set the rate per ounce, per gram, or per kilo (choose the UOM). Once the metal rate is set they define the premium — premium in whichever currency the counterparty fixed, dollars or dirhams. If it's in dollars there's an exchange rate and it converts to dirhams; overall all calculations are in dirhams — the home currency is dirhams. If the premium is positive it adds to the metal value; if negative it subtracts from the total. The screenshots show the example of how it works, so we can implement fixing."</p>
+<p class="muted">Verified against screenshot 1: SILVER, 2,000 GMS, Rate 46 USD@3.674/OZ → Metal Rate 5.43360072 AED/g (= 46 × 3.674 ÷ 31.1035), Metal Value 10,867.20; Premium 0.5 USD@3.674/OZ → 0.05906088 AED/g → 118.12; Total 10,985.32, Rounding (0.32), Net 10,985.00. The math checks out.</p>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">Recommended design</h2>
+<p>A new document type — <b>Purchase Fixing voucher</b> — modeled on the existing <code>tbl_fix_metal</code> fixing (FixmetalController / FixMetalResource), extended with the <b>premium rate definition</b> and <b>UOM</b> concepts (both genuinely new; "premium" appears nowhere in the codebase today), plus bill-style footer totals (rounding, discount, additional charges, payments, outstanding) modeled on <code>BillForm</code>. One metal per document, using the existing <code>DocumentMetal</code> pattern. Fixing Type (Normal / Hedge) maps onto the existing <code>HedgeFixing</code>/<code>DocumentFixing</code> machinery.</p>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">1 · Database (new migration)</h2>
+<ul>
+<li><b><code>tbl_purchase_fixing</code></b> (header, modeled on <code>tbl_fix_metal</code> + <code>tbl_bill</code>): id, branch, creator, <span class="code">fixing_type</span> (1 Normal / 2 Hedge), reference no, date, reference date, terms of payment, due date, party (supplier), currency + exchangerate (document currency), metal_type_id, gross_weight (g), pure_weight (g); metal rate definition: <span class="code">rate_uom</span> (OZ/GMS/KG/TTB/CT), <span class="code">rate_currency</span>, <span class="code">metal_rate</span> + <span class="code">metal_rate_exch</span>; premium definition: <span class="code">premium_uom</span>, <span class="code">premium_currency</span>, <span class="code">premium_rate</span> (signed — negative allowed), <span class="code">premium_exch</span>; computed: <span class="code">metal_rate_aed</span>, <span class="code">premium_rate_aed</span> (per-gram base values), <span class="code">metal_value</span>, <span class="code">premium_value</span>, gross_amount, rounding, discount, additional_charges, net_amount, cash_payment, other_payment, outstanding, total, memo, audit columns.</li>
+<li><b><code>tbl_purchase_fixing_number</code></b> — per-branch counter, modeled on <code>tbl_bill_number</code>/<code>BillNumber</code> (<code>take()</code> under row lock). Display prefix <b>PFS</b> via the <code>VoidRegister::AUDITS</code>/<code>PostedDocument</code> pattern (stored id stays integer).</li>
+<li><b>Payments / additional charges</b> — reuse <code>tbl_transaction_currency</code> rows (<code>billidpaid</code> pattern) rather than a new table.</li>
+<li><b>UOM conversion</b> — constants helper: OZ = <code>cfg('grams_per_ounce', 31.1035)</code> (existing), GMS = 1, KG = 1000, TTB (ten tola bar) = 116.64 g, CT = 0.2 g. New <code>config/uom.php</code> or a <code>WeightUom</code> support class — the codebase currently only knows grams ↔ troy ounces, so this is new.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">2 · Backend support classes (mirror existing patterns)</h2>
+<ul>
+<li><b><code>App\Support\WeightUom</code></b> — alias/name list (CT, GMS, KG, OZ, PCS, TTB) + grams-per-UOM conversion.</li>
+<li><b><code>App\Support\PurchaseFixingMath</code></b> (modeled on <code>BillMath</code>/<code>TransactionMath</code>): <code>perGram(rate, currency_exch, uom) = rate × exch ÷ gramsPerUom</code>; metal value = weight × metal per-gram; premium value = weight × premium per-gram (signed); total = metal + premium; net = total + rounding − discount + charges; outstanding = net − cash − other. Shared by Classic + Filament like <code>ClassicDocumentInput</code> does.</li>
+<li><b><code>App\Models\PurchaseFixing</code> + <code>PurchaseFixingNumber</code></b> (modeled on <code>BillNumber</code>).</li>
+<li><b>Accounting hooks</b>: supplier ledger in document currency → base currency via the document's exch rate; metal grams into <code>MetalLedgerService</code> (per-metal trial balance); when Fixing Type = Hedge, reuse <code>HedgeFixing::raises</code>/<code>DocumentFixing::raise</code> semantics so the fixing also lands in <code>tbl_fix_metal</code> (keeps Fixing Report consistent).</li>
+</ul>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">3 · Classic UI (AdminLTE)</h2>
+<ul>
+<li><b><code>app/Http/Controllers/Pages/PurchasefixingController.php</code></b> + view <code>resources/views/pages/purchasefixing.blade.php</code>, modeled on <code>FixmetalController</code>/<code>fixmetal.blade.php</code> with enterbill's footer (payments + totals). Route <code>/purchasefixing</code> beside the other Metal Purchases pages; Edit/View/List + print (<code>Viewpurchasefixing(s)Controller</code>, print blade modeled on <code>print/hedge-voucher.blade.php</code>).</li>
+<li><b>Metal Rate Definition modal</b> (screenshot 2): UOM dropdown (CT/GMS/KG/OZ/PCS/TTB), currency dropdown from <code>tbl_currency</code>, rate + exchange rate; shows computed label "46.00000000 USD@3.67400000/OZ" in the header like WinGold.</li>
+<li><b>Premium Rate Definition modal</b> (screenshot 3): same fields, rate may be negative; sign tooltip ("positive adds, negative subtracts").</li>
+<li><b>Fixing Type dropdown</b> (screenshot 4): Normal / Hedge.</li>
+<li>Reuse AJAX <code>/ajax/ajaxgetpartybal</code> for party balance/currency; add <code>/ajax/ajaxfixingcalc</code> that runs <code>PurchaseFixingMath</code> so the JS and server never disagree.</li>
+<li>Audit via <code>recordBillAudit</code>-style entry (new <code>purchase_fixing</code> audit key) — fits the audit-log skill pattern.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">4 · Filament</h2>
+<ul>
+<li><b><code>app/Filament/Resources/PurchaseFixings/</code></b> modeled on <code>FixMetals</code> resource: Create/Edit/List/View pages; form schema modeled on <code>FixMetalForm</code> (pweight × rate → amount live calc) + BillForm's Totals/Payment sections; <code>PurchaseFixingWriter</code> modeled on <code>BillWriter</code> (server-side <code>normalize()</code> recomputes every figure; <code>PurchaseFixingNumber::take()</code> under lock).</li>
+<li>Reactive fields: metal rate definition repeater/group, premium group, totals auto-recalc (debounced), same as <code>BillMath</code> live calc.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">5 · Verification</h2>
+<ul>
+<li>New <code>tests/Feature/PurchaseFixingMathTest.php</code> (modeled on <code>FixingRateMathsTest</code>): reproduce the screenshot exactly — 46 USD@3.674/OZ on 2,000 g → 5.43360072 AED/g, 10,867.20; premium 0.5 → 118.12; negative premium subtracts; KG and TTB conversions.</li>
+<li><code>php artisan ej:smoke --user=superadmin@example.com</code> in the multi-metal folder renders the new page.</li>
+<li>Manual end-to-end: create a Silver Normal fixing like the screenshot, a negative-premium fixing, and a Hedge fixing → check supplier balance (AED), metal ledger grams, Fixing Report entry, outstanding after partial payment.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">Assumptions (auto-mode, no questions asked)</h2>
+<ul>
+<li>Base/home currency = <code>tbl_currency</code> primary currency (AED) — matches the voice note ("home currency is dirhams").</li>
+<li>Premium is stored signed; "positive/negative" from the note = literal sign of the rate.</li>
+<li>One metal per fixing document (the multi-metal <code>DocumentMetal</code> convention); Item Type picker = metals the branch trades (<code>tbl_branch_metal_type</code>).</li>
+<li>PFS document prefix is display-only like MPF/MSF; stored id is an integer per-branch counter.</li>
+<li>PCS UOM is listed but has no gram conversion — included for completeness, disabled for weight-based fixing (pieces don't map to grams).</li>
+<li>Silver "Actual Pure Wt." = gross weight (purity 1.000); a purity input can be added later if refiners need it.</li>
+<li>This is a new feature (WinGold-inspired), not a legacy sync — no <code>../ej</code> source exists for it.</li>
+</ul>
+</div>
+
+<div class="card">
+<h2 style="margin-top:0">Suggested build order</h2>
+<ol>
+<li>Migration + models + <code>WeightUom</code> + <code>PurchaseFixingMath</code> (+ math tests green).</li>
+<li>Classic page + modals + AJAX + numbering + audit.</li>
+<li>Filament resource + writer (parity with Classic).</li>
+<li>Hedge integration + ledger/report checks + smoke test.</li>
+</ol>
+<p class="muted">Each step is independently verifiable; say the word and I'll start with step 1.</p>
+</div>
+
+<button onclick="document.body.classList.toggle('dark');document.body.classList.toggle('light')">Toggle theme</button>
+</body>
+</html>

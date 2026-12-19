@@ -12,7 +12,8 @@ namespace App\Services;
  *           − VAT on expenses − VAT paid to the FTA + VAT refunded by the FTA
  *
  * - a document's VAT is the registers' figure (Fix: total − subtotal + roundoff, Unfix: totalmaking −
- *   subtotalmaking) of the documents switched to Tax, at the document's own exchange rate;
+ *   subtotalmaking − totalstonevalue) of the documents switched to Tax, at the document's own exchange rate;
+ *   stones are never taxed (App\Support\Stones): they are in the zero-rated sales, never in a net;
  * - the net (taxable) amounts are the amounts of the lines that carry VAT, not VAT ÷ 5 %;
  * - zero-rated sales are every line without VAT (the whole of a tax-free document), sales returns
  *   negative;

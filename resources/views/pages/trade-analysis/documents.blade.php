@@ -16,8 +16,8 @@
     // a metal tab: only that metal's lines, so no VAT / Amount (header money, "All metals" only) but their Net
     $metal = $metalTabs->show() && ! $allMetals;
     $figures = match ($mode) {
-        'fix' => $metal ? ['qty', 'gweight', 'pweight', 'gold', 'making', 'net'] : ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value'],
-        'unfix' => $metal ? ['qty', 'gweight', 'pweight', 'making'] : ['qty', 'gweight', 'pweight', 'making', 'vat', 'value'],
+        'fix' => $analysis->withStones($metal ? ['qty', 'gweight', 'pweight', 'gold', 'making', 'net'] : ['qty', 'gweight', 'pweight', 'gold', 'making', 'vat', 'value']),
+        'unfix' => $analysis->withStones($metal ? ['qty', 'gweight', 'pweight', 'making'] : ['qty', 'gweight', 'pweight', 'making', 'vat', 'value']),
         default => ['value', 'cash', 'received'],
     };
     $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;

@@ -4,7 +4,7 @@
 
 @php
     $prefix = strtolower($analysis::NOUN).'report';
-    $figures = ['qty', 'gweight', 'pweight', 'gold', 'making', 'net'];
+    $figures = $analysis->withStones(['qty', 'gweight', 'pweight', 'gold', 'making', 'net']);
     $figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures;
     $measure = $report['measure'];
     // the Last Year cell in the unit of the figure compared on

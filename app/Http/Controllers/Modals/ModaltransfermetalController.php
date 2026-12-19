@@ -78,6 +78,9 @@ class ModaltransfermetalController extends Controller
                     'location' => $rowitembarcode->location ?? null,
                     'pweight' => $rowitembarcode->pweight ?? null,
                     'unitmaking' => $rowitembarcode->unitmaking ?? null,
+                    // the piece's stones travel with it (App\Support\Stones)
+                    'stone_weight' => $rowitembarcode->stone_weight ?? 0,
+                    'stone_value' => $rowitembarcode->stone_value ?? 0,
                     'branch' => $tobranch,
                     'barcode' => $rowitembarcode->barcode ?? null,
                 ]);

@@ -8,6 +8,7 @@ use App\Exceptions\JournalEntryException;
 use App\Services\CorporateTaxService;
 use App\Services\JournalEntryService;
 use App\Services\MetalRevaluationWriter;
+use App\Support\BillStones;
 use App\Support\ClosingDate;
 use App\Support\DocumentFixing;
 use App\Support\EditGuard;
@@ -16,6 +17,7 @@ use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
 use App\Support\PostedDocument;
 use App\Support\PurchaseFixingHedge;
+use App\Support\StoneStock;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
 use Filament\Notifications\Notification;
@@ -183,6 +185,8 @@ class LegacyDeleter
                 DB::table('tbl_item_barcode')->where('in_type', 1)->where('in_ref_id', $id)->delete();
             } elseif ($barcodeable === 2) {
                 $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                // its stones off the stock row too (App\Support\StoneStock)
+                BillStones::stockOut($d);
             }
         }
     }
@@ -519,6 +523,8 @@ class LegacyDeleter
             // no rate: the grams come back at the rate they left at, never at the line's making,
             // which is a price agreed with the party (a sale's making is not what the stock cost)
             $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+            // a sale's stones back in stock too (App\Support\StoneStock; a return line carries none yet)
+            StoneStock::back((int) $detail->item_id, (int) $detail->branch, (float) ($detail->stone_weight ?? 0), (float) ($detail->stone_rate ?? 0));
         }
     }
 

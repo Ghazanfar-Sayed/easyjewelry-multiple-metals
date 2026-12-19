@@ -160,7 +160,8 @@ class CreateInvoice extends CreateRecord
                 // a retail line is priced by its selling price (the making follows from it): only a price
                 // the user said is filled in, otherwise the salesperson types it
                 'subtotal' => ($line['price'] ?? 0) > 0 ? InvoiceMath::fmtAmount($line['price']) : null,
-            ];
+                // a barcode's own stones, like picking it on the form (App\Support\Stones)
+            ] + InvoiceForm::itemStones($info, $state['branch'] ?? null);
         }
         if ($items !== []) {
             $state['items'] = $items;

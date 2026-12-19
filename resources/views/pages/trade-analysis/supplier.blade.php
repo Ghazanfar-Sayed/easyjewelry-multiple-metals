@@ -2,7 +2,7 @@
 @extends('layouts.app')
 
 @php($prefix = strtolower($analysis::NOUN).'report')
-@php($figures = ['qty', 'gweight', 'pweight', 'gold', 'making', 'making_per_g', 'net', 'share'])
+@php($figures = $analysis->withStones(['qty', 'gweight', 'pweight', 'gold', 'making', 'making_per_g', 'net', 'share']))
 @php($figures = $allMetals ? array_values(array_diff($figures, \App\Services\TradeAnalysis::GRAM_FIGURES)) : $figures)
 
 @section('content')

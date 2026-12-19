@@ -2,17 +2,18 @@
 
 namespace App\Http\Controllers\Pages;
 
-use App\Support\HedgeVoucherMessage;
 use App\Filament\Support\InvoiceMath;
 use App\Support\ClassicInvoiceInput;
 use App\Support\DocumentFixing;
-use App\Support\InvoiceMetalRate;
 use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
+use App\Support\HedgeVoucherMessage;
+use App\Support\InvoiceMetalRate;
 use App\Support\InvoiceNumber;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
+use App\Support\StoneStock;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -116,6 +117,7 @@ class Createinvoice2Controller extends PageController
                     'totalquantity' => (float) $request->input('totalquantityshow'),
                     'totalgweight' => (float) $request->input('totalgweightshow'),
                     'totalpweight' => (float) $request->input('totalpweightshow'),
+                    ...ClassicInvoiceInput::stoneTotals($request), // stones (App\Support\Stones): totalstoneweight / totalstonevalue
                     'subtotalmaking' => $subtotalmaking,
                     'totalmaking' => $totalmaking,
                     'subtotal' => (float) $request->input('subtotalamountshow'),
@@ -157,7 +159,7 @@ class Createinvoice2Controller extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $createinvoicebranch,
-                    ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                    ] + ClassicInvoiceInput::stoneColumns($request, $i) + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if ((int) ($productbarcodeable[$i] ?? 0) == 1) {
 
@@ -202,6 +204,8 @@ class Createinvoice2Controller extends PageController
                                 'branch' => $createinvoicebranch,
                             ]);
                         }
+                        // the stones sold leave the non-barcode stock at its average cost (App\Support\StoneStock)
+                        StoneStock::out((int) ($item_id[$i] ?? 0), (int) $createinvoicebranch, ClassicInvoiceInput::stoneColumns($request, $i)['stone_weight']);
                     }
                 }
 
@@ -229,8 +233,8 @@ class Createinvoice2Controller extends PageController
                         'creator' => $userid,
                         'invoice_id' => $invoice_id,
                     ], DocumentFixing::requestLines($request), $request->input('invoicetype'),
-                    // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
-                    InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
+                        // a non-gold invoice's fixing at its own metal rate (App\Support\InvoiceMetalRate)
+                        InvoiceMetalRate::fixingRates($invoicemetal, $invoicemetalrate));
                 }
 
                 $paymentmethod = (array) $request->input('paymentmethod', []);

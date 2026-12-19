@@ -71,6 +71,9 @@ class MultipletransfermetalController extends PageController
                     'location' => (int) ($rowitembarcode->location ?? 0),
                     'pweight' => (float) ($rowitembarcode->pweight ?? 0),
                     'unitmaking' => (float) ($rowitembarcode->unitmaking ?? 0),
+                    // the piece's stones travel with it (App\Support\Stones)
+                    'stone_weight' => (float) ($rowitembarcode->stone_weight ?? 0),
+                    'stone_value' => (float) ($rowitembarcode->stone_value ?? 0),
                     'branch' => $one,
                     'barcode' => (string) ($rowitembarcode->barcode ?? ''),
                 ]);

@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  * - per line: description, quantity, unit price and taxable amount excluding VAT, tax code, VAT rate
  *   and VAT; the totals; for a document in another currency the exchange rate and the AED amounts.
  * - the reverse-charge statement (Cabinet Decision 127/2024) when a line is reverse charge.
+ * - stones (App\Support\Stones) are never taxed (user's choice 2026-12-19): a line with stones is taxed
+ *   without them (a Fix line W/O Hedge: subtotal − stone value) and its stones follow it as a row of their
+ *   own at 0 % (code ZR, as the VAT return reports them: App\Services\VatReturnService).
  *
  * Built from the stored rows only, so the Classic print pages and the panel's print routes (which
  * share the Blade sheets) print the same; the sheets include partials/tax-particulars.
@@ -122,8 +125,10 @@ class TaxInvoice
         foreach ($lines as $line) {
             $line = (object) $line;
             $code = (string) ($line->vat_code ?? ($computed[(int) ($line->id ?? 0)] ?? ''));
-            // the taxable amount: a Fix line's subtotal, an Unfix or hedged line's making (its VAT is on the making)
-            $base = (float) ($fix ? ($line->subtotal ?? 0) : ($line->totalmaking ?? 0));
+            // the taxable amount: a Fix line's subtotal, an Unfix or hedged line's making (its VAT is on the
+            // making), never the stones (App\Support\Stones)
+            $stones = (float) ($line->stone_value ?? 0);
+            $base = $fix ? Stones::taxableSubtotal($line) : (float) ($line->totalmaking ?? 0);
             $vat = (float) ($line->vat ?? 0);
             $quantity = (float) ($line->quantity ?? 0);
             $rate = isset($line->vat_rate)
@@ -144,6 +149,22 @@ class TaxInvoice
             ];
             $tax->taxable += $base;
             $tax->reverseCharge = $tax->reverseCharge || $code === 'RC';
+
+            if ($stones != 0.0) {
+                $description = trim((string) ($line->description ?? ''));
+                $tax->lines[] = [
+                    'description' => ($description !== '' ? $description.' — ' : '').pt('Stones (no VAT)'),
+                    'quantity' => $quantity,
+                    'unit' => $quantity > 0 ? $stones / $quantity : $stones,
+                    'taxable' => $stones,
+                    'code' => 'ZR',
+                    'rate' => 0.0,
+                    'vat' => 0.0,
+                    'total' => $stones,
+                    'stones' => true,
+                ];
+                $tax->taxable += $stones;
+            }
         }
 
         $tax->vat = array_sum(array_column($tax->lines, 'vat'));
@@ -152,7 +173,9 @@ class TaxInvoice
 
         $companyTrn = trim((string) $config->get('trn'));
         $companyRegistered = PrintLocale::vat() && preg_match(TaxProfile::TRN_PATTERN, $companyTrn) === 1;
-        $allOutOfScope = $tax->lines !== [] && collect($tax->lines)->every(fn ($l) => in_array($l['code'], ['EX', 'OS'], true));
+        // (a stones row follows its line: it never makes the document a tax invoice on its own)
+        $itemLines = collect($tax->lines)->reject(fn ($l) => $l['stones'] ?? false);
+        $allOutOfScope = $itemLines->isNotEmpty() && $itemLines->every(fn ($l) => in_array($l['code'], ['EX', 'OS'], true));
 
         $company = [
             'name' => (string) $config->get('company_name'),

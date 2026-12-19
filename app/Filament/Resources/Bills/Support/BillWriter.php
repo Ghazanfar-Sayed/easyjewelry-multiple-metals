@@ -9,6 +9,7 @@ use App\Models\BillNumber;
 use App\Support\BillImport;
 use App\Support\BillMetalRate;
 use App\Support\BillReference;
+use App\Support\BillStones;
 use App\Support\DocumentFixing;
 use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
@@ -34,6 +35,8 @@ use Illuminate\Validation\ValidationException;
  *                       productunitmaking[] producttotalmaking[] productsubtotal[] productvat[] producttotal[]
  *                       productbarcodeable[] productindetailsid[]
  *   details[].pieces[]  dproductid[] countrowtypes[] dgweight[] dgweighttag[] dremarks[] dlocation[] did[] dbarcode[] dnotavailable[]
+ *                       dstoneweight[] (the piece's stones, App\Support\BillStones)
+ *   details[] stones    stone_weight stone_rate stone_value (App\Support\Stones; BillMath::recomputeLine() works the value out)
  *   payments[]          paymentmethod[] paymentbank[] paymentamount[]
  *   supplier_credit     suppliercredit (App\Support\SupplierCredit: the part settled from the supplier's credit)
  *   metal_type_id       billmetal (App\Support\DocumentMetal: the bill's one metal; create only, an edit keeps the stored one)
@@ -85,6 +88,8 @@ final class BillWriter
         $data['totalquantity'] = $totals['totalquantity'];
         $data['totalgweight'] = $totals['totalgweight'];
         $data['totalpweight'] = $totals['totalpweight'];
+        $data['totalstoneweight'] = $totals['totalstoneweight'];
+        $data['totalstonevalue'] = $totals['totalstonevalue'];
         $data['subtotalmaking'] = $totals['subtotalmaking'];
         $data['totalmaking'] = TaxCodeOverride::anyIn($details)
             // FTA plan R1.1: with an overridden line the VAT on the making is worked out line by line
@@ -165,7 +170,38 @@ final class BillWriter
             'total' => (float) $data['total'],
             'purchaser' => (int) $data['purchaser'],
             'supplier_credit' => (float) ($data['supplier_credit'] ?? 0),
+            // stones (App\Support\Stones): normalize() sums them from the lines
+            'totalstoneweight' => (float) ($data['totalstoneweight'] ?? 0),
+            'totalstonevalue' => (float) ($data['totalstonevalue'] ?? 0),
         ];
+    }
+
+    /** The pieces' stone weights of every barcoded line add up to the line's (App\Support\BillStones), refused on the lines otherwise. */
+    private static function guardPieceStones(array $data): void
+    {
+        $number = 0;
+        foreach ((array) ($data['details'] ?? []) as $line) {
+            $number++;
+            if (! is_array($line) || (int) ($line['barcodeable'] ?? 0) !== 1 || ($pieces = (array) ($line['pieces'] ?? [])) === []) {
+                continue;
+            }
+            $stone = (float) ($line['stone_weight'] ?? 0);
+            $error = BillStones::pieceError($number, $stone, self::pieceStones($line), array_map(fn ($piece) => is_array($piece) ? ($piece['dgweight'] ?? 0) : 0, $pieces));
+            if ($error !== null) {
+                throw ValidationException::withMessages(['data.details' => $error]);
+            }
+        }
+    }
+
+    /**
+     * The stone weight of each piece of a line (a one-piece line without one takes the line's).
+     *
+     * @param  array<string, mixed>  $line
+     * @return array<int|string, float>
+     */
+    private static function pieceStones(array $line): array
+    {
+        return BillStones::pieceWeights(array_map(fn ($piece) => is_array($piece) ? ($piece['dstoneweight'] ?? null) : null, (array) ($line['pieces'] ?? [])), (float) ($line['stone_weight'] ?? 0));
     }
 
     /**
@@ -203,6 +239,7 @@ final class BillWriter
         $branch = (int) $data['branch'];
 
         self::guardSupplierCredit($data, null);
+        self::guardPieceStones($data);
 
         // App\Support\DocumentMetal: a bill is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
         $metal = DocumentMetal::assertForNew($branch, $data['metal_type_id'] ?? null, self::itemIds($data));
@@ -243,6 +280,7 @@ final class BillWriter
 
         // before the rows are rewritten: the credit available leaves this bill's own effect out
         self::guardSupplierCredit($data, $billId);
+        self::guardPieceStones($data);
 
         foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->get() as $rowbilldetail) {
             $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
@@ -265,6 +303,8 @@ final class BillWriter
                         'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
                         'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
                     ]);
+                // its stones off the stock row too (App\Support\StoneStock)
+                BillStones::stockOut($rowbilldetail);
             }
         }
 
@@ -310,6 +350,10 @@ final class BillWriter
                 'vat' => (float) ($line['vat'] ?? 0),
                 'total' => (float) ($line['total'] ?? 0),
                 'branch' => $branch,
+                // stones (App\Support\Stones), as BillMath::recomputeLine() worked them out
+                'stone_weight' => (float) ($line['stone_weight'] ?? 0),
+                'stone_rate' => (float) ($line['stone_rate'] ?? 0),
+                'stone_value' => (float) ($line['stone_value'] ?? 0),
             ] + TaxCodeOverride::columns($line['tax_code'] ?? null, $line['tax_code_reason'] ?? null);
 
             try {
@@ -326,7 +370,8 @@ final class BillWriter
             }
 
             if ((int) ($line['barcodeable'] ?? 0) === 1) {
-                foreach ((array) ($line['pieces'] ?? []) as $piece) {
+                $pieceStones = self::pieceStones($line);
+                foreach ((array) ($line['pieces'] ?? []) as $pieceKey => $piece) {
                     $pieceRows++;
 
                     if (($piece['dnotavailable'] ?? '') === 'readonly') {
@@ -344,10 +389,10 @@ final class BillWriter
                         'gweighttag' => BillMath::n($piece['dgweighttag'] ?? 0),
                         'remarks' => (string) ($piece['dremarks'] ?? ''),
                         'location' => (int) ($piece['dlocation'] ?? 0),
-                        'pweight' => BillMath::n($piece['dgweight'] ?? 0) * (float) ($line['purity'] ?? 0),
                         'unitmaking' => (float) ($line['unitmaking'] ?? 0),
                         'branch' => $branch,
-                    ];
+                        // the pure weight from the net weight, the piece's stones and their cost (App\Support\BillStones)
+                    ] + BillStones::pieceColumns($piece['dgweight'] ?? 0, $pieceStones[$pieceKey] ?? 0.0, $line['purity'] ?? 0, $line['stone_rate'] ?? 0);
 
                     try {
                         if (($piece['dbarcode'] ?? 'NEW') !== 'NEW' && filled($piece['did'] ?? null)) {
@@ -385,6 +430,7 @@ final class BillWriter
                         'branch' => $branch,
                     ]);
                 }
+                BillStones::stockIn($itemId, $branch, $line['stone_weight'] ?? 0, $line['stone_rate'] ?? 0); // App\Support\StoneStock
             }
         }
 
@@ -468,6 +514,7 @@ final class BillWriter
                         'dgweighttag' => (float) $b->gweighttag,
                         'dremarks' => (string) $b->remarks,
                         'dlocation' => (int) $b->location,
+                        'dstoneweight' => (float) $b->stone_weight,
                         'dnotavailable' => $sold ? 'readonly' : '',
                     ];
                 }
@@ -489,6 +536,9 @@ final class BillWriter
                 'subtotal' => (float) $row->subtotal,
                 'vat' => (float) $row->vat,
                 'total' => (float) $row->total,
+                'stone_weight' => (float) $row->stone_weight,
+                'stone_rate' => (float) $row->stone_rate,
+                'stone_value' => (float) $row->stone_value,
                 'taxable' => (int) ($item->taxable ?? 0),
                 // not stored on the line: the karat comes back from the item, for KaratPricing
                 'karat' => (string) ($item->karat ?? ''),

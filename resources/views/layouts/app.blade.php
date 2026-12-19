@@ -2663,7 +2663,10 @@ $(document).ready(function(){
       return window.ejNum(fallback);
     }
 
-    var value = window.ejNum($row.find('.pgweight').val()) * rate;
+    // a karat rate prices the gold's own grams: the gross weight less the line's stones (App\Support\Stones;
+    // a page without a .pstoneweight input reads 0, as before)
+    var grams = Math.max(0, window.ejNum($row.find('.pgweight').val()) - window.ejNum($row.find('.pstoneweight').val()));
+    var value = grams * rate;
     var ex = arguments.length > 2 ? window.ejNum(exchangerate) : 0;
 
     return ex > 0 ? value / ex : value;
@@ -2831,7 +2834,8 @@ $(document).ready(function(){
       var making = window.ejNum($making.val());
 
       if (restore) {
-        var standard = round(subtotal * rate);
+        // never VAT on the stones (App\Support\Stones; 0 on a page without a .pstonevalue input)
+        var standard = round((subtotal - window.ejNum($row.find('.pstonevalue').val())) * rate);
         put($(this), standard);
         put($total, round(subtotal + standard));
         return;
