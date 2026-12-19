@@ -6,6 +6,7 @@ use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\BillItemPicker;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\HedgeVoucherMessageField;
+use App\Filament\Support\ItemDetailsAction;
 use App\Filament\Support\KaratRatesToggle;
 use App\Filament\Support\LineTaxCode;
 use App\Filament\Support\NoGoldValueToggle;
@@ -19,6 +20,7 @@ use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
 use App\Support\NoGoldValue;
+use App\Support\Stones;
 use App\Support\SupplierCredit;
 use Closure;
 use Filament\Actions\Action;
@@ -29,6 +31,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -469,9 +472,7 @@ class BillForm
             // FTA plan R1.1: change the tax code of one line (with a reason)
             ->extraItemActions([
                 LineTaxCode::action('bill', function (array $items, Get $get, Repeater $component) use ($variant) {
-                    $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-                        'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT)),
-                        NoGoldValue::FIELD => NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $get('billhedgetype'))];
+                    $header = self::lineHeader($get);
                     $divide = self::dividesMetalByExchangeRate($variant, (string) $component->getContainer()->getOperation());
                     foreach ($items as $key => $line) {
                         if (is_array($line)) {
@@ -481,6 +482,8 @@ class BillForm
 
                     return $items;
                 }),
+                // WinGold's "Item Details" pop-up of the line (App\Filament\Support\ItemDetailsAction)
+                self::itemDetailsAction($variant),
             ])
             ->columns(['default' => 2, 'lg' => 6])
             ->components(array_values(array_filter([
@@ -489,6 +492,12 @@ class BillForm
                     self::syncPieces($get, $set);
                     self::recomputeLine($get, $set, $variant, $operation);
                 })
+                    // like WinGold, entering the item opens the line's Item Details pop-up
+                    ->afterStateUpdated(function ($state, Component $component, mixed $livewire): void {
+                        if (filled($state)) {
+                            ItemDetailsAction::open($component, $livewire);
+                        }
+                    })
                     // legacy locked the item once picked on edit (existing rows) — pieces depend on it
                     ->disabled(fn (Get $get) => filled($get('indetailsid')))
                     ->dehydrated(),
@@ -528,7 +537,7 @@ class BillForm
                     ->live(onBlur: true)
                     ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant) {
                         if ($variant === BillMath::WHOLESALE) {
-                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), $get('gweight')));
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), Stones::netWeight($get('gweight'), $get('stone_weight'))));
                         }
                         self::recomputeLine($get, $set, $variant, $operation);
                         self::syncPieces($get, $set);
@@ -544,8 +553,10 @@ class BillForm
                     ->suffix('g')
                     ->default(0)
                     ->live(onBlur: true)
+                    // the stone rate and value are typed / shown in the Item Details pop-up
                     ->helperText(fn (Get $get) => BillMath::n($get('stone_weight')) > 0
                         ? 'Net Wt '.BillMath::fmt(max(0.0, BillMath::n($get('gweight')) - BillMath::n($get('stone_weight'))), $wa).' g'
+                            .' · Stones '.BillMath::fmt(BillMath::n($get('stone_value')), $aa)
                         : null)
                     ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
                         if (BillMath::n($value) > BillMath::n($get('gweight'))) {
@@ -553,23 +564,21 @@ class BillForm
                         }
                     })
                     ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant) {
+                        if ($variant === BillMath::WHOLESALE) {
+                            // the making per gram is on the net weight (App\Support\Stones)
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), Stones::netWeight($get('gweight'), $get('stone_weight'))));
+                        }
                         self::recomputeLine($get, $set, $variant, $operation);
                         self::syncPieces($get, $set);
                     }),
 
-                TextInput::make('stone_rate')
-                    ->label(fn () => 'Stone Rate ('.(fetchcurrencyabb(1) ?: 'AED').'/g)')
-                    ->numeric()
-                    ->minValue(0)
-                    ->step(1 / (10 ** $aa))
+                // the stone rate (per gram, base currency) and value live in the Item Details pop-up; the line keeps them
+                Hidden::make('stone_rate')
                     ->default(0)
-                    ->live(onBlur: true)
+                    ->dehydrated()
                     ->afterStateUpdated($recompute),
 
-                TextInput::make('stone_value')
-                    ->label('Stone Value')
-                    ->numeric()
-                    ->readOnly()
+                Hidden::make('stone_value')
                     ->dehydrated(),
 
                 TextInput::make('pweight')
@@ -588,7 +597,7 @@ class BillForm
                         ->required()
                         ->live(onBlur: true)
                         ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
-                            $set('totalmaking', BillMath::wholesaleTotalMaking($state, $get('gweight')));
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($state, Stones::netWeight($get('gweight'), $get('stone_weight'))));
                             self::recomputeLine($get, $set, $variant, $operation);
                         })
                     : Hidden::make('unitmaking')->dehydrated(),
@@ -603,7 +612,7 @@ class BillForm
                     ->live(onBlur: $wholesale)
                     ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant, $wholesale) {
                         if ($wholesale) {
-                            $set('unitmaking', BillMath::wholesaleUnitMaking($state, $get('gweight')));
+                            $set('unitmaking', BillMath::wholesaleUnitMaking($state, Stones::netWeight($get('gweight'), $get('stone_weight'))));
                             self::recomputeLine($get, $set, $variant, $operation);
                         }
                     }),
@@ -806,6 +815,25 @@ class BillForm
      * Recompute the derived columns of the current line (called from inside the item,
      * so plain names address the line and "/name" the header).
      */
+    /**
+     * The header the line maths read (BillMath::recomputeLine()), from the form; $path = '../../' from inside a line.
+     *
+     * @return array<string, mixed>
+     */
+    public static function lineHeader(Get $get, string $path = ''): array
+    {
+        return [
+            'billtax' => $get($path.'billtax'),
+            'metalozrate' => $get($path.'metalozrate'),
+            'exchangerate' => $get($path.'exchangerate'),
+            'karatrates' => (bool) ($get($path.'karatrates') ?? true),
+            'hedged' => HedgeFixing::vatOnMaking($get($path.'billtype'), $get($path.'billhedgetype')),
+            NoGoldValue::FIELD => NoGoldValue::active($get($path.NoGoldValue::FIELD), $get($path.'billtype'), $get($path.'billhedgetype')),
+            // a non-gold bill: its lines at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
+            'metalrate' => self::metalRateState($get($path.BillMetalRate::INPUT)),
+        ];
+    }
+
     public static function recomputeLine(Get $get, Set $set, string $variant, string $operation, ?string $trigger = null): void
     {
         $line = self::computeLine([
@@ -822,16 +850,7 @@ class BillForm
             'taxable' => $get('taxable'),
             'karat' => $get('karat'),
             'tax_code' => $get('tax_code'),
-        ], [
-            'billtax' => $get('../../billtax'),
-            'metalozrate' => $get('../../metalozrate'),
-            'exchangerate' => $get('../../exchangerate'),
-            'karatrates' => (bool) ($get('../../karatrates') ?? true),
-            'hedged' => HedgeFixing::vatOnMaking($get('../../billtype'), $get('../../billhedgetype')),
-            NoGoldValue::FIELD => NoGoldValue::active($get('../../'.NoGoldValue::FIELD), $get('../../billtype'), $get('../../billhedgetype')),
-            // a non-gold bill: its lines at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
-            'metalrate' => self::metalRateState($get('../../'.BillMetalRate::INPUT)),
-        ], $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
+        ], self::lineHeader($get, '../../'), $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger);
 
         foreach (self::COMPUTED as $key) {
             $set($key, $line[$key]);
@@ -846,9 +865,7 @@ class BillForm
      */
     public static function recomputeAllLines(Get $get, Set $set, string $variant, string $operation, bool $keepMaking = false): void
     {
-        $header = ['billtax' => $get('billtax'), 'metalozrate' => $get('metalozrate'), 'exchangerate' => $get('exchangerate'), 'karatrates' => (bool) ($get('karatrates') ?? true),
-            'hedged' => HedgeFixing::vatOnMaking($get('billtype'), $get('billhedgetype')), 'metalrate' => self::metalRateState($get(BillMetalRate::INPUT)),
-            NoGoldValue::FIELD => NoGoldValue::active($get(NoGoldValue::FIELD), $get('billtype'), $get('billhedgetype'))];
+        $header = self::lineHeader($get);
         $divide = self::dividesMetalByExchangeRate($variant, $operation);
 
         foreach ((array) $get('details') as $key => $line) {
@@ -887,14 +904,29 @@ class BillForm
      */
     public static function syncPieces(Get $get, Set $set): void
     {
-        if ((int) $get('barcodeable') !== 1) {
-            $set('pieces', []);
+        $set('pieces', self::syncedPieces([
+            'barcodeable' => $get('barcodeable'),
+            'quantity' => $get('quantity'),
+            'gweight' => $get('gweight'),
+            'stone_weight' => $get('stone_weight'),
+            'pieces' => $get('pieces'),
+        ]));
+    }
 
-            return;
+    /**
+     * syncPieces() on a line array: its piece rows in step with its quantity, gross weight and stones.
+     *
+     * @param  array<string, mixed>  $line
+     * @return array<string, array<string, mixed>>
+     */
+    public static function syncedPieces(array $line): array
+    {
+        if ((int) ($line['barcodeable'] ?? 0) !== 1) {
+            return [];
         }
 
-        $quantity = max(0, (int) BillMath::n($get('quantity')));
-        $pieces = (array) ($get('pieces') ?? []);
+        $quantity = max(0, (int) BillMath::n($line['quantity'] ?? 0));
+        $pieces = (array) ($line['pieces'] ?? []);
 
         // drop trailing NEW rows above the quantity; existing barcodes stay until deleted by hand (legacy)
         while (count($pieces) > $quantity) {
@@ -913,14 +945,59 @@ class BillForm
         if ($quantity === 1 && count($pieces) === 1) {
             $key = array_key_first($pieces);
             if (blank($pieces[$key]['did'] ?? null)) {
-                $pieces[$key]['dgweight'] = BillMath::n($get('gweight')) ?: null;
+                $pieces[$key]['dgweight'] = BillMath::n($line['gweight'] ?? 0) ?: null;
                 $pieces[$key]['dgweighttag'] = $pieces[$key]['dgweight'];
                 // its stones are the line's (App\Support\BillStones)
-                $pieces[$key]['dstoneweight'] = BillMath::n($get('stone_weight')) ?: null;
+                $pieces[$key]['dstoneweight'] = BillMath::n($line['stone_weight'] ?? 0) ?: null;
             }
         }
 
-        $set('pieces', $pieces);
+        return $pieces;
+    }
+
+    /**
+     * The line's Item Details pop-up (App\Filament\Support\ItemDetailsAction): the bill's own line maths, retail lines
+     * typed by their subtotal / total, wholesale ones by their making.
+     */
+    protected static function itemDetailsAction(string $variant): Action
+    {
+        $wholesale = $variant === BillMath::WHOLESALE;
+
+        return ItemDetailsAction::make(
+            header: fn (Get $get): array => self::lineHeader($get),
+            compute: fn (array $line, array $header, ?string $trigger, string $operation): array => self::itemDetailsLine($line, $header, $variant, $operation, $trigger),
+            save: function (array $line, array $header, string $operation) use ($variant): array {
+                $line = array_merge($line, array_intersect_key(self::computeLine($line, $header, $variant, self::dividesMetalByExchangeRate($variant, $operation)), array_flip(self::COMPUTED)));
+                $line['pieces'] = self::syncedPieces($line);
+
+                return $line;
+            },
+            editable: fn (array $line, string $operation): array => [
+                'description', 'purity', 'quantity', 'gweight', 'stone_weight', 'stone_rate',
+                ...($wholesale ? ['unitmaking', 'totalmaking'] : ['subtotal', 'total']),
+            ],
+            vatRate: fn (array $line, array $header): float => BillMath::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1, $line['tax_code'] ?? null),
+            currency: fn (Get $get): string => (string) (fetchcurrencyabb($get('currency')) ?: ''),
+            makingInBaseCurrency: $wholesale,
+        );
+    }
+
+    /**
+     * One line through the bill's maths as its own inputs do it ($trigger = the field typed): on a wholesale line the
+     * gross weight, stones or unit making set the making (unit making × net weight), the making sets the unit making;
+     * a retail line's typed total solves its subtotal.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $header
+     * @return array<string, mixed>
+     */
+    public static function itemDetailsLine(array $line, array $header, string $variant, string $operation, ?string $trigger): array
+    {
+        if ($variant === BillMath::WHOLESALE && in_array($trigger, ['gweight', 'stone_weight', 'unitmaking'], true)) {
+            $line['totalmaking'] = BillMath::wholesaleTotalMaking($line['unitmaking'] ?? 0, Stones::netWeight($line['gweight'] ?? 0, $line['stone_weight'] ?? 0));
+        }
+
+        return self::computeLine($line, $header, $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger === 'total' ? 'total' : null);
     }
 
     /** @return array<string, mixed> */

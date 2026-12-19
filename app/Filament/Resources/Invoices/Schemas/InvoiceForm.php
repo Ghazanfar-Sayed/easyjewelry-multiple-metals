@@ -8,6 +8,7 @@ use App\Filament\Resources\Invoices\Support\InvoiceSaver;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
 use App\Filament\Support\HedgeVoucherMessageField;
 use App\Filament\Support\InvoiceMath;
+use App\Filament\Support\ItemDetailsAction;
 use App\Filament\Support\ItemPicker;
 use App\Filament\Support\KaratPricing;
 use App\Filament\Support\KaratRatesToggle;
@@ -38,6 +39,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Section;
@@ -396,8 +398,6 @@ class InvoiceForm
         $columns[] = TableColumn::make('Gross Weight');
         // stones inside the gross weight (App\Support\Stones)
         $columns[] = TableColumn::make('Stone Wt');
-        $columns[] = TableColumn::make('Stone Rate ('.InvoiceMetalRate::currency().'/g)');
-        $columns[] = TableColumn::make('Stone Value');
         $columns[] = TableColumn::make('Pure Weight');
         $columns[] = TableColumn::make('Unit Making');
         $columns[] = TableColumn::make($mode === self::RETAIL ? 'Total Making' : 'Subtotal Making');
@@ -424,6 +424,14 @@ class InvoiceForm
                     self::documentMetal($livewire),
                 ) : []))
                 ->afterStateUpdated(fn ($state, Get $get, Set $set) => self::applyItem($state, $get, $set, $mode))
+                // like WinGold, entering a non-barcode item opens the line's Item Details pop-up; a scanned / picked
+                // barcode does not (scanning many pieces stays fast)
+                ->afterStateUpdated(function ($state, Get $get, Component $component, mixed $livewire): void {
+                    if (filled($state) && filled($get('pid')) && filled($get('item_id')) && (int) $get('barcodeable') !== 1
+                        && ! in_array(ItemPicker::kind($state), [ItemPicker::BARCODE, ItemPicker::OTHER_BRANCH], true)) {
+                        ItemDetailsAction::open($component, $livewire);
+                    }
+                })
                 ->rules([
                     fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
                         if (ItemPicker::isDuplicate($get('../../items') ?? [], $value)) {
@@ -486,8 +494,10 @@ class InvoiceForm
             ->minValue(0)
             // a barcode's stones are the piece's, like its gross weight (the wholesale page may change both)
             ->readOnly(fn (Get $get) => ! $wholesale && (int) $get('barcodeable') === 1)
+            // the stone rate and value are typed / shown in the Item Details pop-up
             ->helperText(fn (Get $get) => InvoiceMath::num($get('stone_weight')) > 0
                 ? 'Net '.InvoiceMath::fmtWeight(Stones::netWeight($get('gweight'), $get('stone_weight'))).' g'
+                    .' · Stones '.number_format(InvoiceMath::num($get('stone_value')), InvoiceMath::amountAccuracy())
                 : null)
             ->rules([
                 fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
@@ -499,17 +509,13 @@ class InvoiceForm
             ->live(onBlur: true)
             ->afterStateUpdated($recompute('stone_weight'));
 
-        $schema[] = TextInput::make('stone_rate')
-            ->label('Stone Rate ('.InvoiceMetalRate::currency().'/g)')
-            ->numeric()
-            ->minValue(0)
-            ->live(onBlur: true)
+        // the stone rate (per gram, base currency) and value live in the Item Details pop-up; the line keeps them
+        $schema[] = Hidden::make('stone_rate')
+            ->dehydrated()
             ->afterStateUpdated($recompute('stone_rate'));
 
-        $schema[] = TextInput::make('stone_value')
-            ->label('Stone Value')
-            ->numeric()
-            ->readOnly();
+        $schema[] = Hidden::make('stone_value')
+            ->dehydrated();
 
         $schema[] = TextInput::make('pweight')
             ->label('Pure Weight')
@@ -566,18 +572,9 @@ class InvoiceForm
             ->addActionAlignment(Alignment::Start)
             // FTA plan R1.1: change the tax code of one line (with a reason)
             ->extraItemActions([
-                LineTaxCode::action('invoice', fn (array $items, Get $get) => InvoiceMath::recomputeLines($items, InvoiceMath::header([
-                    'metal_type_id' => $get('metal_type_id'),
-                    InvoiceMetalRate::INPUT => $get(InvoiceMetalRate::INPUT),
-                    'metalozrate' => $get('metalozrate'),
-                    'metalexchangerate' => $get('metalexchangerate'),
-                    'exchangerate' => $get('exchangerate'),
-                    'invoicetax' => $get('invoicetax'),
-                    KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
-                    'invoicetype' => $get('invoicetype'),
-                    'invoicehedgetype' => $get('invoicehedgetype'),
-                    NoGoldValue::FIELD => $get(NoGoldValue::FIELD),
-                ]), $math)),
+                LineTaxCode::action('invoice', fn (array $items, Get $get) => InvoiceMath::recomputeLines($items, self::lineHeader($get), $math)),
+                // WinGold's "Item Details" pop-up of the line (App\Filament\Support\ItemDetailsAction)
+                self::itemDetailsAction($mode),
             ])
             ->columnSpanFull();
     }
@@ -881,19 +878,7 @@ class InvoiceForm
      */
     public static function recomputeAll(Get $get, Set $set, string $math, bool $keepMaking = false): void
     {
-        $header = InvoiceMath::header([
-            // a non-gold invoice: its lines at its own metal rate (App\Support\InvoiceMetalRate; null on Gold / Mixed)
-            'metal_type_id' => $get('metal_type_id'),
-            InvoiceMetalRate::INPUT => $get(InvoiceMetalRate::INPUT),
-            'metalozrate' => $get('metalozrate'),
-            'metalexchangerate' => $get('metalexchangerate'),
-            'exchangerate' => $get('exchangerate'),
-            'invoicetax' => $get('invoicetax'),
-            KaratPricing::SWITCH => $get(KaratPricing::SWITCH),
-            'invoicetype' => $get('invoicetype'),
-            'invoicehedgetype' => $get('invoicehedgetype'),
-            NoGoldValue::FIELD => $get(NoGoldValue::FIELD),
-        ]);
+        $header = self::lineHeader($get);
 
         $set('items', $keepMaking
             ? InvoiceMath::keepMaking($get('items') ?? [], $header)
@@ -902,18 +887,68 @@ class InvoiceForm
 
     protected static function headerFromRow(Get $get): array
     {
+        return self::lineHeader($get, '../../');
+    }
+
+    /**
+     * The header the line maths read (InvoiceMath::header()), from the form; $path = '../../' from inside a line.
+     *
+     * @return array<string, mixed>
+     */
+    public static function lineHeader(Get $get, string $path = ''): array
+    {
         return InvoiceMath::header([
-            'metal_type_id' => $get('../../metal_type_id'),
-            InvoiceMetalRate::INPUT => $get('../../'.InvoiceMetalRate::INPUT),
-            'metalozrate' => $get('../../metalozrate'),
-            'metalexchangerate' => $get('../../metalexchangerate'),
-            'exchangerate' => $get('../../exchangerate'),
-            'invoicetax' => $get('../../invoicetax'),
-            KaratPricing::SWITCH => $get('../../'.KaratPricing::SWITCH),
-            'invoicetype' => $get('../../invoicetype'),
-            'invoicehedgetype' => $get('../../invoicehedgetype'),
-            NoGoldValue::FIELD => $get('../../'.NoGoldValue::FIELD),
+            // a non-gold invoice: its lines at its own metal rate (App\Support\InvoiceMetalRate; null on Gold / Mixed)
+            'metal_type_id' => $get($path.'metal_type_id'),
+            InvoiceMetalRate::INPUT => $get($path.InvoiceMetalRate::INPUT),
+            'metalozrate' => $get($path.'metalozrate'),
+            'metalexchangerate' => $get($path.'metalexchangerate'),
+            'exchangerate' => $get($path.'exchangerate'),
+            'invoicetax' => $get($path.'invoicetax'),
+            KaratPricing::SWITCH => $get($path.KaratPricing::SWITCH),
+            'invoicetype' => $get($path.'invoicetype'),
+            'invoicehedgetype' => $get($path.'invoicehedgetype'),
+            NoGoldValue::FIELD => $get($path.NoGoldValue::FIELD),
         ]);
+    }
+
+    /**
+     * The line's Item Details pop-up (App\Filament\Support\ItemDetailsAction): the invoice's own line maths
+     * (InvoiceMath::recomputeLine), with what the line itself lets the user type — retail lines by their subtotal /
+     * total (a barcode's weights and stones are the piece's; Edit Invoice also takes the making per gram), wholesale
+     * lines by their making.
+     */
+    protected static function itemDetailsAction(string $mode): Action
+    {
+        $wholesale = $mode === self::WHOLESALE;
+        $math = self::math($mode);
+
+        return ItemDetailsAction::make(
+            header: fn (Get $get): array => self::lineHeader($get),
+            compute: fn (array $line, array $header, ?string $trigger): array => InvoiceMath::recomputeLine($line, $header, $math, $trigger),
+            // a wholesale line keeps the making the pop-up shows (its unit making is worked out from it)
+            save: fn (array $line, array $header): array => InvoiceMath::recomputeLine($line, $header, $math, $wholesale ? 'totalmaking' : null),
+            editable: function (array $line) use ($mode, $wholesale): array {
+                $barcode = (int) ($line['barcodeable'] ?? 0) === 1;
+
+                return array_values(array_filter([
+                    'description',
+                    $wholesale ? 'purity' : null,
+                    ! $wholesale && ! $barcode ? 'quantity' : null,
+                    $wholesale || ! $barcode ? 'gweight' : null,
+                    $wholesale || ! $barcode ? 'stone_weight' : null,
+                    'stone_rate',
+                    $wholesale || $mode === self::EDIT ? 'unitmaking' : null,
+                    $wholesale ? 'totalmaking' : null,
+                    $wholesale ? null : 'subtotal',
+                    $wholesale ? null : 'total',
+                ]));
+            },
+            vatRate: fn (array $line, array $header): float => InvoiceMath::lineVatRate($header['invoicetax'] ?? 1, $line['taxable'] ?? null, $line['tax_code'] ?? null),
+            currency: fn (Get $get): string => (string) (fetchcurrencyabb($get('currency')) ?: ''),
+            makingInBaseCurrency: $wholesale,
+            hidden: $wholesale ? ['quantity'] : [],
+        );
     }
 
     // ---------------------------------------------------------------- defaults

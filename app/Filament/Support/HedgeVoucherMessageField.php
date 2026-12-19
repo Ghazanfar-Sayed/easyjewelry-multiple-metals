@@ -25,7 +25,8 @@ final class HedgeVoucherMessageField
             ->columnSpanFull();
 
         if ($hedgeField !== null) {
-            $field->visibleJs('$get('.json_encode($hedgeField).') == 1');
+            // single quotes: the expression sits in a double-quoted HTML attribute, so json_encode()'s quotes cut it short
+            $field->visibleJs("\$get('".addslashes($hedgeField)."') == 1");
         }
 
         return $field;

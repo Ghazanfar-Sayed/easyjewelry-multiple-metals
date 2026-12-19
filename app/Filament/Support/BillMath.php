@@ -41,6 +41,9 @@ use App\Support\TaxCodeOverride;
  *                (typing "total": subtotal = (total + rate/100 * stone_value) / (1 + rate/100))
  *   wholesale    subtotal = (totalmaking + metalvalue + stone_weight * stone_rate) / exchangerate ;
  *                vat = (subtotal - stone_value) * rate/100
+ *   making       per gram of the NET weight, as WinGold's Item Details does (Making Value = Making Rate × Net
+ *                Weight): unitmaking = totalmaking / net ; wholesale totalmaking = unitmaking * net. The stock
+ *                keeps its making per GROSS gram (BillStones::stockUnitMaking()), the house rule of every report.
  *
  * Hedge, Unfix or Fix (App\Support\HedgeFixing, header 'hedged'): the VAT is on the making only, as on any
  * Unfix bill (decisions 2026-11-28 / 2026-11-29); the hedge's fixing carries the metal value VAT-free:
@@ -246,7 +249,9 @@ final class BillMath
         // stones come off the gross weight; their value is apart from the metal and the making, untaxed
         $line = array_merge($line, Stones::line($line, $header['exchangerate'] ?? 1));
         $stoneValue = (float) $line['stone_value'];
-        $line['pweight'] = self::pureWeight(Stones::netWeight($line['gweight'], $line['stone_weight']), $line['purity']);
+        // the gold's own grams: the pure weight and the making per gram are on them (WinGold's Net Weight)
+        $net = Stones::netWeight($line['gweight'], $line['stone_weight']);
+        $line['pweight'] = self::pureWeight($net, $line['purity']);
 
         $rate = self::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1, $line['tax_code'] ?? null);
 
@@ -269,7 +274,7 @@ final class BillMath
 
         if ($variant === self::WHOLESALE) {
             $line['totalmaking'] = self::a(self::n($line['totalmaking'] ?? 0));
-            $line['unitmaking'] = self::wholesaleUnitMaking($line['totalmaking'], $line['gweight']);
+            $line['unitmaking'] = self::wholesaleUnitMaking($line['totalmaking'], $net);
             $line = array_merge($line, self::wholesaleAmounts($line['totalmaking'], $metalvalue, $header['exchangerate'] ?? 1, $rate,
                 Stones::baseValue($line['stone_weight'], $line['stone_rate']), $stoneValue));
             if ($hedged) {
@@ -282,7 +287,7 @@ final class BillMath
             $line['subtotal'] = $trigger === 'total'
                 ? self::a((self::n($line['total'] ?? 0) + ($rate / 100) * ($metalvalue + $stoneValue)) / (1 + $rate / 100))
                 : self::a(self::n($line['subtotal'] ?? 0));
-            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight'], $stoneValue));
+            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $net, $stoneValue));
             $line['vat'] = self::a(self::n($line['totalmaking']) * ($rate / 100));
             $line['total'] = self::a($line['subtotal'] + $line['vat']);
         } else {
@@ -291,7 +296,7 @@ final class BillMath
             }
             $line['subtotal'] = self::a(self::n($line['subtotal'] ?? 0));
             $line = array_merge($line, self::retailFromSubtotal($line['subtotal'], $rate, $stoneValue));
-            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $line['gweight'], $stoneValue));
+            $line = array_merge($line, self::retailMaking($line['subtotal'], $metalvalue, $net, $stoneValue));
         }
 
         return $line;

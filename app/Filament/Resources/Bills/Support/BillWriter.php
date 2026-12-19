@@ -389,7 +389,7 @@ final class BillWriter
                         'gweighttag' => BillMath::n($piece['dgweighttag'] ?? 0),
                         'remarks' => (string) ($piece['dremarks'] ?? ''),
                         'location' => (int) ($piece['dlocation'] ?? 0),
-                        'unitmaking' => (float) ($line['unitmaking'] ?? 0),
+                        'unitmaking' => BillStones::stockUnitMaking($line['unitmaking'] ?? 0, $line['gweight'] ?? 0, $line['stone_weight'] ?? 0),
                         'branch' => $branch,
                         // the pure weight from the net weight, the piece's stones and their cost (App\Support\BillStones)
                     ] + BillStones::pieceColumns($piece['dgweight'] ?? 0, $pieceStones[$pieceKey] ?? 0.0, $line['purity'] ?? 0, $line['stone_rate'] ?? 0);
@@ -411,7 +411,7 @@ final class BillWriter
                 $count = DB::table('tbl_item_nonbarcode')->where('item_id', $itemId)->where('branch', $branch)->count();
 
                 if ($count == 1) {
-                    nonbarcode_blend_rate($itemId, $branch, (float) ($line['gweight'] ?? 0), (float) ($line['unitmaking'] ?? 0));
+                    nonbarcode_blend_rate($itemId, $branch, (float) ($line['gweight'] ?? 0), BillStones::stockUnitMaking($line['unitmaking'] ?? 0, $line['gweight'] ?? 0, $line['stone_weight'] ?? 0));
                     DB::table('tbl_item_nonbarcode')
                         ->where('item_id', $itemId)
                         ->where('branch', $branch)
@@ -426,7 +426,7 @@ final class BillWriter
                         'rem_qty' => (float) ($line['quantity'] ?? 0),
                         'rem_gweight' => (float) ($line['gweight'] ?? 0),
                         'rem_pweight' => (float) ($line['pweight'] ?? 0),
-                        'unitmaking' => (float) ($line['unitmaking'] ?? 0),
+                        'unitmaking' => BillStones::stockUnitMaking($line['unitmaking'] ?? 0, $line['gweight'] ?? 0, $line['stone_weight'] ?? 0),
                         'branch' => $branch,
                     ]);
                 }

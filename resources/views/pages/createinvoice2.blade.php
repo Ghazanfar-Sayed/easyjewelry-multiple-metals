@@ -279,8 +279,6 @@
             <th>Quantity</th>
             <th>Gross Weight</th>
             <th>Stone Wt</th>
-            <th>Stone Rate ({{ fetchcurrencyabb(1) }}/g)</th>
-            <th>Stone Value</th>
             <th>Pure Weight</th>
             <th>Subtotal Making</th>
             <th>Subtotal</th>
@@ -449,6 +447,8 @@
 @endsection
 
 @push('scripts')
+{{-- the Item Details pop-up of a line (like WinGold), outside the page's <form> --}}
+@include('partials.item-details-modal', ['taxField' => 'invoicetax', 'exchangeField' => 'exchangeratecreateinvoice', 'makingInBase' => false])
 @include('partials.document-metal-lines-js', ['lineMetal' => $invoicemetal, 'lineDocument' => 'invoice'])
 <script>
 $(document).ready (function (){
@@ -600,17 +600,18 @@ $(document).ready (function (){
             html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required readonly></td>';
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" min="0"  required ></td>';
             html+='<td><input type="text"   class="form-control  pgweight autonumericweightrow'+count+'" name="productgweight[]" autocomplete="off" placeholder="Gross Weight"  required ></td>';
-            // stones (App\Support\Stones): Stone Wt comes off the gross weight (the pure weight is the net × purity), Stone Rate per gram
-            // in the base currency, Stone Value = weight × rate ÷ exchange rate, apart from the metal and the making, never taxed
-            html+='<td><input type="text" class="form-control pstoneweight autonumericweightrow'+count+'" name="productstoneweight[]" autocomplete="off" placeholder="Stone Wt"><small class="text-muted pnetweight"></small></td>';
-            html+='<td><input type="text" class="form-control pstonerate autonumericamountrow'+count+'" name="productstonerate[]" autocomplete="off" placeholder="Stone Rate"></td>';
-            html+='<td><input type="text" class="form-control pstonevalue autonumericamountrow'+count+'" name="productstonevalue[]" autocomplete="off" placeholder="Stone Value" tabindex="-1" readonly></td>';
+            // stones (App\Support\Stones): Stone Wt comes off the gross weight (the pure weight is the net × purity); the Stone Rate per
+            // gram (base currency) and the Stone Value (weight × rate ÷ exchange rate, apart from the metal and the making, never taxed)
+            // are typed / shown in the Item Details pop-up (partials/item-details-modal): hidden inputs here, posted as before
+            html+='<td><input type="text" class="form-control pstoneweight autonumericweightrow'+count+'" name="productstoneweight[]" autocomplete="off" placeholder="Stone Wt"><small class="text-muted pnetweight"></small><small class="text-muted d-block pstonevaluehint"></small>'
+              +'<input type="text" class="form-control pstonerate autonumericamountrow'+count+'" name="productstonerate[]" autocomplete="off" tabindex="-1" style="display:none">'
+              +'<input type="text" class="form-control pstonevalue autonumericamountrow'+count+'" name="productstonevalue[]" autocomplete="off" tabindex="-1" readonly style="display:none"></td>';
             html+='<td><input type="text"   class="form-control ppweight autonumericweightrow'+count+'" name="productpweight[]" autocomplete="off" placeholder="Pure Weight"   readonly></td>';
             html+='<td ><input type="text"   class="form-control  punitmaking autonumericamountrow'+count+'" name="productunitmaking[]" autocomplete="off" placeholder="Unit Making" style="display:none"  readonly > <input type="text"   class="form-control  ptotalmaking autonumericamountrow'+count+'" name="producttotalmaking[]" autocomplete="off" placeholder="Subtotal Making"   readonly ></td>';
             html+='<td ><input type="text"   class="form-control psubtotal autonumericamountrow'+count+'" name="productsubtotal[]" autocomplete="off" placeholder="Subtotal"  required></td>';
             html+='<td ><input type="text"   class="form-control pvat autonumericamountrow'+count+'" name="productvat[]" autocomplete="off" placeholder="VAT"   readonly></td>';
             html+='<td ><input type="text"   class="form-control ptotal autonumericamountrow'+count+'" name="producttotal[]" autocomplete="off" placeholder="Total"  required></td>';
-            html+='<td><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" class="ptaxable"><input style="display:none"  class="pidreal" name="item_id[]"/><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"><input style="display:none" class="pmetaltype"> <input style="display:none" class="pgroupable" name="productgroupable[]"><input style="display:none" class="pgroupableachgweight"/ ></td>';
+            html+='<td><a class="btn btn-info btn-sm ej-item-details-open mb-1" role="button" title="Item Details" style="width:100%"><i class="fas fa-gem"></i></a><a  class="btn btn-danger btnremove" name="remove" role="button" style="width:100%;height:100%"><i class="fas fa-trash"></i></a><input style="display:none" class="ptaxable"><input style="display:none"  class="pidreal" name="item_id[]"/><input style="display:none" class="pbarcodeable" name="productbarcodeable[]"><input style="display:none" class="pkarat"><input style="display:none" class="pmetaltype"> <input style="display:none" class="pgroupable" name="productgroupable[]"><input style="display:none" class="pgroupableachgweight"/ ></td>';
 
             html+='</tr>';
 
@@ -684,6 +685,7 @@ $(document).ready (function (){
                         tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal: only a Gold line takes a karat rate
                         tbody.find('.pidreal').val(data['id']);
                         tbody.find('.pbarcodeable').val(2);
+                        window.ejItemDetails.autoOpen(tbody);   // a non-barcode item: its Item Details pop-up, like WinGold (a scanned piece does not open it)
 
 
                       }
@@ -977,7 +979,9 @@ $(document).ready (function (){
                         AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.pstonevalue').set(stonevalue);
 
                         var totalmaking = Number(tbody.find(".psubtotal").val().replace(/,/g,'')) - Number(metalvalue) - stonevalue;
-                        var unitmaking = totalmaking/ tbody.find(".pgweight").val().replace(/,/g,'') ;
+                        // the making per NET gram: total making ÷ (gross − stones), like WinGold (App\Support\Stones)
+                        var netweight = Math.max(0, window.ejNum(tbody.find(".pgweight").val()) - window.ejNum(tbody.find(".pstoneweight").val()));
+                        var unitmaking = netweight > 0 ? totalmaking / netweight : 0;
 
                         AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.punitmaking').set(unitmaking);
                         AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.ptotalmaking').set(totalmaking);

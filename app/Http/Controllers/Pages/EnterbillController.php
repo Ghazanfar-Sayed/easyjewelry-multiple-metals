@@ -233,7 +233,7 @@ class EnterbillController extends PageController
                                 'pweight' => $pieceColumns['pweight'],
                                 'stone_weight' => $pieceColumns['stone_weight'],
                                 'stone_value' => $pieceColumns['stone_value'],
-                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                                'unitmaking' => BillStones::stockUnitMaking($productunitmaking[$i] ?? 0, $productgweight[$i] ?? 0, $lineStones['stone_weight']),
                                 'branch' => $enterbillbranch,
                             ]);
 
@@ -248,7 +248,7 @@ class EnterbillController extends PageController
                             ->count();
 
                         if ($selectcheck == 1) {
-                            nonbarcode_blend_rate($item_id[$i], $enterbillbranch, (float) ($productgweight[$i] ?? 0), (float) ($productunitmaking[$i] ?? 0));
+                            nonbarcode_blend_rate($item_id[$i], $enterbillbranch, (float) ($productgweight[$i] ?? 0), BillStones::stockUnitMaking($productunitmaking[$i] ?? 0, $productgweight[$i] ?? 0, $lineStones['stone_weight']));
 
                             DB::table('tbl_item_nonbarcode')
                                 ->where('item_id', $item_id[$i])
@@ -264,7 +264,7 @@ class EnterbillController extends PageController
                                 'rem_qty' => (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => (float) ($productgweight[$i] ?? 0),
                                 'rem_pweight' => (float) ($productpweight[$i] ?? 0),
-                                'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
+                                'unitmaking' => BillStones::stockUnitMaking($productunitmaking[$i] ?? 0, $productgweight[$i] ?? 0, $lineStones['stone_weight']),
                                 'branch' => $enterbillbranch,
                             ]);
                         }

@@ -2841,14 +2841,16 @@ $(document).ready(function(){
         return;
       }
 
-      if ($total.is(':focus') && ! $total.prop('readonly')) {
+      // a total being typed on the line, or in its Item Details pop-up (partials/item-details-modal)
+      if (($total.is(':focus') || $total.hasClass('ej-item-details-typing')) && ! $total.prop('readonly')) {
         var total = window.ejNum($total.val());
         var metal = subtotal - making;
         subtotal = round((total + rate * metal) / (1 + rate));
         making = round(subtotal - metal);
         put($subtotal, subtotal);
         put($making, making);
-        var grams = window.ejNum($row.find('.pgweight').val());
+        // the making per NET gram: gross less the line's stones (App\Support\Stones; 0 on a page without them)
+        var grams = Math.max(0, window.ejNum($row.find('.pgweight').val()) - window.ejNum($row.find('.pstoneweight').val()));
         if (grams) {
           put($row.find('.punitmaking'), making / grams);
         }
