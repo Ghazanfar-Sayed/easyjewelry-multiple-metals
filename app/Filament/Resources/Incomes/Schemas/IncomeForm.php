@@ -93,6 +93,8 @@ class IncomeForm
                             ->searchable()
                             ->getSearchResultsUsing(fn (string $search, Get $get) => ExpenseResource::partySearch($search, self::branchOf($get), $get('currency')))
                             ->getOptionLabelUsing(fn ($value) => ExpenseResource::partyLabel($value))
+                            // the party balance widget above the form (ShowsPartyBalance) follows the choice
+                            ->live()
                             ->columnSpan(2), hint: true),
 
                         Select::make('currency')

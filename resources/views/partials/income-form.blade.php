@@ -35,6 +35,10 @@
             @endif
             <a class="btn btn-default" href="{{ url('/viewincomes') }}"><i class="fas fa-list"></i> View Income</a>
           </div>
+          <div class="col-sm-6"></div>
+          <div class="col-sm-6">
+            @include('partials.partybalance')
+          </div>
         </div>
       </div>
     </section>
@@ -220,6 +224,21 @@ $(document).ready(function () {
   $('#party').val(@json((string) old('party')));
   @endif
   $('.party').selectize();
+
+  // the party's balance (partials.partybalance, as on Enter Bill / Currency Transactions); the currency stays the document's
+  function loadPartyBalance(pid) {
+    if (!pid) { return; }
+    $.ajax({
+      url: "{{ url('/ajax/ajaxgetpartybal') }}", method: 'get', data: { id: pid },
+      success: function (data) {
+        $('.currency_abbpartybalance').html('<b>' + data[4] + '</b>');
+        AutoNumeric.getAutoNumericElement('#metalbalancepartybalance').set(data[1]);
+        AutoNumeric.getAutoNumericElement('#currencybalancepartybalance').set(data[2]);
+      }, dataType: 'json'
+    });
+  }
+  $('#party').on('change', function () { loadPartyBalance($(this).val()); });
+  loadPartyBalance($('#party').val());
 
   var dateOptions = { todayBtn: 'linked', autoclose: true, todayHighlight: true, format: 'dd/mm/yyyy' };
   if ($('#date').val() === '') {

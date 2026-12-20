@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Incomes\Pages;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\IncomeAudits\IncomeAuditResource;
 use App\Filament\Resources\Incomes\IncomeResource;
+use App\Filament\Resources\Invoices\Widgets\PartyBalance;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\TransactionMath;
@@ -53,6 +54,18 @@ class ViewIncome extends ViewRecord
     public function getTitle(): string|Htmlable
     {
         return IncomeDocument::title($this->getRecord()).' '.IncomeDocument::number((int) $this->getRecord()->getKey());
+    }
+
+    /** The party's balance above the document (the widget of ShowsPartyBalance, for the stored party). */
+    protected function getHeaderWidgets(): array
+    {
+        return [PartyBalance::class];
+    }
+
+    /** @return array<string, mixed> */
+    public function getWidgetData(): array
+    {
+        return ['party' => (int) $this->getRecord()->party ?: null, 'role' => 'party'];
     }
 
     protected function getHeaderActions(): array

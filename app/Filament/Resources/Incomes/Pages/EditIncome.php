@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Incomes\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Incomes\IncomeResource;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
@@ -23,11 +24,18 @@ class EditIncome extends EditRecord
 {
     use GuardsClosingDateOnEdit;
     use GuardsEditConflict;
+    use ShowsPartyBalance;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'income';
 
     protected static string $resource = IncomeResource::class;
+
+    /** The party balance widget (ShowsPartyBalance): the party may be a customer or a supplier. */
+    protected function partyBalanceRole(): string
+    {
+        return 'party';
+    }
 
     /** validatepermission(): a branch user edits the documents of their own branch only. */
     public function mount(int|string $record): void

@@ -7,6 +7,7 @@ use App\Filament\Resources\Incomes\Pages\CreateIncome;
 use App\Filament\Resources\Incomes\Pages\EditIncome;
 use App\Filament\Resources\Incomes\Pages\ListIncomes;
 use App\Filament\Resources\Incomes\Pages\ViewIncome;
+use App\Filament\Resources\Invoices\Widgets\PartyBalance;
 use App\Models\IncomeMain;
 use App\Models\User;
 use App\Support\BalanceCache;
@@ -141,6 +142,25 @@ class IncomeFilamentTest extends TestCase
         $this->assertEqualsWithDelta(420.00, (float) $main->total, 0.001);
         $this->assertNotNull($main->edited_at);
         $this->assertSame(['Rebate'], IncomeDocument::lines($id)->pluck('memo')->all());
+    }
+
+    /** The party balance widget of the other documents, following the party select; the stored party on edit and view. */
+    public function test_the_pages_show_the_balance_of_the_chosen_party(): void
+    {
+        $create = Livewire::withQueryParams(['branch' => $this->branch])->test(CreateIncome::class)
+            ->assertSeeLivewire(PartyBalance::class);
+        $this->assertSame(['party' => null, 'role' => 'party'], $create->instance()->getWidgetData());
+
+        $create->set('data.party', $this->customer);
+        $this->assertSame($this->customer, $create->instance()->getWidgetData()['party']);
+
+        $id = $this->document(IncomeDocument::DEBIT_PARTY, 'INCF-BAL');
+
+        $edit = Livewire::test(EditIncome::class, ['record' => $id])->assertSeeLivewire(PartyBalance::class);
+        $this->assertSame(['party' => $this->customer, 'role' => 'party'], $edit->instance()->getWidgetData());
+
+        $view = Livewire::test(ViewIncome::class, ['record' => $id])->assertSeeLivewire(PartyBalance::class);
+        $this->assertSame(['party' => $this->customer, 'role' => 'party'], $view->instance()->getWidgetData());
     }
 
     public function test_view_shows_the_document_with_its_print(): void

@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Incomes\Pages;
 
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Incomes\IncomeResource;
+use App\Filament\Resources\Invoices\Support\ShowsPartyBalance;
 use App\Filament\Support\ChoosesBranchFirst;
 use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnCreate;
@@ -23,8 +24,15 @@ class CreateIncome extends CreateRecord
     use ChoosesBranchFirst;
     use GuardsClosingDateOnCreate;
     use SavesAndNew; // PORT-ERA ADDITION: Save & Close / Save & New
+    use ShowsPartyBalance;
 
     protected static string $resource = IncomeResource::class;
+
+    /** The party balance widget (ShowsPartyBalance): the party may be a customer or a supplier. */
+    protected function partyBalanceRole(): string
+    {
+        return 'party';
+    }
 
     protected static ?string $title = 'Enter Income';
 

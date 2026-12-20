@@ -56,7 +56,9 @@ class IncomeDocumentTest extends TestCase
 
     public function test_a_debit_document_stores_server_computed_vat_and_totals(): void
     {
-        $this->get('/enterincome?branch='.$this->branch)->assertOk()->assertSee('INC Commission');
+        // the party balance block of Enter Bill / Currency Transactions, filled by ajaxgetpartybal on party change
+        $this->get('/enterincome?branch='.$this->branch)->assertOk()->assertSee('INC Commission')
+            ->assertSee('id="metalbalancepartybalance"', false)->assertSee('ajax/ajaxgetpartybal', false);
         $this->assertSame([$this->income], array_keys(IncomeDocument::accountOptions($this->branch)), 'a line offers income-side accounts only');
 
         // the posted footer totals are ignored: the VAT and totals come from the lines
@@ -84,7 +86,7 @@ class IncomeDocumentTest extends TestCase
 
         $this->get('/viewincomes')->assertOk()->assertSee('INC-'.$id)->assertSee('INC Customer');
         $this->get('/viewincome?id='.$id)->assertOk()->assertSee('View Income')->assertSee('Print Tax Invoice');
-        $this->get('/editincome?id='.$id)->assertOk()->assertSee('name="_edit_token"', false);
+        $this->get('/editincome?id='.$id)->assertOk()->assertSee('name="_edit_token"', false)->assertSee('id="currencybalancepartybalance"', false);
         $this->get('/incomeprint?id='.$id)->assertOk()->assertSee('Tax Invoice')->assertSee('فاتورة ضريبية')
             ->assertSee('100123456700003')->assertSee('1,250.50');
         $this->get(route('admin.print.income', $id))->assertOk()->assertSee('Tax Invoice');
