@@ -37,6 +37,7 @@ use App\Services\TransferMetalAuditService;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\DocumentMetal;
+use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\PanelLink;
@@ -830,6 +831,11 @@ if (! function_exists('fetchaccountbals')) {
         $collect('tbl_loan_repayment', 'bank', ['loanrepayment' => 'amount']);
         $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 0));
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 0));
+        // Income Debit / Credit lines (App\Support\IncomeDocument), VAT-free, in the document's currency: Debit
+        // party credits the income account, Credit party (income given back) debits it; the date is the header's
+        $collect('tbl_income as l', 'l.account', [
+            'income' => 'case when m.direction = '.IncomeDocument::CREDIT_PARTY.' then l.subtotal else -l.subtotal end',
+        ], fn ($q) => $q->join('tbl_income_main as m', 'm.id', '=', 'l.income_id'));
 
         $accounts = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
@@ -847,7 +853,7 @@ if (! function_exists('fetchaccountbals')) {
             $opening = $withOpening ? (float) ($account->currency_opening_balance ?? 0) : 0.0;
 
             $balance = $opening - $v('expense') + $v('expenseout') - $v('loan') + $v('loanrepayment')
-                + ($v('receive') - $v('pay')) + ($v('transferto') - $v('transferfrom')) + ($v('journalin') - $v('journalout'));
+                + ($v('receive') - $v('pay')) + ($v('transferto') - $v('transferfrom')) + ($v('journalin') - $v('journalout')) + $v('income');
 
             // a Shareholders account holds nothing itself: it is the total of its branch's partners
             if ((int) ($account->type ?? 0) === Account::SHAREHOLDERS) {
@@ -908,6 +914,17 @@ if (! function_exists('fetchaccountsbylastmovement')) {
                 foreach ($rows as $row) {
                     $latest[(int) $row->aid] = max($latest[(int) $row->aid] ?? '', (string) $row->moment);
                 }
+            }
+        }
+        // Income Debit / Credit lines: the date (and same-day time) of their document
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $rows = DB::table('tbl_income as l')->join('tbl_income_main as m', 'm.id', '=', 'l.income_id')
+                ->whereBetween('m.date', $range)->whereIn('l.account', $chunk)
+                ->selectRaw("l.account as aid, max(concat(m.date, ' ', ifnull(if(date(m.created_at) = m.date, time(m.created_at), null), ''))) as moment")
+                ->groupBy('l.account')->get();
+
+            foreach ($rows as $row) {
+                $latest[(int) $row->aid] = max($latest[(int) $row->aid] ?? '', (string) $row->moment);
             }
         }
 

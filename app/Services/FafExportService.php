@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Support\Countries;
 use App\Support\HedgeFixing;
+use App\Support\IncomeDocument;
 use App\Support\ReturnNote;
 use App\Support\SoftwareIdentity;
 use App\Support\TaxCodeStamper;
@@ -21,7 +22,8 @@ use Illuminate\Support\Facades\Storage;
  *   CompInfoStart / CompInfoEnd      the taxable person, its tax agency / agent, the period, the software
  *   PurcDataStart / PurcDataEnd      bills, purchase returns (negative) and expense cheques, line by line
  *                                    — footer: PurchaseTotalAED, VATTotalAED, TransactionCountTotal
- *   SuppDataStart / SuppDataEnd      invoices and sales returns (negative), line by line
+ *   SuppDataStart / SuppDataEnd      invoices and sales returns (negative), line by line, and the Income Debit /
+ *                                    Credit documents (Credit party negative, App\Support\IncomeDocument)
  *                                    — footer: SupplyTotalAED, VATTotalAED, TransactionCountTotal
  *   GLDataStart / GLDataEnd          the general ledger (TrialBalanceService::ledger()), sorted by date
  *                                    — footer: TotalDebit, TotalCredit, TransactionCountTotal, GLTCurrency
@@ -119,7 +121,7 @@ class FafExportService
         return [
             'company' => $company,
             'purchases' => [...$this->documentLines('bill', $from, $to), ...$this->documentLines('purchasereturn', $from, $to), ...$this->expenseLines($from, $to)],
-            'supplies' => [...$this->documentLines('invoice', $from, $to), ...$this->documentLines('salesreturn', $from, $to)],
+            'supplies' => [...$this->documentLines('invoice', $from, $to), ...$this->documentLines('salesreturn', $from, $to), ...$this->incomeLines($from, $to)],
             'ledger' => $glRows,
             'ledger_debit' => (float) $ledger['debit'],
             'ledger_credit' => (float) $ledger['credit'],
@@ -298,6 +300,55 @@ class FafExportService
                     'VATValueAED' => 0.0,
                 ]);
             }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The lines of the Income Debit / Credit documents of the period (App\Support\IncomeDocument): a supply
+     * on its stored code at its subtotal, a Credit party document (income given back) negative like a
+     * sales return.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function incomeLines(string $from, string $to): array
+    {
+        $rows = DB::table(IncomeDocument::LINES_TABLE.' as l')
+            ->join(IncomeDocument::MAIN_TABLE.' as m', 'm.id', '=', 'l.income_id')
+            ->leftJoin('tbl_party as p', 'p.id', '=', 'm.party')
+            ->leftJoin('tbl_account as a', 'a.id', '=', 'l.account')
+            ->leftJoin('tbl_currency as c', 'c.id', '=', 'm.currency')
+            ->whereBetween('m.date', [$from, $to])
+            ->orderBy('m.date')->orderBy('m.id')->orderBy('l.id')
+            ->get(['m.id', 'm.date', 'm.direction', 'm.exchangerate', 'c.currency_abbreviation as currency', 'c.primary_currency as base',
+                'p.party_name', 'p.trn', 'p.country', 'a.name as account', 'l.memo', 'l.subtotal', 'l.vat', 'l.vat_code']);
+
+        $lines = [];
+        $lineNo = [];
+        foreach ($rows as $r) {
+            $rate = (float) $r->exchangerate ?: 1.0;
+            $sign = IncomeDocument::partySign($r->direction);
+            $foreign = (int) $r->base !== 1 && abs($rate - 1.0) > 0.0000001;
+            $value = (float) $r->subtotal * $sign;
+            $vat = (float) $r->vat * $sign;
+            $country = (string) ($r->country ?? Countries::UAE);
+            $lineNo[$r->id] = ($lineNo[$r->id] ?? 0) + 1;
+            $lines[] = [
+                'CustomerName' => (string) $r->party_name,
+                'CustomerTRN' => (string) $r->trn,
+                'InvoiceDate' => $r->date,
+                'InvoiceNo' => IncomeDocument::number($r->id),
+                'LineNo' => $lineNo[$r->id],
+                'ProductDescription' => trim($r->account.' '.$r->memo),
+                'SupplyValueAED' => $value * $rate,
+                'VATValueAED' => $vat * $rate,
+                'TaxCode' => (string) $r->vat_code,
+                'Country' => Countries::isUae($country) ? '' : Countries::name($country),
+                'FCYCode' => $foreign ? (string) $r->currency : '',
+                'SupplyFCY' => $foreign ? $value : 0.0,
+                'VATFCY' => $foreign ? $vat : 0.0,
+            ];
         }
 
         return $lines;

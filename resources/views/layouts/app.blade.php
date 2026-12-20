@@ -1493,6 +1493,14 @@
                     </a>
                   </li>
                   @endif
+                  @if ($isAdmin)
+                  <li class="nav-item">
+                    <a href="{{ url('/incomeaudit') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Income Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
         @endif

@@ -6,6 +6,8 @@ use App\Models\Party;
 use App\Services\PartyStatementMetals;
 use App\Support\ChequePayment;
 use App\Support\CurrencyTransactionKind;
+use App\Support\IncomeDocument;
+use App\Support\IncomeLedger;
 use App\Support\Legacy;
 use App\Support\MetalTabs;
 use Illuminate\Http\Request;
@@ -420,6 +422,19 @@ class PartystatementController extends PageController
                 'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => 'Cheque (Credit Party)', 'id' => $rowcheque->id, 'reference' => $rowcheque->memo,
                 'currency_credit' => (float) $rowcheque->total,
                 'edit' => $editbtn('editexpense', $rowcheque->id),
+            ]);
+        }
+
+        // Income Debit / Credit (App\Support\IncomeDocument): Debit party is owed by this party (like a sale),
+        // Credit party gives income back to it (like a sales return)
+        foreach (IncomeLedger::partyDocuments($id, $range) as $rowincome) {
+            $credit = IncomeDocument::isCredit($rowincome->direction);
+            $add([
+                'date' => $rowincome->date, 'time' => $rowincome->created_at, 'type' => IncomeLedger::typeLabel($rowincome->direction),
+                'id' => IncomeDocument::number($rowincome->id), 'reference' => IncomeLedger::reference($rowincome),
+                'currency_debit' => $credit ? 0 : (float) $rowincome->total,
+                'currency_credit' => $credit ? (float) $rowincome->total : 0,
+                'edit' => $editbtn('editincome', $rowincome->id),
             ]);
         }
 

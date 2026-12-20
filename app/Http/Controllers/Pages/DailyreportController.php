@@ -7,6 +7,8 @@ use App\Models\PartyType;
 use App\Support\ChequePayment;
 use App\Support\CurrencyTransactionKind;
 use App\Support\DailyReportMetals;
+use App\Support\IncomeDocument;
+use App\Support\IncomeLedger;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\PaymentRate;
@@ -233,6 +235,25 @@ class DailyreportController extends PageController
             ];
         }
 
+        // ================= Income Debit / Credit (tbl_income_main, port-era) =================
+        // the total in the base currency, signed as the party moves: a Credit party document counts minus
+        $incomes = [];
+        $incometotalamount = 0;
+
+        $incomerows = chronological_order(branch_scope(DB::table(IncomeDocument::MAIN_TABLE)->whereBetween('date', $range), 'branch', $branch))->get();
+        foreach ($incomerows as $rowincome) {
+            $incometotalamount += IncomeDocument::partySign($rowincome->direction) * (float) $rowincome->total * (float) $rowincome->exchangerate;
+
+            $incomes[] = [
+                'row' => $rowincome,
+                'number' => IncomeDocument::number($rowincome->id),
+                'partyname' => trim((string) fetchpartyname($rowincome->party)),
+                'type' => IncomeLedger::typeLabel($rowincome->direction),
+                'memo' => IncomeLedger::reference($rowincome),
+                'currencyabb' => fetchcurrencyabb($rowincome->currency),
+            ];
+        }
+
         // ================= Journals =================
         $journals = [];
         $journaltotalamount = 0;
@@ -418,6 +439,7 @@ class DailyreportController extends PageController
             'salesreturns', 'salesreturntotalamount', 'salesreturntotalgweight', 'salesreturntotalgweighthtml',
             'purchasereturns', 'purchasereturntotalamount', 'purchasereturntotalgweight', 'purchasereturntotalgweighthtml',
             'cheques', 'chequetotalamount',
+            'incomes', 'incometotalamount',
             'journals', 'journaltotalamount',
             'transfers', 'exchanges', 'metaltransactions',
             'fixings', 'fixingtotalquanity', 'fixingtotalquanityhtml', 'fixingtotalamount',

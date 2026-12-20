@@ -59,6 +59,7 @@ abstract class VatRegisterController extends PageController
             'bill' => 'viewbill',
             'purchasereturn' => 'viewpurchasereturn',
             'expense' => 'viewexpense',
+            'income' => 'viewincome',
             default => null,
         };
 

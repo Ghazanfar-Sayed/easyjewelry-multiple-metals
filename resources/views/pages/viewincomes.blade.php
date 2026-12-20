@@ -104,6 +104,9 @@
                 <td><b>{{ fetchusername($row->creator) }}</b>@if ($row->created_at)<br>{{ date('d/m/Y h:i A', strtotime((string) $row->created_at) ?: 0) }}@endif</td>
                 <td>
                   <a type="button" href="{{ url('/viewincome?id='.$row->id) }}" class="btn btn-primary btnviewviewincomes" style="width:100%" title="View"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                  @if ($role == 1)
+                  <a type="button" href="{{ url('/incomeaudit?income='.$row->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
+                  @endif
                 </td>
                 <td>
                   <a type="button" href="{{ url('/editincome?id='.$row->id) }}" class="btn btn-warning btneditviewincomes" style="width:100%" title="Edit"><i style="color:#ffffff" class="fas fa-edit"></i></a>

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Support\ClosingDate;
 use App\Support\Emirates;
 use App\Support\HedgeFixing;
+use App\Support\IncomeDocument;
 use App\Support\Stones;
 use App\Support\TaxCodeResolver;
 use App\Support\TaxCodeStamper;
@@ -35,7 +36,9 @@ use RuntimeException;
  * side it is not reported, as zero-rated purchases are not.
  *
  * Credit and debit notes (sales / purchase returns) are netted into the box of their code, as negative
- * amounts. Out-of-scope lines (OS) and zero-rated / exempt purchases are not reported. The Adjustment
+ * amounts. Income Debit / Credit documents (App\Support\IncomeDocument) are sales-side lines on their stored
+ * code: a Debit party line like an invoice line, a Credit party line (income given back, a tax credit note)
+ * negative like a sales return line. Out-of-scope lines (OS) and zero-rated / exempt purchases are not reported. The Adjustment
  * column holds what is entered by hand (bad-debt relief, earlier errors under AED 10,000). Which box a
  * code goes to is the BOX map below — the defaults for the company's tax agent to confirm (notably the
  * reverse-charge sales of gold to registered dealers, reported in the emirate box with no VAT).
@@ -221,6 +224,38 @@ class VatReturnService
                 'kind' => 'expense', 'id' => (int) $e->id, 'document' => 'Cheque #'.$e->id, 'date' => (string) $e->date,
                 'party' => (int) $e->party, 'code' => 'SR', 'description' => (string) $e->memo,
             ]);
+        }
+
+        // Income Debit / Credit (App\Support\IncomeDocument): a sale-side supply line by line on its stored code,
+        // Debit party as an invoice line, Credit party netted as a credit note (negative)
+        $incomeLines = DB::table(IncomeDocument::LINES_TABLE.' as l')
+            ->join(IncomeDocument::MAIN_TABLE.' as m', 'm.id', '=', 'l.income_id')
+            ->whereBetween('m.date', [$from, $to])
+            ->orderBy('m.date')->orderBy('m.id')->orderBy('l.id')
+            ->get(['m.id', 'm.date', 'm.party', 'm.branch', 'm.direction', 'm.exchangerate', 'l.memo', 'l.subtotal', 'l.vat', 'l.vat_code']);
+        foreach ($incomeLines as $l) {
+            $rate = (float) $l->exchangerate ?: 1.0;
+            $sign = IncomeDocument::partySign($l->direction);
+            $code = (string) $l->vat_code;
+            $target = self::BOX['sale'][$code] ?? null;
+            if ($target === null) {
+                continue;
+            }
+            $amount = (float) $l->subtotal * $rate * $sign;
+            $line = [
+                'kind' => 'income', 'id' => (int) $l->id, 'document' => IncomeDocument::number($l->id).' ('.IncomeDocument::label($l->direction).')',
+                'date' => (string) $l->date, 'party' => (int) $l->party, 'code' => $code, 'description' => (string) $l->memo,
+            ];
+            if ($target === 'emirate') {
+                $emirate = Emirates::forBranch((int) $l->branch);
+                if ($emirate === '') {
+                    $warnings['branch'.$l->branch] = 'Branch "'.fetchbranchname($l->branch).'" has no emirate (and Settings > General has none): its standard-rated sales are in box 1b (Dubai) until one is set.';
+                    $emirate = 'DXB';
+                }
+                $add(Emirates::RETURN_BOX[$emirate], $amount, (float) $l->vat * $rate * $sign, $line);
+            } elseif ($target !== 'rc') {
+                $add($target, $amount, 0.0, $line);
+            }
         }
 
         // what is entered by hand

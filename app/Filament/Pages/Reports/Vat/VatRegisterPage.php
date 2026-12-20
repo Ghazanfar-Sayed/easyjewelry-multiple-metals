@@ -8,6 +8,7 @@ use App\Filament\Pages\Reports\TabbedReportPage;
 use App\Filament\Pages\Reports\VatReport;
 use App\Filament\Resources\Barcodes\Support\BarcodeDocuments;
 use App\Filament\Resources\Expenses\ExpenseResource;
+use App\Filament\Resources\Incomes\IncomeResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
 use App\Filament\Support\LegacyOptions;
 use App\Services\VatRegisterService;
@@ -379,6 +380,10 @@ abstract class VatRegisterPage extends ReportPage
             'purchasereturn' => BarcodeDocuments::outUrl(6, $id),
             'expense' => ExpenseResource::getUrl('view', ['record' => $id]),
             'payment' => TransactionCurrencyResource::getUrl('view', ['record' => $id]),
+            // the panel's income pages may not exist yet: the printed document then
+            'income' => class_exists(IncomeResource::class) && IncomeResource::hasPage('view')
+                ? IncomeResource::getUrl('view', ['record' => $id])
+                : route('admin.print.income', ['id' => $id]),
             default => null,
         };
     }

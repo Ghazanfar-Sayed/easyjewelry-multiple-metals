@@ -507,6 +507,44 @@
         </br>
         </br>
 
+        {{-- Income Debit / Credit (port-era): the total is signed as the party moves, a Credit party document minus --}}
+        <h4>Income Debit / Credit  <i class="fas fa-chevron-circle-right" style="color:red"></i></h4>
+        </br>
+
+        <table class="table table-bordered tabledailyreport" width="100%" >
+        <tbody>
+                <tr>
+                    <th>Number</th>
+                    <th>Party</th>
+                    <th>Type</th>
+                    <th>Reference / Memo</th>
+                    <th>Amount</th>
+                    <th>View</th>
+                </tr>
+                @foreach ($incomes as $income)
+                <tr>
+                        <td><b>{{ $income['number'] }}</b></td>
+                        <td><b>{{ $income['partyname'] }}</b></td>
+                        <td>{{ $income['type'] }}</td>
+                        <td>{{ $income['memo'] }}</td>
+                        <td>{{ number_format((float) $income['row']->total, $amount_accuracy) }} <b>{{ $income['currencyabb'] }}</b></td>
+                        <td>
+                            <a type="button" href="{{ \App\Support\IncomeLedger::classicUrl($income['row']->id) }}" class="btn btn-primary" style="width:100%"><i style="color:#ffffff" class="fas fa-eye"></i></a>
+                        </td>
+                </tr>
+                @endforeach
+                <tr>
+                <th colspan="4"></th>
+                <th>{{ number_format($incometotalamount, $amount_accuracy) }} <b>{{ $basecurrencyabb }}</b></th>
+                <th></th>
+                </tr>
+          </tbody>
+        </table>
+
+        </br>
+        </br>
+        </br>
+
         <h4>Journals  <i class="fas fa-chevron-circle-right" style="color:red"></i></h4>
         </br>
 

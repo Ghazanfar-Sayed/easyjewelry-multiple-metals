@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
 use App\Support\HedgeFixing;
+use App\Support\IncomeDocument;
 use App\Support\PaymentRate;
 use App\Support\Stones;
 use App\Support\VoidedDocument;
@@ -64,6 +65,12 @@ use Illuminate\Support\Facades\DB;
  * own, as positive figures, like the report's VAT on Sales Return / VAT on Purchase Return.
  * Zero Rated Sales keeps the zero-rated returns in, negative; its totals give the invoices, the
  * returns and net.
+ *
+ * Income Debit / Credit documents (App\Support\IncomeDocument, kind "income") are sales-side documents
+ * with lines on income accounts: a Debit party document is on VAT on Sales like an invoice, a Credit
+ * party one (income given back, a tax credit note) on VAT on Sales Return like a sales return; their
+ * lines without VAT (ZR / EX / OS) are on Zero Rated Sales (Credit party negative), like an invoice's
+ * non-taxable lines. A line's taxable value is its subtotal and its code the one stored on it.
  */
 class VatRegisterService
 {
@@ -97,7 +104,7 @@ class VatRegisterService
             'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total'],
             'breakdown' => ['fix' => 'Fix / Unfix', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Customer'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total']],
-            'note' => 'Every invoice that carried VAT. Taxable Amount = its lines that carry VAT; its other lines are on Zero Rated Sales. The VAT equals VAT on Sales on the VAT Report.',
+            'note' => 'Every invoice (and Income Debit document) that carried VAT. Taxable Amount = its lines that carry VAT; its other lines are on Zero Rated Sales. The VAT equals VAT on Sales on the VAT Report.',
         ],
         'zerorated' => [
             'title' => 'Zero Rated Sales',
@@ -106,7 +113,7 @@ class VatRegisterService
             'figures' => ['zero' => 'Zero-Rated Amount'],
             'breakdown' => ['reason' => 'Zero Rated Because', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Customer'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['zero' => 'Zero-Rated Amount']],
-            'note' => 'The sales without VAT: every line of a tax-free invoice, and the non-taxable items of a taxable one (so a mixed invoice is on both registers), with the sales returns negative.',
+            'note' => 'The sales without VAT: every line of a tax-free invoice, and the non-taxable items of a taxable one (so a mixed invoice is on both registers), and the income lines without VAT, with the sales returns and Income Credit documents negative.',
         ],
         'salesreturns' => [
             'title' => 'VAT on Sales Return',
@@ -115,7 +122,7 @@ class VatRegisterService
             'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total'],
             'breakdown' => ['fix' => 'Fix / Unfix', 'vatcode' => 'VAT Code'],
             'lines' => ['text' => ['label' => 'Customer'] + self::ITEM_LINE, 'weights' => self::WEIGHTS, 'figures' => ['standard' => 'Taxable Amount', 'vat' => 'VAT', 'total' => 'Total']],
-            'note' => 'Every sales return (credit note) that carried VAT: the VAT given back to customers. The VAT equals VAT on Sales Return on the VAT Report, and is taken off VAT on Sales.',
+            'note' => 'Every sales return (credit note) and Income Credit document that carried VAT: the VAT given back to customers. The VAT equals VAT on Sales Return on the VAT Report, and is taken off VAT on Sales.',
         ],
         'purchases' => [
             'title' => 'VAT on Purchase',
@@ -491,6 +498,10 @@ class VatRegisterService
             }
         }
 
+        foreach ($this->incomeDirections($kinds) as $direction) {
+            array_push($rows, ...$this->incomeDocuments($direction, $fromdate, $todate, $branch, $signed));
+        }
+
         return $this->withParties($rows);
     }
 
@@ -574,7 +585,136 @@ class VatRegisterService
             }
         }
 
+        foreach ($this->incomeDirections($kinds) as $direction) {
+            array_push($rows, ...$this->incomeLines($direction, $fromdate, $todate, $branch, $signed));
+        }
+
         return $this->withParties($rows);
+    }
+
+    /**
+     * The Income Debit / Credit directions that go with $kinds: Debit party with the invoices, Credit
+     * party with the sales returns.
+     *
+     * @param  list<string>  $kinds
+     * @return list<int>
+     */
+    private function incomeDirections(array $kinds): array
+    {
+        return array_values(array_filter([
+            in_array('invoice', $kinds, true) ? IncomeDocument::DEBIT_PARTY : null,
+            in_array('salesreturn', $kinds, true) ? IncomeDocument::CREDIT_PARTY : null,
+        ]));
+    }
+
+    /** The income documents of one direction in the range, filtered by branch. */
+    private function incomeQuery(int $direction, ?string $fromdate, ?string $todate, int|string|null $branch)
+    {
+        $query = DB::table(IncomeDocument::MAIN_TABLE.' as h')
+            ->join(IncomeDocument::LINES_TABLE.' as d', 'd.income_id', '=', 'h.id')
+            ->where('h.direction', $direction)
+            ->whereBetween('h.date', $this->range($fromdate, $todate));
+
+        return branch_scope($query, 'h.branch', $branch);
+    }
+
+    /** The columns every row of an income document carries (as documentColumns()). */
+    private function incomeColumns(object $document, int $sign): array
+    {
+        return [
+            'kind' => 'income',
+            'id' => (int) $document->id,
+            'document' => IncomeDocument::number($document->id),
+            'date' => (string) $document->date,
+            'created_at' => (string) $document->created_at,
+            'sign' => $sign,
+            'party' => (int) $document->party,
+            'ref' => (string) $document->ref,
+            'fix' => IncomeDocument::isCredit($document->direction) ? 'Income Credit' : 'Income Debit',
+            'currency' => $this->currency((int) $document->currency, (float) $document->rate),
+            'branchname' => $this->name('branch', (int) $document->branch),
+        ];
+    }
+
+    /**
+     * One row per income document of a direction: its lines with VAT (standard), without (zero), its VAT;
+     * a Credit party document negative when $signed.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function incomeDocuments(int $direction, ?string $fromdate, ?string $todate, int|string|null $branch, bool $signed): array
+    {
+        $sign = $signed ? IncomeDocument::partySign($direction) : 1;
+        $documents = $this->incomeQuery($direction, $fromdate, $todate, $branch)
+            ->groupBy('h.id')
+            ->selectRaw('h.id, max(h.date) as date, max(h.created_at) as created_at, max(h.party) as party, max(h.direction) as direction,'
+                .' max(h.exchangerate) as rate, max(h.reference) as ref, max(h.currency) as currency, max(h.branch) as branch, max(h.vat) as docvat,'
+                .' sum(case when d.vat <> 0 then d.subtotal else 0 end) as standard,'
+                .' sum(case when d.vat = 0 then d.subtotal else 0 end) as zero,'
+                ." group_concat(distinct case when d.vat <> 0 then d.vat_code end order by d.vat_code separator ', ') as vatcodes,"
+                ." group_concat(distinct case when d.vat = 0 then d.vat_code end order by d.vat_code separator ', ') as zerocodes")
+            ->get();
+
+        $rows = [];
+        foreach ($documents as $document) {
+            $rate = ((float) $document->rate ?: 1.0) * $sign;
+            $standard = (float) $document->standard * $rate;
+            $vat = (float) $document->docvat * $rate;
+            $rows[] = $this->incomeColumns($document, $sign) + [
+                'reason' => 'Income without VAT',
+                'vatcodes' => (string) $document->vatcodes,
+                'zerocodes' => (string) $document->zerocodes,
+                'standard' => $standard,
+                'zero' => (float) $document->zero * $rate,
+                'vat' => $vat,
+                'total' => $standard + $vat,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * One row per line of the income documents of a direction (as documentLines()); a document's VAT is
+     * the sum of its lines' VAT, so there is never an adjustment row.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function incomeLines(int $direction, ?string $fromdate, ?string $todate, int|string|null $branch, bool $signed): array
+    {
+        $sign = $signed ? IncomeDocument::partySign($direction) : 1;
+        $lines = $this->incomeQuery($direction, $fromdate, $todate, $branch)
+            ->leftJoin('tbl_account as a', 'a.id', '=', 'd.account')
+            ->orderBy('h.id')->orderBy('d.id')
+            ->get([
+                'h.id', 'h.date', 'h.created_at', 'h.party', 'h.direction', 'h.exchangerate as rate', 'h.reference as ref', 'h.currency', 'h.branch',
+                'a.name as account', 'd.id as line', 'd.memo', 'd.subtotal', 'd.vat', 'd.vat_code', 'd.vat_rate',
+            ]);
+
+        $rows = [];
+        foreach ($lines as $line) {
+            $rate = ((float) $line->rate ?: 1.0) * $sign;
+            $standardRated = (float) $line->vat != 0;
+            $standard = $standardRated ? (float) $line->subtotal * $rate : 0.0;
+            $vat = $standardRated ? (float) $line->vat * $rate : 0.0;
+            $rows[] = $this->incomeColumns($line, $sign) + [
+                'line' => (int) $line->line,
+                'item' => (string) $line->account,
+                'description' => (string) $line->memo,
+                'purity' => '',
+                'quantity' => 0.0,
+                'vatcode' => (string) $line->vat_code,
+                'gweight' => 0.0,
+                'pweight' => 0.0,
+                'vatrate' => $standardRated ? round((float) $line->vat_rate, 2).'%' : '0%',
+                'standard' => $standard,
+                'zero' => $standardRated ? 0.0 : (float) $line->subtotal * $rate,
+                'vat' => $vat,
+                'total' => $standard + $vat,
+            ];
+        }
+
+        return $rows;
     }
 
     /** The lines of the expense cheques that carried VAT. */

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\VatCode;
+use App\Services\IncomeAuditService;
 use App\Services\SiteConfig;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,8 @@ use Illuminate\Support\Facades\DB;
  * from the posted form. One number sequence for both directions: "INC-{id}".
  *
  * Shared by the Classic pages (enterincome / viewincomes / viewincome / editincome / incomeprint) and
- * the panel's print route (admin.print.income); the reports read the stored rows (Phase 2).
+ * the panel's print route (admin.print.income); the reports read the stored rows (Phase 2). save() and
+ * delete() also write the Income Audit Log (App\Services\IncomeAuditService), so every UI is logged.
  */
 final class IncomeDocument
 {
@@ -249,7 +251,10 @@ final class IncomeDocument
         ];
 
         return DB::transaction(function () use ($id, $main, $computed, $header, $userId, $now): int {
-            if ($id === null) {
+            // the audit log (IncomeAuditService): the document as it was, before the edit replaces it
+            $added = $id === null;
+            $before = $added ? null : IncomeAuditService::captureState($id);
+            if ($added) {
                 $id = (int) DB::table(self::MAIN_TABLE)->insertGetId($main + [
                     'branch' => (int) $header['branch'],
                     'creator' => $userId,
@@ -264,16 +269,22 @@ final class IncomeDocument
                 DB::table(self::LINES_TABLE)->insert(['income_id' => $id] + $line);
             }
 
+            // inside the transaction: a change that cannot be logged is not kept (an edit without a change logs nothing)
+            IncomeAuditService::record($id, $added ? 'Added' : 'Edited', $userId, $before);
+
             return $id;
         });
     }
 
-    /** Delete a document and its lines. */
-    public static function delete(int $id): void
+    /** Delete a document and its lines, logged as Deleted for $userId (the signed-in user when null). */
+    public static function delete(int $id, ?int $userId = null): void
     {
-        DB::transaction(function () use ($id): void {
+        $userId ??= Legacy::userId();
+        DB::transaction(function () use ($id, $userId): void {
+            $before = IncomeAuditService::captureState($id);
             DB::table(self::LINES_TABLE)->where('income_id', $id)->delete();
             DB::table(self::MAIN_TABLE)->where('id', $id)->delete();
+            IncomeAuditService::record($id, 'Deleted', $userId, $before);
         });
     }
 

@@ -9,6 +9,7 @@ use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\FixMetals\FixMetalResource;
+use App\Filament\Resources\Incomes\IncomeResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Journals\JournalResource;
 use App\Filament\Resources\MetalRevaluations\MetalRevaluationResource;
@@ -116,6 +117,7 @@ class PanelLink
             'viewfixing' => $record(FixMetalResource::class, 'view'),
             'editjournal' => $record(JournalResource::class, 'edit'),
             'editexpense' => $record(ExpenseResource::class, 'edit'),
+            'editincome' => $record(IncomeResource::class, 'edit'),
             'edittransferbt' => $id === null ? null : BankTransferResource::editUrl($id),
             'editopening' => $record(OpeningResource::class, 'edit'),
             'viewopening' => $record(OpeningResource::class, 'view'),

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Filament\Pages\Reports\VatReportDetail;
 use App\Services\VatRegisterService;
 use App\Support\Attachments;
+use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\Stones;
 use App\Support\VoidedDocument;
@@ -76,6 +77,20 @@ class VatreportdetailController extends PageController
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
                         'vat_debit' => $vat_debit,
                         'vat_credit' => $vat_credit,
+                    ];
+                }
+                // Income Debit documents with VAT (App\Support\IncomeDocument), as on VAT on Sales
+                foreach (VatReportDetail::incomeDocuments($range, $branch, IncomeDocument::DEBIT_PARTY) as [$row, $ctotal, $vat]) {
+                    $total += $ctotal;
+                    $vatbalance += $vat;
+                    $report_data[] = [
+                        'raw_date' => strtotime($row->date),
+                        'date' => report_datetime($row->date, $row->created_at),
+                        'type' => 'Income Debit',
+                        'id' => IncomeDocument::number($row->id),
+                        'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
+                        'vat_debit' => 0,
+                        'vat_credit' => $vat,
                     ];
                 }
                 break;
@@ -186,6 +201,20 @@ class VatreportdetailController extends PageController
                         'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
                         'vat_debit' => $vat_debit,
                         'vat_credit' => $vat_credit,
+                    ];
+                }
+                // Income Credit documents with VAT (income given back), as on VAT on Sales Return
+                foreach (VatReportDetail::incomeDocuments($range, $branch, IncomeDocument::CREDIT_PARTY) as [$row, $ctotal, $vat]) {
+                    $total += $ctotal;
+                    $vatbalance -= $vat;
+                    $report_data[] = [
+                        'raw_date' => strtotime($row->date),
+                        'date' => report_datetime($row->date, $row->created_at),
+                        'type' => 'Income Credit',
+                        'id' => IncomeDocument::number($row->id),
+                        'total' => number_format($ctotal, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
+                        'vat_debit' => $vat,
+                        'vat_credit' => 0,
                     ];
                 }
                 break;

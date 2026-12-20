@@ -29,6 +29,9 @@
               @if ($mode === 'view' && \App\Support\LegacyAccess::allows('editincome'))
               <a class="btn btn-warning" href="{{ url('/editincome?id='.(int) $income->id) }}"><i class="fas fa-edit"></i> Edit</a>
               @endif
+              @if ($mode === 'view' && $role == 1)
+              <a class="btn btn-info" href="{{ url('/incomeaudit?income='.(int) $income->id) }}"><i class="fas fa-history"></i> Audit Log</a>
+              @endif
             @endif
             <a class="btn btn-default" href="{{ url('/viewincomes') }}"><i class="fas fa-list"></i> View Income</a>
           </div>

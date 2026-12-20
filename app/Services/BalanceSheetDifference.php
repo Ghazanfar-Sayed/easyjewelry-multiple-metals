@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\IncomeDocument;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * Selling gold does not leave the Difference at the amount received: the sheet keeps gold in grams, so
  * the grams go down and the money goes up, the VAT in that money is owed (the VAT Liability row), and the
  * making of the pieces sold has left Metal Stock Making. Expenses leave the bank for an account that
- * is not on the sheet. Everything else that moves the Difference (gold bought for money, returns,
+ * is not on the sheet, and an Income Debit / Credit charges a party for income that is not on it either. Everything else that moves the Difference (gold bought for money, returns,
  * fixings, exchanges, an opening that does not balance, rounding) is the last line, worked out as what is left, so
  * the lines always add up to the Difference.
  */
@@ -53,13 +54,20 @@ class BalanceSheetDifference
             ->whereBetween('m.date', $range)
             ->sum(DB::raw('e.total * m.exchangerate'));
 
+        // Income Debit / Credit (App\Support\IncomeDocument): the party owes the total (Credit party: is owed
+        // it back), tax included like the sales; the income account is not on the sheet
+        $incomes = (float) DB::table('tbl_income_main')
+            ->whereBetween('date', $range)
+            ->sum(DB::raw('(case when direction = '.IncomeDocument::CREDIT_PARTY.' then -total else total end) * exchangerate'));
+
         $lines = [
             ['label' => 'Received on sales, including tax', 'amount' => $received],
             ['label' => 'Sold on credit, not yet received', 'amount' => $sales - $received],
             ['label' => $vatLiability > 0 ? 'VAT to reclaim' : 'VAT owed', 'amount' => $vatLiability],
             ['label' => 'Making cost of pieces sold', 'amount' => $making],
             ['label' => 'Expenses', 'amount' => $expenses],
-            ['label' => 'Other: gold bought, returns, fixings, rounding', 'amount' => $difference - $sales - $vatLiability - $making - $expenses],
+            ['label' => 'Other income charged (Income Debit / Credit), including tax', 'amount' => $incomes],
+            ['label' => 'Other: gold bought, returns, fixings, rounding', 'amount' => $difference - $sales - $vatLiability - $making - $expenses - $incomes],
         ];
 
         $accuracy = (int) cfg('amount_accuracy');

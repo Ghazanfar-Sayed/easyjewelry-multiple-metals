@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\MetalRevaluation;
+use App\Support\IncomeDocument;
 use App\Support\Metal;
 use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
@@ -61,7 +62,8 @@ use Illuminate\Support\Facades\Schema;
  *
  * Expenses are the period's movement on the Expense accounts (tbl_account.type = 2), other
  * income the movement on Sales Income / Other Income (types 3 and 4), from the cheque lines
- * (tbl_expense) and the journals (tbl_journal) that post to them.
+ * (tbl_expense), the Income Debit / Credit lines (tbl_income) and the journals (tbl_journal) that
+ * post to them.
  *
  * Metal types (summary()'s $metal; null = every metal, the report exactly as it always was): a metal
  * tab counts only that metal's part of every document, so grams of different metals are never added.
@@ -434,7 +436,7 @@ class TradingProfitService
     /**
      * Net movement on the accounts of the given tbl_account.type in the period, in the base
      * currency and VAT-free: cheque lines booked on the account (tbl_expense.expense_account)
-     * plus journals into it, minus journals out of it — the same sources fetchaccountbals()
+     * and Income Debit / Credit lines (tbl_income, credit-negative) plus journals into it, minus journals out of it — the same sources fetchaccountbals()
      * uses for an account balance.
      */
     private function accountMovement(array $accountTypes, array $range, int|string|null $branch): float
@@ -462,10 +464,21 @@ class TradingProfitService
         // FTA plan R1.2: VAT marked "not recoverable" is part of the cost
         $cheques = (float) branch_scope($cheques, 'm.branch', $branch)->sum(DB::raw('(e.subtotal + case when coalesce(e.vat_recoverable, 1) = 0 then e.total - e.subtotal else 0 end) * e.exchangerate'));
 
+        // Income Debit / Credit lines (App\Support\IncomeDocument), VAT-free, at the document's rate, in the
+        // branch of the document: Debit party credits the income account (a negative movement, more income),
+        // Credit party gives the income back and debits it
+        $incomes = DB::table('tbl_income as l')
+            ->join('tbl_income_main as m', 'm.id', '=', 'l.income_id')
+            ->whereBetween('m.date', $range)
+            ->whereIn('l.account', $ids);
+        $incomes = (float) branch_scope($incomes, 'm.branch', $branch)->sum(DB::raw(
+            '(case when m.direction = '.IncomeDocument::CREDIT_PARTY.' then l.subtotal else -l.subtotal end) * coalesce(m.exchangerate, 1)'
+        ));
+
         $journalIn = $this->journals('to_account', 'to_party', $ids, $range, $branch);
         $journalOut = $this->journals('from_account', 'from_party', $ids, $range, $branch);
 
-        return $cheques + $journalIn - $journalOut;
+        return $cheques + $incomes + $journalIn - $journalOut;
     }
 
     private function journals(string $accountColumn, string $partyColumn, array $ids, array $range, int|string|null $branch): float

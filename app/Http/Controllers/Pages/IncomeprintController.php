@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\IncomeAuditService;
 use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\MoneyVoucher;
@@ -30,6 +31,8 @@ class IncomeprintController extends PageController
         if (! MoneyVoucher::canPrint('income.print', $income->creator)) {
             throw new HttpResponseException(redirect('/'));
         }
+
+        IncomeAuditService::record($income->id, 'Printed', Legacy::userId());
 
         return view('pages.incomeprint', ['sheet' => IncomeDocument::sheet($income), 'backUrl' => url('/viewincome?id='.$income->id)]);
     }

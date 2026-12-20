@@ -29,6 +29,7 @@ use App\Filament\Resources\Bills\BillResource;
 use App\Filament\Resources\ExchangeMetals\ExchangeMetalResource;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\FixMetals\FixMetalResource;
+use App\Filament\Resources\Incomes\IncomeResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\Journals\JournalResource;
@@ -109,8 +110,9 @@ class QuickActions
         'banking' => [
             'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
             'flow' => ['expense' => 'Expense / Cheque', 'transfer' => 'Transfer', 'journal' => 'Journal'],
-            // the lists of the three documents above (the sidebar's View Transfers, View Cheques, View Journals)
-            'extras' => ['viewtransfers' => 'View Transfers', 'viewcheques' => 'View Cheques', 'viewjournals' => 'View Journals',
+            // the lists of the three documents above (the sidebar's View Transfers, View Cheques, View Journals), and
+            // Income Debit / Credit next to the cheques (App\Support\IncomeDocument)
+            'extras' => ['viewtransfers' => 'View Transfers', 'viewcheques' => 'View Cheques', 'incomes' => 'Income Debit / Credit', 'viewjournals' => 'View Journals',
                 'account' => 'Add Account', 'viewaccounts' => 'View Accounts', 'bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
         ],
         // no arrows from here on: separate documents, not one leading to the next
@@ -163,6 +165,9 @@ class QuickActions
             // Money
             'expense' => self::def('Expense / Cheque', 'Expense / Cheque', 'Money', 'fas fa-receipt', 'heroicon-o-banknotes',
                 ['page' => 'enterexpense'], [ExpenseResource::class, 'create']),
+            // Income Debit / Credit: a party debited or credited against income accounts (App\Support\IncomeDocument)
+            'income' => self::def('Income Debit / Credit', 'Income Debit / Credit', 'Money', 'fas fa-file-invoice-dollar', 'heroicon-o-document-plus',
+                ['page' => 'enterincome'], [IncomeResource::class, 'create']),
             'transfer' => self::def('Transfer', 'Transfer', 'Money', 'fas fa-exchange-alt', 'heroicon-o-arrows-right-left',
                 ['page' => 'entertransferbt'], [BankTransferResource::class, 'index', ['action' => 'create']]),
             'journal' => self::def('Journal', 'Journal', 'Money', 'fas fa-book', 'heroicon-o-book-open',
@@ -230,6 +235,7 @@ class QuickActions
             // Bank Center: the sidebar's Bank Transfers > View Transfers, Cheques > View Cheques, Journals > View Journals
             'viewtransfers' => self::link('View Transfers', 'fas fa-random', 'heroicon-o-arrows-up-down', ['page' => 'viewtransfersbt'], [BankTransferResource::class, 'index']),
             'viewcheques' => self::link('View Cheques', 'fas fa-money-check', 'heroicon-o-document-currency-dollar', ['page' => 'viewexpenses'], [ExpenseResource::class, 'index']),
+            'incomes' => self::link('Income Debit / Credit', 'fas fa-file-invoice-dollar', 'heroicon-o-document-plus', ['page' => 'viewincomes'], [IncomeResource::class, 'index']),
             'viewjournals' => self::link('View Journals', 'fas fa-book-reader', 'heroicon-o-bookmark-square', ['page' => 'viewjournals'], [JournalResource::class, 'index']),
             // Vendor Center: the sidebar's Metal Purchase > Enter Bill Wholesale, and a metal payment to a supplier
             // (Metal Transactions, Enter Transaction with the type preset to Pay)

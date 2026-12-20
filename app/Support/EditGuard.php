@@ -9,6 +9,7 @@ use App\Services\BillAuditService;
 use App\Services\ChequeAuditService;
 use App\Services\ExchangeMetalAuditService;
 use App\Services\FixMetalAuditService;
+use App\Services\IncomeAuditService;
 use App\Services\InvoiceAuditService;
 use App\Services\ItemAuditService;
 use App\Services\JournalAuditService;
@@ -84,7 +85,8 @@ class EditGuard
         'expense' => ['table' => 'tbl_expense_main', 'noun' => 'Cheque', 'audit' => ChequeAuditService::class,
             'children' => ['tbl_expense' => 'expense_id']],
         'expense_line' => ['table' => 'tbl_expense', 'noun' => 'Cheque line'],
-        'income' => ['table' => 'tbl_income_main', 'noun' => 'Income document', 'children' => ['tbl_income' => 'income_id']],
+        'income' => ['table' => 'tbl_income_main', 'noun' => 'Income document', 'audit' => IncomeAuditService::class,
+            'children' => ['tbl_income' => 'income_id']],
         // id = the entry key (JournalEntryService): the other rows of a multi-line entry carry entry_no = it
         'journal' => ['table' => 'tbl_journal', 'noun' => 'Journal', 'audit' => JournalAuditService::class,
             'children' => ['tbl_journal' => 'entry_no']],

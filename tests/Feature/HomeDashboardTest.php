@@ -137,7 +137,7 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(['invoicewholesale', 'salesreturn', 'fixing', 'purchasefixing', 'fixinvoices', 'fixings', 'purchasefixings', 'currencytransactions', 'metaltransactions',
                 'party', 'invoices', 'customers', 'partybalances'], array_column($centers['customers']['extras'], 'key'), $ui);
             $this->assertSame(['expense', 'transfer', 'journal'], array_column($centers['banking']['flow'], 'key'), $ui);
-            $this->assertSame(['viewtransfers', 'viewcheques', 'viewjournals', 'account', 'viewaccounts', 'bankaccounts', 'chartofaccounts', 'dailyreport'],
+            $this->assertSame(['viewtransfers', 'viewcheques', 'incomes', 'viewjournals', 'account', 'viewaccounts', 'bankaccounts', 'chartofaccounts', 'dailyreport'],
                 array_column($centers['banking']['extras'], 'key'), $ui);
             $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
             $this->assertSame(['exchange', 'fixings', 'fixingreport', 'metalposition'], array_column($centers['metal']['extras'], 'key'), $ui);

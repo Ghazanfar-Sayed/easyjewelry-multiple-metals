@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Support\LegacyOptions;
 use App\Services\VatRegisterService;
 use App\Support\Attachments;
+use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Stones;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  *   1 Metal Sales · 2 Metal Purchase · 3 Expense · 4 VAT Paid · 5 VAT Received
  *   6 Metal Sales Return · 7 Metal Purchase Return
  *   8 Zero Rated Sales (added after the port: the legacy row had no View button)
+ *   (types 1, 6 and 8 also list the Income Debit / Credit documents, App\Support\IncomeDocument)
  *
  * Legacy rules and quirks reproduced 1:1:
  *  - an unknown / missing ?type shows an empty table (the legacy switch had no default);
@@ -191,6 +193,12 @@ class VatReportDetail extends ReportPage
 
                     $report_data[] = self::detailRow($row, 'Metal Sales ('.$invoicetype.')', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
+                // Income Debit documents with VAT (App\Support\IncomeDocument): output VAT, on VAT on Sales
+                foreach (self::incomeDocuments($range, $branch, IncomeDocument::DEBIT_PARTY) as [$row, $ctotal, $vat]) {
+                    $total += $ctotal;
+                    $vatbalance += $vat;
+                    $report_data[] = self::detailRow($row, 'Income Debit', IncomeDocument::number($row->id), $money($ctotal), 0, $vat);
+                }
                 break;
 
             case 2: // Metal Purchase
@@ -259,6 +267,12 @@ class VatReportDetail extends ReportPage
 
                     $report_data[] = self::detailRow($row, 'Metal Sales Return', $row->id, $money($ctotal), $vat_debit, $vat_credit);
                 }
+                // Income Credit documents with VAT (income given back, a tax credit note): on VAT on Sales Return
+                foreach (self::incomeDocuments($range, $branch, IncomeDocument::CREDIT_PARTY) as [$row, $ctotal, $vat]) {
+                    $total += $ctotal;
+                    $vatbalance -= $vat;
+                    $report_data[] = self::detailRow($row, 'Income Credit', IncomeDocument::number($row->id), $money($ctotal), $vat, 0);
+                }
                 break;
 
             case 7: // Metal Purchase Return
@@ -315,9 +329,25 @@ class VatReportDetail extends ReportPage
         return array_map(fn (array $row): array => [
             (object) ['id' => $row['id'], 'date' => $row['date'], 'created_at' => $row['created_at']],
             (float) $row['zero'],
-            ($row['kind'] === 'salesreturn' ? 'Sales Return ' : '')
+            $row['kind'] === 'income' ? e($row['fix']).' '.e($row['document']) : ($row['kind'] === 'salesreturn' ? 'Sales Return ' : '')
                 .($row['fix'] === 'Fix' ? "<font color='green'>Fix</font>" : "<font color='red'>Unfix</font>"),
         ], app(VatRegisterService::class)->zeroRated($range[0], $range[1], $branch)['rows']);
+    }
+
+    /**
+     * The Income Debit (or Credit) documents of the range that carried VAT (App\Support\IncomeDocument),
+     * as on VAT on Sales (or VAT on Sales Return): [row, total in AED, VAT in AED] each, oldest first.
+     *
+     * @param  array{0: string, 1: string}  $range  [from, to] as Y-m-d
+     * @return list<array{0: object, 1: float, 2: float}>
+     */
+    public static function incomeDocuments(array $range, int|string|null $branch, int $direction): array
+    {
+        $query = DB::table(IncomeDocument::MAIN_TABLE)->whereBetween('date', $range)->where('direction', $direction)->where('vat', '<>', 0);
+
+        return chronological_order(branch_scope($query, 'branch', $branch))->get()
+            ->map(fn (object $row): array => [$row, (float) $row->total * ((float) $row->exchangerate ?: 1.0), (float) $row->vat * ((float) $row->exchangerate ?: 1.0)])
+            ->all();
     }
 
     /** @return array<string, mixed> */

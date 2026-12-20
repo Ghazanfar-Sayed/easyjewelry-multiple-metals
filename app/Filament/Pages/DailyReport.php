@@ -6,6 +6,7 @@ use App\Filament\Pages\DailyReport\BankTransfers;
 use App\Filament\Pages\DailyReport\Cheques;
 use App\Filament\Pages\DailyReport\Exchanges;
 use App\Filament\Pages\DailyReport\Fixings;
+use App\Filament\Pages\DailyReport\Incomes;
 use App\Filament\Pages\DailyReport\Journals;
 use App\Filament\Pages\DailyReport\MetalTransactions;
 use App\Filament\Pages\DailyReport\Paid;
@@ -82,6 +83,7 @@ class DailyReport extends Page
         SalesReturns::class,
         PurchaseReturns::class,
         Cheques::class,
+        Incomes::class,
         Journals::class,
         BankTransfers::class,
         Exchanges::class,

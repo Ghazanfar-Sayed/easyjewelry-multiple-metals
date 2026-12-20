@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\PartyType;
 use App\Support\AccountCodes;
 use App\Support\ChequePayment;
+use App\Support\IncomeDocument;
 use App\Support\Metal;
 use App\Support\OpeningPricing;
 use App\Support\PaymentRate;
@@ -36,6 +37,9 @@ use Illuminate\Support\Facades\DB;
  *                                                         not status 1 yet: Cr Scheme Deposits)
  *   Cheque / expense   Dr expense account  Dr VAT       Cr bank   (VAT marked "not recoverable": all on
  *                                                                    the expense account, FTA plan R1.2)
+ *   Income Debit       Dr party            Cr each line's income account (its subtotal), VAT Payable
+ *   Income Credit      Cr party            Dr each line's income account (its subtotal), VAT Payable
+ *                      (App\Support\IncomeDocument: income charged to / given back to a party)
  *   Bank transfer      Dr to-bank          Cr from-bank (a cross-currency difference: Exchange Difference)
  *   Journal            Dr to side          Cr from side (an account or a party each)
  *   Loan               Dr Loans to Customers           Cr bank
@@ -62,7 +66,7 @@ use Illuminate\Support\Facades\DB;
  * The header totalmaking already carries it, so the party moves exactly as before.
  *
  * Amounts convert to the base currency with the document's own exchangerate where it has one
- * (invoices, bills, returns, fixings, cheques, journals) and with today's rate of the currency
+ * (invoices, bills, returns, fixings, cheques, income documents, journals) and with today's rate of the currency
  * otherwise (loans, positions, openings). A currency payment / receipt keeps its own
  * rate on the party side (App\Support\PaymentRate): allocated to an invoice / bill it settles at
  * that document's rate, unallocated at the payment's stored rate — the bank side always takes
@@ -86,7 +90,7 @@ use Illuminate\Support\Facades\DB;
  * expense did before the From date is Retained Earnings. Without a From date the income and
  * expense lines run from the beginning and Retained Earnings is empty.
  *
- * Branch: a posting belongs to the branch of its document (tbl_expense_main.branch for a cheque),
+ * Branch: a posting belongs to the branch of its document (tbl_expense_main.branch for a cheque, tbl_income_main.branch for an income document),
  * an opening to the branch of its account / party, a position to its party's branch and a loan to
  * its bank account's branch, so a single branch balances on its own too.
  */
@@ -254,6 +258,7 @@ class TrialBalanceService
         $this->positions();
         $this->currencyTransactions();
         $this->expenses();
+        $this->incomes();
         $this->bankTransfers();
         $this->journals();
         $this->loans();
@@ -767,6 +772,51 @@ class TrialBalanceService
             $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
             $this->foreign($row['account'], self::minus($row['v']['raw_total'], $row['v']['raw_vat']));
+        }
+    }
+
+    /**
+     * Income Debit / Credit documents (App\Support\IncomeDocument, tbl_income_main + its lines tbl_income),
+     * at the document's own exchangerate. Debit party: the party owes the total, as on a sales invoice
+     * (source AR); Credit party: income given back, the party is owed it, as on a sales return (AR - Cancel).
+     * Each line takes its subtotal to its income account and its VAT to VAT Payable; the party takes
+     * subtotal + VAT of the same lines, so the document always balances. Branch: tbl_income_main.branch.
+     */
+    private function incomes(): void
+    {
+        $documents = [
+            IncomeDocument::DEBIT_PARTY => ['AR', 'Income'],
+            IncomeDocument::CREDIT_PARTY => ['AR - Cancel', 'Income'],
+        ];
+
+        foreach ($documents as $direction => $source) {
+            $lines = branch_scope(DB::table('tbl_income as l')->join('tbl_income_main as m', 'm.id', '=', 'l.income_id'), 'm.branch', $this->branch);
+            // a stored direction other than Credit party is a Debit party one (IncomeDocument::direction())
+            $direction === IncomeDocument::CREDIT_PARTY
+                ? $lines->where('m.direction', IncomeDocument::CREDIT_PARTY)
+                : $lines->where('m.direction', '<>', IncomeDocument::CREDIT_PARTY);
+
+            $rows = $this->split(
+                $lines,
+                'm.date',
+                [
+                    'total' => '(coalesce(l.subtotal, 0) + coalesce(l.vat, 0)) * coalesce(m.exchangerate, 1)',
+                    'vat' => 'coalesce(l.vat, 0) * coalesce(m.exchangerate, 1)',
+                    // the income in the document's own currency (revalue())
+                    'raw_subtotal' => 'coalesce(l.subtotal, 0)',
+                ],
+                ['party' => 'm.party', 'account' => 'l.account'],
+                [$source[0], $source[1], 'm.id'],
+            );
+
+            // +1: the party is debited (Debit party), -1: credited (Credit party)
+            $sign = IncomeDocument::partySign($direction);
+            foreach ($rows as $row) {
+                $this->post($this->sideKey($row['party'], 1), $row['v']['total'], $sign);
+                $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']), -$sign);
+                $this->post('vat', $row['v']['vat'], -$sign);
+                $this->foreign($row['account'], $row['v']['raw_subtotal'], -$sign);
+            }
         }
     }
 

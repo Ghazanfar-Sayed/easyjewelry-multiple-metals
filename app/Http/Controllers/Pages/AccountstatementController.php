@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Pages;
 use App\Filament\Pages\Reports\AccountStatement;
 use App\Models\Account;
 use App\Support\AccountCodes;
+use App\Support\IncomeDocument;
+use App\Support\IncomeLedger;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +101,20 @@ class AccountstatementController extends PageController
                 'name' => AccountStatement::counterparty($rowexpense->party, $rowexpense->bank_account),
                 'currency_debit' => (float) $rowexpense->total,
                 'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
+            ]);
+        }
+
+        // Income Debit / Credit lines on this income account (App\Support\IncomeDocument), VAT-free: Debit party
+        // credits it (legacy side: currency_debit), Credit party gives the income back and debits it
+        foreach (IncomeLedger::accountLines($id, $range) as $rowincome) {
+            $credit = IncomeDocument::isCredit($rowincome->direction);
+            $add([
+                'date' => $rowincome->date, 'time' => $rowincome->created_at, 'type' => IncomeLedger::typeLabel($rowincome->direction),
+                'id' => IncomeDocument::number($rowincome->income_id), 'memo' => IncomeLedger::lineMemo($rowincome),
+                'name' => AccountStatement::counterparty($rowincome->party, 0),
+                'currency_debit' => $credit ? 0 : (float) $rowincome->subtotal,
+                'currency_credit' => $credit ? (float) $rowincome->subtotal : 0,
+                'edit' => $editbtn('editincome', $rowincome->income_id),
             ]);
         }
 

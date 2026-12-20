@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Print;
 
+use App\Services\IncomeAuditService;
 use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use Illuminate\View\View;
@@ -21,6 +22,8 @@ class IncomeController extends PrintController
         validatepermission(Legacy::sessionBranch(), $income->branch);
 
         $this->guard('income.print', $income);
+
+        IncomeAuditService::record($income->id, 'Printed', Legacy::userId());
 
         return view('print.income', ['sheet' => IncomeDocument::sheet($income), 'backUrl' => url()->previous(url('/admin'))]);
     }

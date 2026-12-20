@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Party;
 use App\Support\ChequePayment;
+use App\Support\IncomeDocument;
 use App\Support\Metal;
 use App\Support\OpeningPricing;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  * Where the creator of a movement comes from (creator 0 = "Unknown / system"):
  *   tbl_invoice / tbl_bill / tbl_sales_return / tbl_purchase_return / tbl_transaction_metal
  *   (both sides) / tbl_fix_metal / tbl_transaction_currency (both sides: party and the P2P to_party)
- *   / tbl_journal (both sides) → creator;
+ *   / tbl_journal (both sides) / tbl_income_main (Income Debit / Credit) → creator;
  *   tbl_opening_details → its tbl_opening.creator;
  *   the party's own opening balance → tbl_party.opening_editor;
  *   a party / account opening taken from a shareholder → that party's / account's opening_editor;
@@ -214,6 +215,12 @@ class PartyBalanceService
         // tbl_expense has no creator column
         $collect('tbl_expense', 'party', ['chequecredit' => 'case when payment_mode = '.ChequePayment::CREDIT_PARTY.' then total end']);
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1), creatorColumn: 'creator');
+        // Income Debit / Credit (App\Support\IncomeDocument): Debit party raises what the party owes, like a
+        // Fix sales invoice; Credit party (income given back) lowers it, like a Fix sales return
+        $collect('tbl_income_main', 'party', [
+            'incomedebit' => 'case when direction <> '.IncomeDocument::CREDIT_PARTY.' then total end',
+            'incomecredit' => 'case when direction = '.IncomeDocument::CREDIT_PARTY.' then total end',
+        ], creatorColumn: 'creator');
         // a metal opening credits the shareholder in its "From" with what it brought in: Unfix the grams
         // and the making, Fix (App\Support\OpeningPricing) the metal value and the making, no grams
         $collect('tbl_opening_details as od', 'o.from_party', [
@@ -291,8 +298,8 @@ class PartyBalanceService
 
                 // ---- fix (currency) balance ----
                 $fix_balance = $fix
-                    + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('payfix1') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin'))
-                    - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('receivefix1') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit'));
+                    + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('payfix1') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin') + $v('incomedebit'))
+                    - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('receivefix1') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit') + $v('incomecredit'));
 
                 // ---- unfix gross-weight balance ----
                 // tbl_fix_metal has no gweight column; the legacy query failed silently
@@ -341,7 +348,7 @@ class PartyBalanceService
      *
      * The moment of an entry, best source first:
      *   - invoices, bills, sales / purchase returns, metal vouchers (both sides), fixings, money vouchers,
-     *     journals (both sides): the later of created_at and edited_at (MySQL fills created_at on insert
+     *     journals (both sides), Income Debit / Credit documents: the later of created_at and edited_at (MySQL fills created_at on insert
      *     and edited_at ON UPDATE), else the document date;
      *   - a Metal Opening (tbl_opening, its "From" party): its last Added / Edited audit (tbl_opening_audit),
      *     else its date;
@@ -406,6 +413,7 @@ class PartyBalanceService
                 $document('tbl_transaction_currency', 'to_party', $chunk, fn ($q) => $q->where('d.to_party', '<>', 0)),
                 $document('tbl_journal', 'to_account', $chunk, fn ($q) => $q->where('d.to_party', 1)),
                 $document('tbl_journal', 'from_account', $chunk, fn ($q) => $q->where('d.from_party', 1)),
+                $document('tbl_income_main', 'party', $chunk),
                 // no time column: the date
                 DB::table('tbl_position')->selectRaw('party as pid, max(cast(date as datetime)) as at, cast(null as datetime) as tat')
                     ->whereBetween('date', $range)->whereIn('party', $chunk)->groupBy('party'),

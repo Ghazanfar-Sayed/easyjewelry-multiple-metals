@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\IncomeDocument;
+use App\Support\IncomeLedger;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
@@ -137,6 +139,17 @@ class TransactionSearch
                 // a cheque naming nobody in its header shows the party of its lines
                 'party' => ['IF(h.party <> 0, h.party, d.party)'],
                 'partyMatch' => ['h.party', 'd.party'],
+            ]],
+        ],
+        // Income Debit / Credit (App\Support\IncomeDocument)
+        'income' => [
+            'label' => 'Income Debit / Credit', 'color' => 'success', 'subject' => 'income',
+            'from' => 'tbl_income_main as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => ['h.party'],
+            'branch' => 'h.branch', 'creator' => 'h.creator',
+            'money' => ['h.total' => 'Total', 'h.subtotal' => 'Subtotal', 'h.vat' => 'VAT'],
+            'parts' => [[
+                'from' => 'tbl_income as d', 'joins' => [['tbl_income_main as h', 'h.id', 'd.income_id']],
+                'money' => ['d.total' => 'Line Total', 'd.subtotal' => 'Line Subtotal', 'd.vat' => 'Line VAT'],
             ]],
         ],
         'journal' => [
@@ -699,6 +712,13 @@ class TransactionSearch
                 ]);
                 break;
 
+            case 'income':
+                $put(DB::table('tbl_income_main')->whereIn('id', $ids)->get(), fn ($r) => [
+                    'ref' => IncomeDocument::number($r->id), 'sub' => IncomeLedger::typeLabel($r->direction), 'currency' => $r->currency,
+                    'figure' => $money($r->total, $r->currency), 'note' => IncomeLedger::reference($r),
+                ]);
+                break;
+
             case 'journal':
                 $put(DB::table('tbl_journal')->whereIn('id', $ids)->get(), fn ($r) => [
                     'currency' => $r->currency, 'figure' => $money($r->amount, $r->currency), 'note' => (string) $r->memo,
@@ -868,6 +888,7 @@ class TransactionSearch
             // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
             // 'sold_fixing' => url('/salesfixings'),
             'cheque' => url('/viewexpense?id='.$doc),
+            'income' => IncomeLedger::classicUrl($doc),
             'journal' => url('/viewjournal?id='.$doc),
             'exchange' => url('/viewexchangemetal?id='.$doc),
             'opening' => url('/viewopening?id='.$doc),

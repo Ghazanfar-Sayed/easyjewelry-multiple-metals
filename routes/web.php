@@ -385,6 +385,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/locationchangeauditdetail', [Pages\LocationchangeauditdetailController::class, 'index'])->name('locationchangeauditdetail');
         Route::get('/chequeaudit', [Pages\ChequeauditController::class, 'index'])->name('chequeaudit');
         Route::get('/chequeauditdetail', [Pages\ChequeauditdetailController::class, 'index'])->name('chequeauditdetail');
+        Route::get('/incomeaudit', [Pages\IncomeauditController::class, 'index'])->name('incomeaudit');
+        Route::get('/incomeauditdetail', [Pages\IncomeauditdetailController::class, 'index'])->name('incomeauditdetail');
         Route::get('/journalaudit', [Pages\JournalauditController::class, 'index'])->name('journalaudit');
         Route::get('/journalauditdetail', [Pages\JournalauditdetailController::class, 'index'])->name('journalauditdetail');
         Route::get('/chequeprint', [Pages\ChequeprintController::class, 'index'])->name('chequeprint');

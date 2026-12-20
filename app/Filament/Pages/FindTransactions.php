@@ -30,6 +30,7 @@ use App\Filament\Resources\TransactionMetals\TransactionMetalResource;
 use App\Filament\Resources\TransferMetals\TransferMetalResource;
 use App\Filament\Support\LegacyOptions;
 use App\Services\TransactionSearch;
+use App\Support\IncomeLedger;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\ReportPeriod;
@@ -284,6 +285,7 @@ class FindTransactions extends ReportPage
             // Sales Fixing switched off 2026-12-05 (user request) — un-comment to bring it back
             // 'sold_fixing' => $page(SoldMetalFixingResource::class, 'index', []),
             'cheque' => $page(ExpenseResource::class, 'view', ['record' => $doc]),
+            'income' => IncomeLedger::panelUrl($doc),
             'journal' => $page(JournalResource::class, 'view', ['record' => $doc]),
             'exchange' => $page(ExchangeMetalResource::class, 'view', ['record' => $doc]),
             'opening' => $page(OpeningResource::class, 'view', ['record' => $doc]),
