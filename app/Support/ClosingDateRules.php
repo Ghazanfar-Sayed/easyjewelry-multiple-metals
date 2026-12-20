@@ -76,6 +76,9 @@ class ClosingDateRules
         'editexpense' => ['doc' => 'expense', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditexpense'],
         'editexpense1' => ['doc' => 'expense_line', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditexpense'],
         'viewexpense1' => ['doc' => 'expense_line', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditexpense'],
+        // Income Debit / Credit (port-era, App\Support\IncomeDocument)
+        'enterincome' => ['date' => 'date', 'branch' => 'enterincomebranch', 'when' => 'saveenterincome'],
+        'editincome' => ['doc' => 'income', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditincome'],
         // journals, metal openings
         'enterjournal' => ['date' => 'date', 'branch' => 'enterjournalbranch', 'when' => 'saveenterjournal'],
         'editjournal' => ['doc' => 'journal', 'id' => 'query:id', 'date' => 'date', 'branch' => 'record', 'when' => 'saveeditjournal'],
@@ -140,6 +143,7 @@ class ClosingDateRules
         36 => 'sold_metal_fixing',
         37 => 'journal',
         45 => 'purchase_fixing',
+        46 => 'income', // Income Debit / Credit (App\Support\IncomeDocument)
     ];
 
     public static function rule(string $path): ?array

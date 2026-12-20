@@ -21,6 +21,7 @@ use App\Http\Controllers\Print\BillController;
 use App\Http\Controllers\Print\ChequeController;
 use App\Http\Controllers\Print\FixingHedgeVoucherController;
 use App\Http\Controllers\Print\HedgeVoucherController;
+use App\Http\Controllers\Print\IncomeController;
 use App\Http\Controllers\Print\InvoiceController;
 use App\Http\Controllers\Print\InvoiceTemplatePreviewController;
 use App\Http\Controllers\Print\JournalController;
@@ -81,6 +82,10 @@ Route::middleware(['auth', 'twofactor.setup'])->prefix('admin/print')->name('adm
         ->whereNumber('id')->name('cheque');
     Route::get('/bank-transfer/{id}', [BankTransferController::class, 'show'])
         ->whereNumber('id')->name('bank-transfer');
+
+    // ---- incomeprint (port-era): the Tax Invoice / Tax Credit Note of an Income Debit / Credit document ----
+    Route::get('/income/{id}', [IncomeController::class, 'show'])
+        ->whereNumber('id')->name('income');
 
     // ---- purchasefixingprint (port-era): the A4 print of a Purchase Fixing voucher ----
     Route::get('/purchase-fixing/{id}', [PurchaseFixingController::class, 'show'])

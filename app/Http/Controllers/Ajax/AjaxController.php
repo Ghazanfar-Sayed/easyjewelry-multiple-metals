@@ -26,6 +26,7 @@ use App\Support\ClosingDateRules;
 use App\Support\DocumentFixing;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
+use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
@@ -103,6 +104,7 @@ class AjaxController extends Controller
         43 => 'vat_code.delete',
         44 => 'metal_type.delete',
         45 => 'purchase_fixing.delete',
+        46 => 'income.delete', // Income Debit / Credit (App\Support\IncomeDocument)
     ];
 
     /** ajax/ajaxedit.php — fetch one row for the edit modals. */
@@ -594,6 +596,10 @@ class AjaxController extends Controller
                     DB::table('tbl_transaction_currency')->where('purchasefixingidpaid', $id)->delete();
                     // the fixing the voucher raised when its Fixing Type was Hedge goes with it
                     PurchaseFixingHedge::drop($id);
+                    break;
+
+                case 46:
+                    IncomeDocument::delete($id);
                     break;
             }
         });

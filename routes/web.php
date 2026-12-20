@@ -285,6 +285,14 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::post('/enterexpense', [Pages\EnterexpenseController::class, 'store']);
         Route::get('/enterexpense1', [Pages\Enterexpense1Controller::class, 'index'])->name('enterexpense1');
         Route::post('/enterexpense1', [Pages\Enterexpense1Controller::class, 'store']);
+        // Income Debit / Credit (port-era, App\Support\IncomeDocument): enter / list / view / edit / print
+        Route::get('/enterincome', [Pages\EnterincomeController::class, 'index'])->name('enterincome');
+        Route::post('/enterincome', [Pages\EnterincomeController::class, 'store']);
+        Route::get('/viewincomes', [Pages\ViewincomesController::class, 'index'])->name('viewincomes');
+        Route::get('/viewincome', [Pages\ViewincomeController::class, 'index'])->name('viewincome');
+        Route::get('/editincome', [Pages\EditincomeController::class, 'index'])->name('editincome');
+        Route::post('/editincome', [Pages\EditincomeController::class, 'store']);
+        Route::get('/incomeprint', [Pages\IncomeprintController::class, 'index'])->name('incomeprint');
         Route::get('/enterjournal', [Pages\EnterjournalController::class, 'index'])->name('enterjournal');
         Route::post('/enterjournal', [Pages\EnterjournalController::class, 'store']);
         Route::get('/enterloan', [Pages\EnterloanController::class, 'index'])->name('enterloan');

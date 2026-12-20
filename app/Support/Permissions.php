@@ -244,6 +244,14 @@ class Permissions
             // the printable voucher (/chequeprint, /admin/print/cheque/{id})
             'print' => ['chequeprint'],
         ]],
+        // Income Debit / Credit (App\Support\IncomeDocument): the printable Tax Invoice / Credit Note (/incomeprint, /admin/print/income/{id})
+        'income' => ['Income Debit / Credit', 'Cheques', [
+            'view' => ['viewincomes', 'viewincome'],
+            'create' => ['enterincome'],
+            'edit' => ['editincome'],
+            'delete' => [],
+            'print' => ['incomeprint'],
+        ]],
         'journal' => ['Journals', 'Journals', [
             'view' => ['viewjournals', 'viewjournal'],
             'create' => ['enterjournal'],

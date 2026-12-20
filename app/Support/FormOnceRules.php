@@ -51,6 +51,7 @@ class FormOnceRules
         'entertransferbt' => ['The bank transfer', '/viewtransfersbt'],
         'enterexpense' => ['The expense', '/viewexpenses'],
         'enterexpense1' => ['The expense', '/viewexpenses'],
+        'enterincome' => ['The income document', '/viewincomes'],
         'enterjournal' => ['The journal', '/viewjournals'],
         'enterloan' => ['The loan', '/viewloans'],
         'createscheme' => ['The scheme', '/viewschemes'],

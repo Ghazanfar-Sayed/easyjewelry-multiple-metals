@@ -484,6 +484,7 @@
                 // Account Center
                 'currencytransactions' => $page(['entertransactionc', 'viewtransactionsc']),
                 'cheques'              => $page(['enterexpense', 'viewexpenses']),
+                'incomes'              => $page(['enterincome', 'viewincomes']), // Income Debit / Credit (App\Support\IncomeDocument)
                 'banktransfers'        => $page(['entertransferbt', 'viewtransfersbt']),
                 'journals'             => $page(['enterjournal', 'viewjournals']),
                 'accounts'             => $can('account.create') || $page(['chartofaccounts', 'viewaccounts']),
@@ -515,7 +516,7 @@
                 'suppliers' => $nav['purchases'] || $nav['debitnotes'],
                 'inventory' => $nav['transfers'] || $nav['stocktakings'] || $nav['locations'] || $nav['items'] || $nav['barcodes'],
                 'metal'     => $nav['metaltransactions'] || $nav['fixings'] || $nav['exchanges'] || $nav['revaluations'] || $nav['trading'],
-                'accounts'  => $nav['currencytransactions'] || $nav['cheques'] || $nav['banktransfers'] || $nav['journals'] || $nav['accounts'] || $nav['openings'],
+                'accounts'  => $nav['currencytransactions'] || $nav['cheques'] || $nav['incomes'] || $nav['banktransfers'] || $nav['journals'] || $nav['accounts'] || $nav['openings'],
                 'reports'   => $nav['reportsfinancial'] || $nav['reportssales'] || $nav['reportsstock'] || $nav['reportsaccountant'] || $nav['reportsopenings'],
                 'vat'       => $nav['vatfiling'] || $nav['vatcodes'] || $nav['vatregisters'],
                 'admin'     => $nav['users'] || $nav['settings'] || $nav['shopify'] || $nav['ai'],
@@ -1461,6 +1462,34 @@
                     <a href="{{ url('/chequeaudit') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
                       <p>Cheque Audit Log</p>
+                    </a>
+                  </li>
+                  @endif
+                </ul>
+              </li>
+        @endif
+
+        {{-- Income Debit / Credit (port-era, App\Support\IncomeDocument) --}}
+        @if ($nav['incomes'])
+              <li class="nav-item">
+                <a  class="nav-link">
+                  <i class="nav-icon fas fa-file-invoice-dollar"></i>
+                  <p>Income Debit / Credit<i class="right fas fa-angle-left"></i></p>
+                </a>
+                <ul class="nav nav-treeview">
+                  @if ($page('enterincome'))
+                  <li class="nav-item">
+                    <a  href="{{ url('/enterincome'.$branchgetid) }}"  class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Enter Income</p>
+                    </a>
+                  </li>
+                  @endif
+                  @if ($page('viewincomes'))
+                  <li class="nav-item">
+                    <a  href="{{ url('/viewincomes') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>View Income</p>
                     </a>
                   </li>
                   @endif

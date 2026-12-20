@@ -122,6 +122,7 @@ return [
     'help/print' => '/admin/print/help',
     'help/{chapter}' => '/admin/help',
     'home' => '/admin',
+    'incomeprint' => '/admin/print/income/{id}',
     'index' => '/admin',
     'initiatenewinventorylocationsystem' => '/admin',
     'insights' => '/admin/insights',

@@ -53,6 +53,8 @@ class Account extends Model
         ['tbl_expense', 'expense_account', null],
         ['tbl_expense', 'bank_account', null],
         ['tbl_expense_main', 'expense_account', null],
+        // Income Debit / Credit lines (App\Support\IncomeDocument)
+        ['tbl_income', 'account', null],
         ['tbl_transaction_currency', 'bank_account', null],
         ['tbl_bank_transfer', 'from_bank_account', null],
         ['tbl_bank_transfer', 'to_bank_account', null],

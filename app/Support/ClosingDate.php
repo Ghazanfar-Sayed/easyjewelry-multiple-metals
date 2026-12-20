@@ -51,6 +51,7 @@ class ClosingDate
         'bank_transfer' => ['tbl_bank_transfer', 'date', 'account:from_bank_account'],
         'expense' => ['tbl_expense_main', 'date', 'branch'],
         'expense_line' => ['tbl_expense', 'date', 'expense:expense_id'],
+        'income' => ['tbl_income_main', 'date', 'branch'],
         'journal' => ['tbl_journal', 'date', 'branch'],
         'opening' => ['tbl_opening', 'date', 'branch'],
         'order' => ['tbl_order', 'date', 'branch'],
