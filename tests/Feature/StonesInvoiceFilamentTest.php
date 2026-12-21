@@ -180,20 +180,20 @@ class StonesInvoiceFilamentTest extends TestCase
             ->set('data.items.a.stone_weight', '5')
             ->set('data.items.a.stone_rate', '50');
 
-        // making 10 / g on the NET 95 g = 950 (WinGold's Making Rate × Net Weight); the gold on 87.4 pure g; the
+        // making 10 / g on the GROSS 100 g = 1,000 (stones included); the gold on 87.4 pure g; the
         // stones 250, no VAT on them
         $metal = InvoiceMath::wholesaleMetalValue(87.4, self::OUNCE, self::METAL_EXCHANGE_RATE);
         $component->assertSet('data.items.a.pweight', '87.400')
-            ->assertSet('data.items.a.totalmaking', '950.00')
+            ->assertSet('data.items.a.totalmaking', '1000.00')
             ->assertSet('data.items.a.stone_value', '250.00')
-            ->assertSet('data.items.a.subtotal', InvoiceMath::fmtAmount(950 + $metal + 250))
-            ->assertSet('data.items.a.vat', '47.50');
+            ->assertSet('data.items.a.subtotal', InvoiceMath::fmtAmount(1000 + $metal + 250))
+            ->assertSet('data.items.a.vat', '50.00');
 
         $component->call('create')->assertHasNoErrors();
         $invoice = DB::table('tbl_invoice')->where('party', $this->party)->orderByDesc('id')->first();
         $this->assertEqualsWithDelta(250, (float) DB::table('tbl_invoice_details')->where('invoice_id', $invoice->id)->value('stone_value'), 0.005);
         $this->assertEqualsWithDelta(250, (float) $invoice->totalstonevalue, 0.005);
-        $this->assertEqualsWithDelta(950 + $metal + 250, (float) $invoice->subtotal, 0.01);
+        $this->assertEqualsWithDelta(1000 + $metal + 250, (float) $invoice->subtotal, 0.01);
     }
 
     public function test_picking_a_barcode_fills_its_stones_at_their_cost_rate(): void

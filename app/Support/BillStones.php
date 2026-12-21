@@ -98,23 +98,6 @@ final class BillStones
     }
 
     /**
-     * The making per gram the STOCK keeps for a bill line: a line's unit making is per gram of its net weight
-     * (WinGold's Making Rate × Net Weight, App\Support\Stones), while every stock report values the making as
-     * unitmaking × GROSS weight (tbl_item_barcode / tbl_item_nonbarcode), so with stones the rate is scaled by
-     * net ÷ gross and the stock's making still adds up to the line's making. Without stones it is the line's rate.
-     */
-    public static function stockUnitMaking(mixed $unitmaking, mixed $gweight, mixed $stoneWeight): float
-    {
-        $unitmaking = InvoiceMath::num($unitmaking);
-        $gross = InvoiceMath::num($gweight);
-        if (InvoiceMath::num($stoneWeight) <= 0 || $gross <= 0) {
-            return $unitmaking;
-        }
-
-        return $unitmaking * Stones::netWeight($gross, $stoneWeight) / $gross;
-    }
-
-    /**
      * tbl_item_barcode columns of a piece: its pure weight from the net weight, its stones and their cost.
      *
      * @return array{pweight: float, stone_weight: float, stone_value: float}

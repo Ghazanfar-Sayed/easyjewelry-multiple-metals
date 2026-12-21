@@ -2886,8 +2886,8 @@ $(document).ready(function(){
         making = round(subtotal - metal);
         put($subtotal, subtotal);
         put($making, making);
-        // the making per NET gram: gross less the line's stones (App\Support\Stones; 0 on a page without them)
-        var grams = Math.max(0, window.ejNum($row.find('.pgweight').val()) - window.ejNum($row.find('.pstoneweight').val()));
+        // the making per GROSS gram, stones included (App\Support\Stones)
+        var grams = window.ejNum($row.find('.pgweight').val());
         if (grams) {
           put($row.find('.punitmaking'), making / grams);
         }

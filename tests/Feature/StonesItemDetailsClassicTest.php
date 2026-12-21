@@ -22,8 +22,8 @@ use Tests\TestCase;
 /**
  * The WinGold-style "Item Details" pop-up of the Classic bill and invoice lines (partials/item-details-modal): every
  * entry / edit page carries it and a gem button on its line rows, the Stone Rate / Stone Value left the visible table
- * as hidden inputs that still post, and the making is per NET gram (gross − stones): a Classic bill line with stones
- * stores unit making = total making ÷ net weight (ClassicDocumentInput), a Classic invoice line the same (InvoiceMath).
+ * as hidden inputs that still post, and the making is per GROSS gram (stones included): a Classic bill line with stones
+ * stores unit making = total making ÷ gross weight (ClassicDocumentInput), a Classic invoice line the same (InvoiceMath).
  * Rolled back:
  *
  *   APP_ENV=testing vendor/bin/phpunit --no-configuration tests/Feature/StonesItemDetailsClassicTest.php
@@ -109,7 +109,7 @@ class StonesItemDetailsClassicTest extends TestCase
         }
     }
 
-    public function test_the_classic_enterbill_post_stores_the_unit_making_per_net_gram_and_the_stones(): void
+    public function test_the_classic_enterbill_post_stores_the_unit_making_per_gross_gram_and_the_stones(): void
     {
         $billId = $this->postBill();
 
@@ -120,28 +120,28 @@ class StonesItemDetailsClassicTest extends TestCase
         $this->assertEqualsWithDelta(250, (float) $details[0]->stone_value, 0.005);
         $this->assertEqualsWithDelta(87.4, (float) $details[0]->pweight, 0.0005);
         $this->assertEqualsWithDelta($making, (float) $details[0]->totalmaking, 0.005, 'the total making stays as posted');
-        $this->assertEqualsWithDelta(round($making / 95, 2), (float) $details[0]->unitmaking, 0.005, 'unit making = making ÷ the 95 g net (the browser said 999)');
+        $this->assertEqualsWithDelta(round($making / 100, 2), (float) $details[0]->unitmaking, 0.005, 'unit making = making ÷ the 100 g gross (the browser said 999)');
         // a line without stones keeps the unit making the page posted
         $this->assertEqualsWithDelta(7, (float) $details[1]->unitmaking, 0.005);
     }
 
-    public function test_classic_document_input_puts_the_unit_making_per_net_gram_in_the_request(): void
+    public function test_classic_document_input_puts_the_unit_making_per_gross_gram_in_the_request(): void
     {
         $request = Request::create('/enterbill', 'POST', [
             'billtype' => HedgeFixing::FIX, 'billhedgetype' => HedgeFixing::WITHOUT, 'billtax' => 1, 'exchangerateenterbill' => 1,
             'item_id' => [$this->item['gold'], $this->item['gold']], 'productpurity' => [0.92, 0.92],
-            'productgweight' => ['1,000', 10], 'productpweight' => [0, 9.2], 'producttotalmaking' => ['9,800', 100], 'productunitmaking' => [9.8, 10],
+            'productgweight' => ['1,000', 10], 'productpweight' => [0, 9.2], 'producttotalmaking' => ['10,000', 100], 'productunitmaking' => [999, 10],
             'productstoneweight' => [20, 0], 'productstonerate' => [10, 0], 'productsubtotal' => [50000, 1000], 'productvat' => [0, 0], 'producttotal' => [0, 0],
         ]);
 
         ClassicDocumentInput::normalize($request, 'bill', 'exchangerateenterbill');
 
         $this->assertSame(['10', '10'], array_map(fn ($value) => (string) (float) $value, $request->input('productunitmaking')),
-            '9,800 ÷ (1,000 − 20) g net = 10 per net gram; the stone-free line keeps its 10');
+            '10,000 ÷ 1,000 g gross = 10 per gram, stones included; the stone-free line keeps its 10');
         $this->assertEqualsWithDelta(980 * 0.92, (float) $request->input('productpweight')[0], 0.0005);
     }
 
-    public function test_a_classic_invoice_with_stones_stores_the_unit_making_per_net_gram(): void
+    public function test_a_classic_invoice_with_stones_stores_the_unit_making_per_gross_gram(): void
     {
         $metal = InvoiceMath::amount(InvoiceMath::retailMetalValue(95, self::OUNCE, 1));
         $party = $this->row('tbl_party', ['party_name' => 'SID Customer '.uniqid(), 'type' => 1, 'contact_number' => 'SID-'.uniqid(), 'currency' => 1,
@@ -156,7 +156,7 @@ class StonesItemDetailsClassicTest extends TestCase
         $this->assertEqualsWithDelta(50, (float) $line->stone_rate, 0.000001);
         $this->assertEqualsWithDelta(250, (float) $line->stone_value, 0.005);
         $this->assertEqualsWithDelta(500, (float) $line->totalmaking, 0.005);
-        $this->assertEqualsWithDelta(round(500 / 95, 2), (float) $line->unitmaking, 0.005, 'unit making = making ÷ the 95 g net');
+        $this->assertEqualsWithDelta(round(500 / 100, 2), (float) $line->unitmaking, 0.005, 'unit making = making ÷ the 100 g gross');
     }
 
     // ------------------------------------------------------------------ helpers

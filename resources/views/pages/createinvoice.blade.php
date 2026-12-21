@@ -1030,9 +1030,9 @@ $(document).ready (function (){
                         AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.pstonevalue').set(stonevalue);
 
                         var totalmaking = Number(tbody.find(".psubtotal").val().replace(/,/g,'')) - Number(metalvalue) - stonevalue;
-                        // the making per NET gram: total making ÷ (gross − stones), like WinGold (App\Support\Stones)
-                        var netweight = Math.max(0, window.ejNum(tbody.find(".pgweight").val()) - window.ejNum(tbody.find(".pstoneweight").val()));
-                        var unitmaking = netweight > 0 ? totalmaking / netweight : 0;
+                        // the making per GROSS gram: the grams of the stones carry making too (App\Support\Stones)
+                        var grossweight = window.ejNum(tbody.find(".pgweight").val());
+                        var unitmaking = grossweight > 0 ? totalmaking / grossweight : 0;
 
                         AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.punitmaking').set(unitmaking);
                         AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.ptotalmaking').set(totalmaking);

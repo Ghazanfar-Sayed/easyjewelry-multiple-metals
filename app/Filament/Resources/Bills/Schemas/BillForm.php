@@ -537,7 +537,7 @@ class BillForm
                     ->live(onBlur: true)
                     ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant) {
                         if ($variant === BillMath::WHOLESALE) {
-                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), Stones::netWeight($get('gweight'), $get('stone_weight'))));
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), $get('gweight')));
                         }
                         self::recomputeLine($get, $set, $variant, $operation);
                         self::syncPieces($get, $set);
@@ -565,8 +565,8 @@ class BillForm
                     })
                     ->afterStateUpdated(function (Get $get, Set $set, string $operation) use ($variant) {
                         if ($variant === BillMath::WHOLESALE) {
-                            // the making per gram is on the net weight (App\Support\Stones)
-                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), Stones::netWeight($get('gweight'), $get('stone_weight'))));
+                            // the making per gram is on the gross weight, stones included (App\Support\Stones)
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($get('unitmaking'), $get('gweight')));
                         }
                         self::recomputeLine($get, $set, $variant, $operation);
                         self::syncPieces($get, $set);
@@ -597,7 +597,7 @@ class BillForm
                         ->required()
                         ->live(onBlur: true)
                         ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant) {
-                            $set('totalmaking', BillMath::wholesaleTotalMaking($state, Stones::netWeight($get('gweight'), $get('stone_weight'))));
+                            $set('totalmaking', BillMath::wholesaleTotalMaking($state, $get('gweight')));
                             self::recomputeLine($get, $set, $variant, $operation);
                         })
                     : Hidden::make('unitmaking')->dehydrated(),
@@ -612,7 +612,7 @@ class BillForm
                     ->live(onBlur: $wholesale)
                     ->afterStateUpdated(function ($state, Get $get, Set $set, string $operation) use ($variant, $wholesale) {
                         if ($wholesale) {
-                            $set('unitmaking', BillMath::wholesaleUnitMaking($state, Stones::netWeight($get('gweight'), $get('stone_weight'))));
+                            $set('unitmaking', BillMath::wholesaleUnitMaking($state, $get('gweight')));
                             self::recomputeLine($get, $set, $variant, $operation);
                         }
                     }),
@@ -984,7 +984,7 @@ class BillForm
 
     /**
      * One line through the bill's maths as its own inputs do it ($trigger = the field typed): on a wholesale line the
-     * gross weight, stones or unit making set the making (unit making × net weight), the making sets the unit making;
+     * gross weight, stones or unit making set the making (unit making × gross weight), the making sets the unit making;
      * a retail line's typed total solves its subtotal.
      *
      * @param  array<string, mixed>  $line
@@ -994,7 +994,7 @@ class BillForm
     public static function itemDetailsLine(array $line, array $header, string $variant, string $operation, ?string $trigger): array
     {
         if ($variant === BillMath::WHOLESALE && in_array($trigger, ['gweight', 'stone_weight', 'unitmaking'], true)) {
-            $line['totalmaking'] = BillMath::wholesaleTotalMaking($line['unitmaking'] ?? 0, Stones::netWeight($line['gweight'] ?? 0, $line['stone_weight'] ?? 0));
+            $line['totalmaking'] = BillMath::wholesaleTotalMaking($line['unitmaking'] ?? 0, $line['gweight'] ?? 0);
         }
 
         return self::computeLine($line, $header, $variant, self::dividesMetalByExchangeRate($variant, $operation), $trigger === 'total' ? 'total' : null);

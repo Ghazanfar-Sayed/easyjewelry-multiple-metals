@@ -285,7 +285,7 @@ final class ItemDetailsAction
 
             $cell($gross, 1, 1),
             $cell($input('unitmaking', 'Making Rate', $makingCurrency.'/g')
-                ->helperText('Per gram of the net weight'), 1, 2),
+                ->helperText('Per gram of the gross weight, stones included'), 1, 2),
             $cell($input('totalmaking', 'Making Value', $makingCurrency), 1, 3),
             $cell(TextInput::make('making_vat')->label('Tax @ '.self::percent($rate).' %')->suffix($currency)->readOnly(), 1, 4),
 

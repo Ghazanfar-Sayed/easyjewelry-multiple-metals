@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Filament\Support\BillMath;
 use App\Filament\Support\InvoiceMath;
 use App\Filament\Support\KaratPricing;
-use App\Support\BillStones;
 use App\Support\HedgeFixing;
 use App\Support\MakingVat;
 use App\Support\NoGoldValue;
@@ -66,7 +65,7 @@ class StonesMathTest extends TestCase
         $this->assertEqualsWithDelta($pure, $line['pweight'], 0.001);
         $this->assertEqualsWithDelta(200.0, $line['stone_value'], 0.001);
         $this->assertEqualsWithDelta(30000 - $metal - 200, $line['totalmaking'], 0.011);
-        $this->assertEqualsWithDelta((30000 - $metal - 200) / (self::GROSS - self::STONE_WEIGHT), $line['unitmaking'], 0.011, 'unit making = making ÷ net weight (WinGold)');
+        $this->assertEqualsWithDelta((30000 - $metal - 200) / self::GROSS, $line['unitmaking'], 0.011, 'unit making = making ÷ gross weight');
         $this->assertEqualsWithDelta((30000 - 200) * $rate / 100, $line['vat'], 0.011);
         $this->assertEqualsWithDelta(30000 + (30000 - 200) * $rate / 100, $line['total'], 0.011);
     }
@@ -102,14 +101,18 @@ class StonesMathTest extends TestCase
         $this->assertEqualsWithDelta(100.0, $line['stone_value'], 0.001);
         $this->assertEqualsWithDelta((1000 + $metal + 200) / 2, $line['subtotal'], 0.011);
         $this->assertEqualsWithDelta(($line['subtotal'] - 100) * $rate / 100, $line['vat'], 0.011);
-        $this->assertEqualsWithDelta(1000 / (self::GROSS - self::STONE_WEIGHT), $line['unitmaking'], 0.006, 'unit making = making ÷ net weight (WinGold)');
+        $this->assertEqualsWithDelta(1000 / self::GROSS, $line['unitmaking'], 0.006, 'unit making = making ÷ gross weight');
     }
 
-    public function test_the_stock_keeps_its_making_per_gross_gram(): void
+    public function test_the_stones_never_lower_the_making(): void
     {
-        // 10 / net g on 95 net g = 950 of making; the stock values making as rate × GROSS grams: 9.5 × 100 = 950
-        $this->assertEqualsWithDelta(9.5, BillStones::stockUnitMaking(10, 100, 5), 1e-9);
-        $this->assertEqualsWithDelta(10.0, BillStones::stockUnitMaking(10, 100, 0), 1e-9, 'no stones: the line rate');
+        // the user's case (2026-12-21): 100 g gross with 50 g of stones at a making of 10 / g = 1,000, not 500; the
+        // gold stays on the 50 g net
+        $line = $this->line(['gweight' => 100, 'stone_weight' => 50, 'stone_rate' => 0, 'purity' => 1, 'unitmaking' => 10]);
+        $invoice = InvoiceMath::recomputeLine($line, $this->invoiceHeader(), InvoiceMath::WHOLESALE);
+
+        $this->assertEqualsWithDelta(1000.0, InvoiceMath::num($invoice['totalmaking']), 0.001);
+        $this->assertEqualsWithDelta(50.0, InvoiceMath::num($invoice['pweight']), 0.001);
     }
 
     public function test_bill_totals_carry_the_stone_weight_and_value(): void
@@ -155,8 +158,8 @@ class StonesMathTest extends TestCase
         $wholesale = InvoiceMath::recomputeLine($this->line(['unitmaking' => 10]), $this->invoiceHeader(['exchangerate' => 2, 'metalexchangerate' => 3.6725]), InvoiceMath::WHOLESALE);
         $metal = InvoiceMath::wholesaleMetalValue((self::GROSS - self::STONE_WEIGHT) * self::PURITY, self::OZ_RATE, 3.6725);
         $this->assertEqualsWithDelta(100.0, InvoiceMath::num($wholesale['stone_value']), 0.001);
-        // making 10 / g on the NET grams (WinGold's Making Rate × Net Weight)
-        $making = 10 * (self::GROSS - self::STONE_WEIGHT);
+        // making 10 / g on the GROSS grams, stones included
+        $making = 10 * self::GROSS;
         $this->assertEqualsWithDelta($making, InvoiceMath::num($wholesale['totalmaking']), 0.011);
         $this->assertEqualsWithDelta(($making + $metal + 200) / 2, InvoiceMath::num($wholesale['subtotal']), 0.011);
         $this->assertEqualsWithDelta($making / 2 * $rate / 100, InvoiceMath::num($wholesale['vat']), 0.011);

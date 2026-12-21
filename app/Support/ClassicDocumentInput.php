@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Log;
  *    Stones on a bill (App\Support\Stones): their value (stone weight × stone rate ÷ exchange rate) is worked
  *    out again and put in productstonevalue[], a line taxed on its subtotal is taxed on subtotal − stones,
  *    and a line with stones gets its pure weight from the net weight (gross − stones) and its unit making per
- *    net gram (total making ÷ net weight, like WinGold).
+ *    GROSS gram (total making ÷ gross weight).
  */
 class ClassicDocumentInput
 {
@@ -192,8 +192,8 @@ class ClassicDocumentInput
     /**
      * A bill's stone fields for the request (App\Support\Stones): each line's stone weight, rate and the value
      * worked out on the server (MakingVat::requestLines() reads it), the pure weight of a line with stones from
-     * its net weight (gross − stones), its unit making per NET gram (the posted total making ÷ the net weight,
-     * like WinGold; the total making stays as posted), and the header totals totalstoneweight / totalstonevalue.
+     * its net weight (gross − stones), its unit making per GROSS gram (the posted total making ÷ the gross
+     * weight; the total making stays as posted), and the header totals totalstoneweight / totalstonevalue.
      *
      * @param  list<array{stone_weight: float, stone_rate: float, stone_value: float}>  $stones
      * @return array<string, mixed>
@@ -214,9 +214,9 @@ class ClassicDocumentInput
             $unitMakings = array_values((array) $request->input('productunitmaking', []));
             foreach ($stones as $i => $line) {
                 if ($line['stone_weight'] > 0) {
-                    $net = Stones::netWeight($gross[$i] ?? 0, $line['stone_weight']);
-                    $pure[$i] = (string) InvoiceMath::weight($net * InvoiceMath::num($purity[$i] ?? 0));
-                    $unitMakings[$i] = (string) ($net > 0 ? InvoiceMath::amount(InvoiceMath::num($makings[$i] ?? 0) / $net) : 0.0);
+                    $grams = InvoiceMath::num($gross[$i] ?? 0);
+                    $pure[$i] = (string) InvoiceMath::weight(Stones::netWeight($grams, $line['stone_weight']) * InvoiceMath::num($purity[$i] ?? 0));
+                    $unitMakings[$i] = (string) ($grams > 0 ? InvoiceMath::amount(InvoiceMath::num($makings[$i] ?? 0) / $grams) : 0.0);
                 }
             }
             $fields['productpweight'] = $pure;

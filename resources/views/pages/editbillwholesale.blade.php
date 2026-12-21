@@ -696,8 +696,8 @@ $.ajax({
                   var tbody = $(this).parent().parent().parent();
                   var rowcount = tbody.find(".pid").attr("id");
 
-                  // the making per NET gram: unit making × (gross − stones), like WinGold (App\Support\Stones)
-                      var val = window.ejNum(tbody.find('.punitmaking').val()) * Math.max(0, window.ejNum(tbody.find(".pgweight").val()) - window.ejNum(tbody.find(".pstoneweight").val()));
+                  // the making per GROSS gram: the grams of the stones carry making too (App\Support\Stones)
+                      var val = window.ejNum(tbody.find('.punitmaking').val()) * window.ejNum(tbody.find(".pgweight").val());
 
                   AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.ptotalmaking').set(val);
 
@@ -708,8 +708,8 @@ $.ajax({
                   var tbody = $(this).parent().parent().parent();
                   var rowcount = tbody.find(".pid").attr("id");
 
-                  var netweight = Math.max(0, window.ejNum(tbody.find(".pgweight").val()) - window.ejNum(tbody.find(".pstoneweight").val()));   // per NET gram (gross − stones)
-                      var val = netweight > 0 ? window.ejNum(tbody.find('.ptotalmaking').val()) / netweight : 0;
+                  var grossweight = window.ejNum(tbody.find(".pgweight").val());
+                      var val = grossweight > 0 ? window.ejNum(tbody.find('.ptotalmaking').val()) / grossweight : 0;
 
                   AutoNumeric.getAutoNumericElement('.autonumericamountrow'+rowcount+'.punitmaking').set(val);
 

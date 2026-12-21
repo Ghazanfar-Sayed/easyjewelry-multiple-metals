@@ -31,7 +31,7 @@ use Tests\TestCase;
 /**
  * The panel's "Item Details" pop-up of bill and invoice lines (App\Filament\Support\ItemDetailsAction), like WinGold's:
  * it shows the line, recomputes it through the line's own maths as the user types (stones off the gross weight, the
- * making per NET gram, VAT never on the stones), writes it back on Save (Close leaves the line as it was), moves to the
+ * making per GROSS gram, VAT never on the stones), writes it back on Save (Close leaves the line as it was), moves to the
  * next line, and opens by itself when an item is entered (bills: any; invoices: a non-barcode item, never a barcode).
  *
  * Runs against the development MySQL database (.env) inside a transaction that is always rolled back:
@@ -157,8 +157,8 @@ class StonesItemDetailsFilamentTest extends TestCase
             ->assertSet(self::MODAL.'net_weight', '95.000')
             ->assertSet(self::MODAL.'pweight', 87.4)
             ->assertSet(self::MODAL.'totalmaking', $making)
-            // the making per gram of the NET weight (WinGold's Making Value = Making Rate × Net Weight)
-            ->assertSet(self::MODAL.'unitmaking', round($making / 95, 2))
+            // the making per gram of the GROSS weight, stones included
+            ->assertSet(self::MODAL.'unitmaking', round($making / 100, 2))
             ->assertSet(self::MODAL.'vat', round((20000 - 250) * 0.05, 2))
             ->assertSet(self::MODAL.'making_vat', InvoiceMath::fmtAmount($making * 0.05))
             ->assertSet(self::MODAL.'stone_vat', '0.00')
@@ -173,7 +173,7 @@ class StonesItemDetailsFilamentTest extends TestCase
             ->assertSet('data.details.a.stone_value', 250.0)
             ->assertSet('data.details.a.pweight', 87.4)
             ->assertSet('data.details.a.totalmaking', $making)
-            ->assertSet('data.details.a.unitmaking', round($making / 95, 2))
+            ->assertSet('data.details.a.unitmaking', round($making / 100, 2))
             ->assertSet('data.details.a.vat', round((20000 - 250) * 0.05, 2))
             // the totals follow the line; Stone Wt shows its net weight and stone value
             ->assertSee('Total Stone Value')->assertSee('Net Wt 95.000 g · Stones 250.00');
@@ -187,7 +187,7 @@ class StonesItemDetailsFilamentTest extends TestCase
         $this->assertEqualsWithDelta($making, (float) $detail->totalmaking, 0.005);
     }
 
-    public function test_a_wholesale_bill_line_takes_its_making_rate_per_net_gram_in_the_pop_up(): void
+    public function test_a_wholesale_bill_line_takes_its_making_rate_per_gross_gram_in_the_pop_up(): void
     {
         $component = $this->bill(CreateBillWholesale::class)
             ->set('data.details', ['a' => ['unitmaking' => 0, 'totalmaking' => 0] + $this->billLine(0)]);
@@ -196,17 +196,19 @@ class StonesItemDetailsFilamentTest extends TestCase
             ->set(self::MODAL.'stone_weight', 5)
             ->set(self::MODAL.'stone_rate', 50)
             ->set(self::MODAL.'unitmaking', 10)
-            // 10 / g on the NET 95 g
-            ->assertSet(self::MODAL.'totalmaking', 950.0)
-            ->set(self::MODAL.'gweight', 105)
-            // 10 / g on the NET 100 g
+            // 10 / g on the GROSS 100 g: the stones do not lower the making, however heavy (user, 2026-12-21)
             ->assertSet(self::MODAL.'totalmaking', 1000.0)
-            ->set(self::MODAL.'totalmaking', 1500)
+            ->set(self::MODAL.'stone_weight', 50)
+            ->assertSet(self::MODAL.'totalmaking', 1000.0)
+            ->set(self::MODAL.'stone_weight', 5)
+            ->set(self::MODAL.'gweight', 105)
+            ->assertSet(self::MODAL.'totalmaking', 1050.0)
+            ->set(self::MODAL.'totalmaking', 1575)
             ->assertSet(self::MODAL.'unitmaking', 15.0)
             ->callMountedAction()->assertHasNoActionErrors();
 
         $component->assertSet('data.details.a.gweight', 105)
-            ->assertSet('data.details.a.totalmaking', 1500.0)
+            ->assertSet('data.details.a.totalmaking', 1575.0)
             ->assertSet('data.details.a.unitmaking', 15.0)
             ->assertSet('data.details.a.stone_value', 250.0)
             ->assertSet('data.details.a.pweight', round(100 * 0.92, 3));
@@ -264,7 +266,7 @@ class StonesItemDetailsFilamentTest extends TestCase
         $component->assertSet(self::MODAL.'stone_value', '250.00')
             ->assertSet(self::MODAL.'pweight', '87.400')
             ->assertSet(self::MODAL.'totalmaking', InvoiceMath::fmtAmount($making))
-            ->assertSet(self::MODAL.'unitmaking', InvoiceMath::fmtAmount($making / 95))
+            ->assertSet(self::MODAL.'unitmaking', InvoiceMath::fmtAmount($making / 100))
             ->assertSet(self::MODAL.'vat', InvoiceMath::fmtAmount((20000 - 250) * 0.05));
 
         // the total typed: the subtotal is solved from it (the stones untaxed)
@@ -290,7 +292,7 @@ class StonesItemDetailsFilamentTest extends TestCase
         $this->assertEqualsWithDelta(250, (float) $invoice->totalstonevalue, 0.005);
     }
 
-    public function test_a_wholesale_invoice_line_takes_its_making_per_net_gram(): void
+    public function test_a_wholesale_invoice_line_takes_its_making_per_gross_gram(): void
     {
         $component = $this->invoice(CreateInvoiceWholesale::class)
             ->set('data.items', ['a' => ['unitmaking' => '0.00', 'quantity' => 0] + $this->invoiceLine(0)]);
@@ -299,9 +301,9 @@ class StonesItemDetailsFilamentTest extends TestCase
             ->set(self::MODAL.'stone_weight', '5')
             ->set(self::MODAL.'stone_rate', '50')
             ->set(self::MODAL.'unitmaking', '10')
-            ->assertSet(self::MODAL.'totalmaking', '950.00')
-            ->assertSet(self::MODAL.'making_vat', '47.50')
-            ->assertSet(self::MODAL.'vat', '47.50');
+            ->assertSet(self::MODAL.'totalmaking', '1000.00')
+            ->assertSet(self::MODAL.'making_vat', '50.00')
+            ->assertSet(self::MODAL.'vat', '50.00');
         // the making is typed in the base currency; the wholesale invoice has no quantity per line
         $html = $component->instance()->getSchema('mountedActionSchema0')->toHtml();
         $this->assertStringContainsString('Tax @ 5 %', $html);
@@ -309,9 +311,9 @@ class StonesItemDetailsFilamentTest extends TestCase
         $component->callMountedAction()->assertHasNoActionErrors();
 
         $metal = InvoiceMath::wholesaleMetalValue(87.4, self::OUNCE, self::METAL_EXCHANGE_RATE);
-        $component->assertSet('data.items.a.totalmaking', '950.00')
+        $component->assertSet('data.items.a.totalmaking', '1000.00')
             ->assertSet('data.items.a.unitmaking', '10.00')
-            ->assertSet('data.items.a.subtotal', InvoiceMath::fmtAmount(950 + $metal + 250));
+            ->assertSet('data.items.a.subtotal', InvoiceMath::fmtAmount(1000 + $metal + 250));
     }
 
     public function test_a_non_barcode_pick_opens_the_pop_up_and_a_barcode_pick_does_not(): void

@@ -53,7 +53,7 @@ use App\Support\TaxCodeOverride;
  *   retail       totalmaking = subtotal − metalvalue − stone_value ; vat = (subtotal − stone_value) × vat%
  *                (typing total: subtotal = (total + vat% × stone_value) / (1 + vat%))
  *   wholesale    subtotal = (totalmaking + metalvalue + stone_weight × stone_rate) / exchangerate (VAT on the making)
- *   making       per gram of the NET weight (WinGold's Making Value = Making Rate × Net Weight)
+ *   making       per gram of the GROSS weight, the grams of the stones included (user, 2026-12-21)
  *
  * Metal rate conversion (both pages): metalgrate = (metalozrate / grams_per_ounce) ×
  * metalexchangerate and the reverse, with the plain 31.1035 (cfg('grams_per_ounce')):
@@ -347,7 +347,7 @@ class InvoiceMath
         // PORT-ERA ADDITION (Edit Invoice): unit making typed on a retail-maths line — the subtotal becomes the
         // line's metal value + unit making × gross weight, and the line goes on from that subtotal
         if ($mode === self::RETAIL && $trigger === 'unitmaking') {
-            $making = self::wholesaleTotalMaking($row['unitmaking'] ?? 0, Stones::netWeight($row['gweight'] ?? 0, $row['stone_weight'] ?? 0));
+            $making = self::wholesaleTotalMaking($row['unitmaking'] ?? 0, $row['gweight'] ?? 0);
             $priced = self::recomputeLine($row, $header, self::RETAIL);
             // the metal and the stones of the line (subtotal − making), the making typed on top
             $metalvalue = self::num($priced['subtotal']) - self::num($priced['totalmaking']);
@@ -370,16 +370,14 @@ class InvoiceMath
         $pweight = $keepStoredPweight
             ? self::weight($row['pweight'])
             : self::pureWeight(Stones::netWeight($row['gweight'] ?? 0, $stones['stone_weight']), $row['purity'] ?? 0);
-        // the making per gram is on the gold's own grams too (WinGold's Making Value = Making Rate × Net Weight)
-        $net = Stones::netWeight($row['gweight'] ?? 0, $stones['stone_weight']);
 
         if ($mode === self::WHOLESALE) {
             if ($trigger === 'totalmaking') {
                 $totalmaking = self::amount($row['totalmaking'] ?? 0);
-                $unitmaking = self::wholesaleUnitMaking($totalmaking, $net);
+                $unitmaking = self::wholesaleUnitMaking($totalmaking, $row['gweight'] ?? 0);
             } else {
                 $unitmaking = self::amount($row['unitmaking'] ?? 0);
-                $totalmaking = self::wholesaleTotalMaking($unitmaking, $net);
+                $totalmaking = self::wholesaleTotalMaking($unitmaking, $row['gweight'] ?? 0);
             }
 
             // the wholesale page's own formula does not divide by the party's exchange rate,
@@ -395,7 +393,7 @@ class InvoiceMath
             $subtotal = $trigger === 'total'
                 ? self::amount((self::num($row['total'] ?? 0) + $vatPercent / 100 * ($metalvalue + $stoneValue)) / (1 + $vatPercent / 100))
                 : self::amount($row['subtotal'] ?? 0);
-            [$unitmaking, $totalmaking] = self::retailMaking($subtotal, $pweight, $net, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $metalvalue, $stoneValue);
+            [$unitmaking, $totalmaking] = self::retailMaking($subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1, $metalvalue, $stoneValue);
             $vat = self::amount($totalmaking * ($vatPercent / 100));
             $total = self::amount($subtotal + $vat);
         } else {
@@ -404,7 +402,7 @@ class InvoiceMath
                 : self::amountsFromSubtotal($row['subtotal'] ?? 0, $vatPercent, $stoneValue);
 
             [$unitmaking, $totalmaking] = self::retailMaking(
-                $subtotal, $pweight, $net, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1,
+                $subtotal, $pweight, $row['gweight'] ?? 0, $header['metalozrate'] ?? 0, $header['exchangerate'] ?? 1,
                 self::lineMetalValue($row, $header, $header['exchangerate'] ?? 1, $pweight), $stoneValue
             );
         }

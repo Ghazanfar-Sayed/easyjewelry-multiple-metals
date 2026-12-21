@@ -20,8 +20,8 @@ use Illuminate\Http\Request;
  *   wholesale      subtotal = (making + metal value + stone value in the base currency) / exchange rate
  *   VAT            never on the stones (user's choice 2026-12-19): a Fix W/O Hedge line is taxed on
  *                  subtotal − stone value, a hedged / Unfix line on its making only, as before
- *   unit making    making ÷ NET weight, as WinGold's Item Details (Making Value = Making Rate × Net Weight); the
- *                  stock keeps its making per GROSS gram (BillStones::stockUnitMaking()), the reports' house rule
+ *   unit making    making ÷ GROSS weight: the grams of the stones carry making too, the stones never lower the
+ *                  making (user, 2026-12-21; WinGold takes the net weight); the stock keeps the same rate
  *
  * Header: totalstoneweight / totalstonevalue = Σ of the lines. The header totalmaking (App\Support\MakingVat)
  * is "the money part of the document": making + VAT on the making + the stone value. An Unfix party pays the
