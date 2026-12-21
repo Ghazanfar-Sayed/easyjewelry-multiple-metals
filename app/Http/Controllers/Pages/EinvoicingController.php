@@ -48,6 +48,7 @@ class EinvoicingController extends PageController
         }
 
         $rows = $query->paginate(self::PER_PAGE)->withQueryString();
+        EInvoiceUi::loadItems($rows);
 
         return view('pages.einvoicing', [
             'input' => $input,

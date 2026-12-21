@@ -270,6 +270,92 @@ class EInvoiceUi
         return $memo[$key];
     }
 
+    // ---- what the document is for: the register's Description ----------------------------------------------
+
+    /** The Description column names at most this many different items of a document, then "+ n more". */
+    public const ITEMS_SHOWN = 3;
+
+    /**
+     * A document's items for the Description column: lines of the same description together, with their gross
+     * weight in grams ("21K Gold Bangle", 125.5). A line without a description of its own takes its item's. An
+     * expense has its memo and no weight (null).
+     *
+     * @return list<array{description: string, gweight: ?float}>
+     */
+    public static function items(string $type, int $id): array
+    {
+        self::loadItems([(object) ['doc_type' => $type, 'doc_id' => $id]]);
+
+        return self::itemsMemo()[$type.':'.$id];
+    }
+
+    /** Reads the items of all these register rows at once (one query a type), for items(). */
+    public static function loadItems(iterable $rows): void
+    {
+        $memo = self::itemsMemo();
+        $ids = [];
+        foreach ($rows as $row) {
+            if (! $memo->offsetExists($row->doc_type.':'.(int) $row->doc_id)) {
+                $ids[$row->doc_type][] = (int) $row->doc_id;
+            }
+        }
+
+        foreach ($ids as $type => $all) {
+            [, $lines, $key] = PostedDocument::TYPES[$type];
+            foreach (array_chunk($all, 1000) as $chunk) {
+                $query = DB::table($lines.' as l')->whereIn('l.'.$key, $chunk)->orderBy('l.id');
+                $found = $type === PostedDocument::EXPENSE
+                    ? $query->get(['l.'.$key.' as doc', 'l.memo as description', DB::raw('null as gweight')])
+                    : $query->leftJoin('tbl_item as i', 'i.id', '=', 'l.item_id')->get(['l.'.$key.' as doc', 'l.gweight',
+                        DB::raw("coalesce(nullif(trim(l.description), ''), nullif(trim(i.description), ''), i.item_code, '') as description")]);
+
+                $items = array_fill_keys($chunk, []);
+                foreach ($found as $line) {
+                    $description = trim((string) preg_replace('/\s+/u', ' ', (string) $line->description));
+                    $same = mb_strtolower($description);
+                    if ($description === '' && (float) $line->gweight === 0.0) {
+                        continue;
+                    }
+                    $items[$line->doc][$same] ??= ['description' => $description, 'gweight' => null];
+                    if ($line->gweight !== null) {
+                        $items[$line->doc][$same]['gweight'] += (float) $line->gweight;
+                    }
+                }
+                foreach ($items as $doc => $list) {
+                    $memo[$type.':'.$doc] = array_values($list);
+                }
+            }
+        }
+    }
+
+    private static function itemsMemo(): ArrayObject
+    {
+        if (! app()->bound(self::class.'.items')) {
+            app()->instance(self::class.'.items', new ArrayObject);
+        }
+
+        return app(self::class.'.items');
+    }
+
+    /**
+     * items() as text, one an item: "21K Gold Bangle · 125.500 g"; with $limit the rest is "+ 2 more".
+     *
+     * @return list<string>
+     */
+    public static function itemTexts(string $type, int $id, ?int $limit = null): array
+    {
+        $texts = array_map(function (array $item): string {
+            $weight = round((float) $item['gweight'], (int) cfg('weight_accuracy')) != 0
+                ? number_format($item['gweight'], (int) cfg('weight_accuracy')).' g' : '';
+
+            return implode(' · ', array_filter([$item['description'], $weight], fn (string $part): bool => $part !== ''));
+        }, self::items($type, $id));
+
+        return $limit === null || count($texts) <= $limit
+            ? $texts
+            : [...array_slice($texts, 0, $limit), '+ '.(count($texts) - $limit).' more'];
+    }
+
     // ---- links -------------------------------------------------------------------------------------
 
     /** The document's view page in the Classic UI or the panel. */

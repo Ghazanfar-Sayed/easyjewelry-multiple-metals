@@ -227,6 +227,16 @@ class EInvoicing extends Page implements HasTable
                     ->weight(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes()) && (int) $record->days_left <= PostedDocument::DUE_SOON_DAYS ? FontWeight::Bold : null),
                 TextColumn::make('party_name')->label('Party')->wrap()->sortable()
                     ->description(fn (Model $record) => ($record->party_trn ?? '') !== '' ? 'TRN '.$record->party_trn : null),
+                // what it is for: the items with their gross weight, an expense's memo
+                TextColumn::make('description')->label('Description')->wrap()->listWithLineBreaks()
+                    ->extraCellAttributes(['style' => 'min-width: 14rem'])
+                    ->state(function (Model $record, self $livewire): array {
+                        EInvoiceUi::loadItems($livewire->getTableRecords());
+
+                        return EInvoiceUi::itemTexts($record->doc_type, (int) $record->doc_id, EInvoiceUi::ITEMS_SHOWN);
+                    })
+                    ->tooltip(fn (Model $record): ?string => count($all = EInvoiceUi::itemTexts($record->doc_type, (int) $record->doc_id)) > EInvoiceUi::ITEMS_SHOWN
+                        ? implode("\n", $all) : null),
                 TextColumn::make('net')->label('Net')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
                 // part of Net: the gold is usually VAT-free, so the VAT is worked out on this
                 TextColumn::make('making')->label('Making')->alignEnd()->sortable()

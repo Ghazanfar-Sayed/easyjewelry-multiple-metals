@@ -209,6 +209,39 @@ class EInvoiceExportTest extends TestCase
             ->sortTable('making')->assertOk();
     }
 
+    public function test_the_description_column_names_the_items_with_their_gross_weight(): void
+    {
+        DB::table('tbl_config')->where('id', 1)->update(['weight_accuracy' => 3]);
+        $this->refreshCaches();
+        $line = fn (int $invoice, string $description, float $grams): int => $this->row('tbl_invoice_details', ['invoice_id' => $invoice, 'item_id' => $this->item,
+            'description' => $description, 'quantity' => 1, 'gweight' => $grams, 'vat_code' => 'SR', 'vat_rate' => 5, 'branch' => 1]);
+
+        $grouped = $this->invoice(); // "Loose gold 10 g", 10 g
+        $line($grouped, "21K Gold Jewelry\r\n", 100.25);
+        $line($grouped, '21k gold  jewelry', 25.25); // the same item, typed differently
+        $line($grouped, '', 5); // no description of its own: the item's, "Loose gold"
+        $many = $this->invoice();
+        foreach (['Ring', 'Chain', 'Bangle', 'Pendant'] as $description) {
+            $line($many, $description, 1);
+        }
+        $expense = $this->row('tbl_expense_main', ['taxtype' => 1, 'date' => date('Y-m-d'), 'party' => $this->customer, 'currency' => 1, 'exchangerate' => 1,
+            'memo' => 'Rent', 'subtotal' => 100, 'vat' => 5, 'total' => 105, 'branch' => 1, 'expense_account' => 1, 'closeschemedetailsidpaid' => 0]);
+        $this->row('tbl_expense', ['expense_id' => $expense, 'taxtype' => 1, 'date' => date('Y-m-d'), 'party' => $this->customer, 'currency' => 1, 'exchangerate' => 1,
+            'bank_account' => 1, 'expense_account' => 1, 'memo' => 'Shop rent', 'subtotal' => 100, 'vat' => 5, 'total' => 105, 'vat_code' => 'SR', 'vat_rate' => 5, 'closeschemedetailsidpaid' => 0]);
+
+        $rows = array_column($this->csvRows($this->classic('/einvoicing?export=csv&party='.$this->customer)), null, 'Number');
+        $shown = fn (string $type, int $id): array => [$rows[$this->number($type, $id)]['Description'], $rows[$this->number($type, $id)]['Gross weight (g)']];
+        $this->assertSame(['Loose gold 10 g · 10.000 g; 21K Gold Jewelry · 125.500 g; Loose gold · 5.000 g', '140.500'], $shown('invoice', $grouped));
+        $this->assertSame(['Loose gold 10 g · 10.000 g; Ring · 1.000 g; Chain · 1.000 g; Bangle · 1.000 g; Pendant · 1.000 g', '14.000'], $shown('invoice', $many), 'the file names every item');
+        $this->assertSame(['Shop rent', ''], $shown('expense', $expense));
+
+        $this->get('/einvoicing?party='.$this->customer)->assertOk()->assertSeeInOrder(['Party', 'Description', 'Net'])
+            ->assertSee('<div>21K Gold Jewelry · 125.500 g</div>', false)->assertSee('<div>+ 2 more</div>', false)->assertSee('<div>Shop rent</div>', false);
+        Livewire::withQueryParams(['party' => $this->customer])->test(EInvoicing::class)
+            ->assertTableColumnStateSet('description', ['Loose gold 10 g · 10.000 g', 'Ring · 1.000 g', 'Chain · 1.000 g', '+ 2 more'], 'invoice-'.$many)
+            ->assertSee('21K Gold Jewelry · 125.500 g')->assertSee('Shop rent');
+    }
+
     public function test_the_register_in_excel_has_real_dates_and_numbers_and_the_trn_as_text(): void
     {
         $this->invoice();
@@ -219,8 +252,8 @@ class EInvoiceExportTest extends TestCase
         $this->assertSame(date('Y-m-d'), ExcelDate::excelToDateTimeObject($sheet->getCell('C6')->getValue())->format('Y-m-d'));
         $this->assertSame(date('d/m/Y'), $sheet->getCell('C6')->getFormattedValue());
         $this->assertSame('100200300400500', $sheet->getCell('G6')->getValue(), 'the TRN is text');
-        $this->assertEqualsWithDelta(1050.0, $sheet->getCell('L6')->getValue(), 0.001);
-        $this->assertSame('1,050.00', $sheet->getCell('L6')->getFormattedValue());
+        $this->assertEqualsWithDelta(1050.0, $sheet->getCell('N6')->getValue(), 0.001);
+        $this->assertSame('1,050.00', $sheet->getCell('N6')->getFormattedValue());
     }
 
     public function test_the_panel_register_exports_the_same_rows_as_the_classic_page_and_logs_it(): void

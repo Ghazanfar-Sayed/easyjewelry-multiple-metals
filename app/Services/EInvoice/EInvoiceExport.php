@@ -39,6 +39,8 @@ class EInvoiceExport
     public static function register(iterable $rows): array
     {
         self::moreTime();
+        $rows = collect($rows);
+        EInvoiceUi::loadItems($rows);
         $branches = DB::table('tbl_branch')->pluck('name', 'id')->all();
 
         $out = [];
@@ -56,6 +58,8 @@ class EInvoiceExport
                 $draft ? (int) $row->days_left : null,
                 self::text($row->party_name),
                 self::text($row->party_trn),
+                self::text(implode('; ', EInvoiceUi::itemTexts($row->doc_type, (int) $row->doc_id))),
+                self::weight(array_sum(array_column(EInvoiceUi::items($row->doc_type, (int) $row->doc_id), 'gweight'))),
                 self::money($row->net),
                 $row->making === null ? null : self::money($row->making),
                 self::money($row->vat),
@@ -81,7 +85,7 @@ class EInvoiceExport
 
         return [
             'title' => self::REGISTER_TITLE,
-            'headers' => ['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Net', 'Making', 'VAT', 'VAT charged', 'Total', 'Branch', 'Status',
+            'headers' => ['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Description', 'Gross weight (g)', 'Net', 'Making', 'VAT', 'VAT charged', 'Total', 'Branch', 'Status',
                 'Posted by', 'Posted at', 'Days late', 'Late reason', 'Sent as', 'Supplier e-invoice', 'FTA', 'To fix before sending'],
             'rows' => $out,
         ];
@@ -212,8 +216,20 @@ class EInvoiceExport
 
     private static function money(mixed $value): ReportCell
     {
-        $decimals = (int) cfg('amount_accuracy');
-        $number = round((float) $value, $decimals);
+        return self::number((float) $value, (int) cfg('amount_accuracy'));
+    }
+
+    /** Grams; empty when the document has none (an expense, a service). */
+    private static function weight(float $grams): ?ReportCell
+    {
+        $decimals = (int) cfg('weight_accuracy');
+
+        return round($grams, $decimals) == 0 ? null : self::number($grams, $decimals);
+    }
+
+    private static function number(float $value, int $decimals): ReportCell
+    {
+        $number = round($value, $decimals);
 
         return new ReportCell(number_format($number, $decimals, '.', ''), $number, '#,##0'.($decimals > 0 ? '.'.str_repeat('0', $decimals) : ''));
     }

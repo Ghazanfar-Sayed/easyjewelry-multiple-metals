@@ -169,6 +169,7 @@
                   <th>Deadline</th>
                   <th>Days left</th>
                   <th>Party</th>
+                  <th>Description</th>
                   <th class="text-right">Net</th>
                   <th class="text-right">Making</th>
                   <th class="text-right">VAT</th>
@@ -186,6 +187,7 @@
                     $draft = \App\Support\EInvoiceUi::isDraft($row);
                     [$pillLabel, $pillStatus, $pillTip] = \App\Support\EInvoiceUi::pill($row);
                     $doc = $draft && $canPost ? \App\Support\EInvoiceUi::confirmDoc($row) : null;
+                    $itemTexts = \App\Support\EInvoiceUi::itemTexts($row->doc_type, (int) $row->doc_id);
                     $edit = $draft ? \App\Support\EInvoiceUi::editUrl($row->doc_type, (int) $row->doc_id) : null;
                   @endphp
                   <tr data-reg-key="{{ $row->reg_key }}">
@@ -199,6 +201,10 @@
                     <td class="{{ $draft && (int) $row->days_left < 0 ? 'text-danger font-weight-bold' : ($draft && (int) $row->days_left <= \App\Support\PostedDocument::DUE_SOON_DAYS ? 'text-warning font-weight-bold' : '') }}">
                       {{ $draft ? \App\Support\EInvoiceUi::daysLeftText((int) $row->days_left) : '—' }}</td>
                     <td class="ejei-wrap">{{ $row->party_name }}@if ($row->party_trn !== '')<div class="ejei-muted">TRN {{ $row->party_trn }}</div>@endif</td>
+                    {{-- what it is for: the items with their gross weight, an expense's memo --}}
+                    <td class="ejei-wrap" style="min-width: 240px" @if (count($itemTexts) > \App\Support\EInvoiceUi::ITEMS_SHOWN) title="{{ implode(' • ', $itemTexts) }}" data-toggle="tooltip" @endif>
+                      @foreach (\App\Support\EInvoiceUi::itemTexts($row->doc_type, (int) $row->doc_id, \App\Support\EInvoiceUi::ITEMS_SHOWN) as $itemText)<div>{{ $itemText }}</div>@endforeach
+                    </td>
                     <td class="text-right">{{ $money($row->net) }}</td>
                     <td class="text-right">{{ $row->making === null ? '—' : $money($row->making) }}</td>
                     <td class="text-right">{{ $money($row->vat) }}@if ($row->vat_base)<div class="ejei-muted">{{ \App\Support\EInvoiceUi::vatBaseText($row->vat_base) }}</div>@endif</td>
@@ -230,7 +236,7 @@
                     </td>
                   </tr>
                 @empty
-                  <tr><td colspan="{{ $canPost ? 16 : 15 }}" class="text-center text-muted py-4">
+                  <tr><td colspan="{{ $canPost ? 17 : 16 }}" class="text-center text-muted py-4">
                     {{ $status === 'needs' ? 'Nothing to post: every document in the register is posted.' : 'No document in the register matches these filters.' }}</td></tr>
                 @endforelse
               </tbody>

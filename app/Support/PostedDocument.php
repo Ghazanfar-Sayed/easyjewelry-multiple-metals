@@ -184,6 +184,7 @@ class PostedDocument
     {
         app()->instance(self::class.'.rows', new ArrayObject);
         app()->instance(EInvoiceUi::class.'.sending', new ArrayObject); // e-invoicing W0: "Sent as" / readiness
+        app()->instance(EInvoiceUi::class.'.items', new ArrayObject); // the register's Description
     }
 
     private static function memo(): ArrayObject
