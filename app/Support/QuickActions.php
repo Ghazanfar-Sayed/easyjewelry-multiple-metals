@@ -109,10 +109,9 @@ class QuickActions
         ],
         'banking' => [
             'title' => 'Bank Center', 'header' => 'chartofaccounts', 'arrows' => false,
-            'flow' => ['expense' => 'Expense / Cheque', 'transfer' => 'Transfer', 'journal' => 'Journal'],
-            // the lists of the three documents above (the sidebar's View Transfers, View Cheques, View Journals), and
-            // Income Debit / Credit next to the cheques (App\Support\IncomeDocument)
-            'extras' => ['viewtransfers' => 'View Transfers', 'viewcheques' => 'View Cheques', 'incomes' => 'Income Debit / Credit', 'viewjournals' => 'View Journals',
+            'flow' => ['expense' => 'Expense / Cheque', 'income' => 'CR/DR Income', 'transfer' => 'Transfer', 'journal' => 'Journal'],
+            // the lists of the four documents above (the sidebar's View Transfers, View Cheques, View Income, View Journals)
+            'extras' => ['viewtransfers' => 'View Transfers', 'viewcheques' => 'View Cheques', 'incomes' => 'View CR/DR Income', 'viewjournals' => 'View Journals',
                 'account' => 'Add Account', 'viewaccounts' => 'View Accounts', 'bankaccounts' => 'Bank Accounts', 'chartofaccounts' => 'Chart of Accounts', 'dailyreport' => 'Daily Report'],
         ],
         // no arrows from here on: separate documents, not one leading to the next
@@ -235,7 +234,7 @@ class QuickActions
             // Bank Center: the sidebar's Bank Transfers > View Transfers, Cheques > View Cheques, Journals > View Journals
             'viewtransfers' => self::link('View Transfers', 'fas fa-random', 'heroicon-o-arrows-up-down', ['page' => 'viewtransfersbt'], [BankTransferResource::class, 'index']),
             'viewcheques' => self::link('View Cheques', 'fas fa-money-check', 'heroicon-o-document-currency-dollar', ['page' => 'viewexpenses'], [ExpenseResource::class, 'index']),
-            'incomes' => self::link('Income Debit / Credit', 'fas fa-file-invoice-dollar', 'heroicon-o-document-plus', ['page' => 'viewincomes'], [IncomeResource::class, 'index']),
+            'incomes' => self::link('View CR/DR Income', 'fas fa-search-dollar', 'heroicon-o-document-magnifying-glass', ['page' => 'viewincomes'], [IncomeResource::class, 'index']),
             'viewjournals' => self::link('View Journals', 'fas fa-book-reader', 'heroicon-o-bookmark-square', ['page' => 'viewjournals'], [JournalResource::class, 'index']),
             // Vendor Center: the sidebar's Metal Purchase > Enter Bill Wholesale, and a metal payment to a supplier
             // (Metal Transactions, Enter Transaction with the type preset to Pay)
