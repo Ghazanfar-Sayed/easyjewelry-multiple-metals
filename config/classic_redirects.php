@@ -170,6 +170,7 @@ return [
     'partyopenings' => '/admin/party-openings',
     'partystatement' => '/admin/reports/party-statement',
     'partystatement1' => '/admin/reports/party-statement',
+    'postdatedtransactions' => '/admin/post-dated-transactions',
     'profitandlosssheet' => '/admin/reports/profit-and-loss-sheet',
     // Purchase Fixing voucher (new, WinGold Next inspired; no legacy file)
     'purchasefixing' => '/admin/purchase-fixings/create',

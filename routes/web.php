@@ -62,6 +62,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     Route::get('/home', [Pages\HomeController::class, 'index'])->name('home');
     Route::get('/insights', [Pages\HomeController::class, 'insights'])->name('insights');
     Route::get('/insights/widget/{widget}', [Pages\HomeController::class, 'widget'])->where('widget', '[a-z]+')->name('insights.widget');
+    // the third tab: the documents due after today, each type checking its own view permission
+    Route::get('/postdatedtransactions', [Pages\HomeController::class, 'postDated'])->name('postdatedtransactions');
     Route::get('/help', [Pages\HelpController::class, 'index'])->name('help');
     Route::get('/help/print', [Pages\HelpController::class, 'print'])->name('help.print');
     Route::get('/help/auditor', [Pages\HelpController::class, 'auditor'])->name('help.auditor');

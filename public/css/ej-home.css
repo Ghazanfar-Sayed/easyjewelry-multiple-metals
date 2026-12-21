@@ -83,9 +83,9 @@ a.ej-home-chip { color: var(--ej-acc); }
 .ej-home-empty { color: var(--ej-muted); font-size: .9rem; padding: .5rem 0; }
 .ej-home-empty.ok::before { content: "\2713  "; color: var(--ej-ok); font-weight: 700; }
 
-/* ---- Home | Insights tabs ---- */
-.ej-home-tabs { display: inline-flex; gap: .25rem; padding: .2rem; margin-bottom: .75rem; border-radius: 999px; background: var(--ej-soft); border: 1px solid var(--ej-line); }
-.ej-home-tabs a { padding: .2rem .9rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--ej-muted) !important; text-decoration: none !important; }
+/* ---- Home | Insights | Post Dated Transactions tabs ---- */
+.ej-home-tabs { display: inline-flex; max-width: 100%; overflow-x: auto; gap: .25rem; padding: .2rem; margin-bottom: .75rem; border-radius: 999px; background: var(--ej-soft); border: 1px solid var(--ej-line); }
+.ej-home-tabs a { white-space: nowrap; padding: .2rem .9rem; border-radius: 999px; font-size: .82rem; font-weight: 600; color: var(--ej-muted) !important; text-decoration: none !important; }
 .ej-home-tabs a:hover { color: var(--ej-ink) !important; }
 .ej-home-tabs a.active { background: var(--ej-card); color: var(--ej-acc) !important; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
 

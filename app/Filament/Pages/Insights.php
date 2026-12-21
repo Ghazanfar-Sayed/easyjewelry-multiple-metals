@@ -55,7 +55,12 @@ class Insights extends Dashboard
     public function content(Schema $schema): Schema
     {
         return $schema->components([
-            View::make('home.tabs')->viewData(['active' => 'insights', 'homeUrl' => Home::getUrl(), 'insightsUrl' => static::getUrl()]),
+            View::make('home.tabs')->viewData([
+                'active' => 'insights',
+                'homeUrl' => Home::getUrl(),
+                'insightsUrl' => static::getUrl(),
+                'postDatedUrl' => PostDatedTransactions::canAccess() ? PostDatedTransactions::getUrl() : null,
+            ]),
             $this->getFiltersFormContentComponent(),
             $this->getWidgetsContentComponent(),
         ]);

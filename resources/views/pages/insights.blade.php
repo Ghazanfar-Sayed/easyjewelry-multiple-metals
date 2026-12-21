@@ -9,7 +9,7 @@
   <div class="content-wrapper">
     <section class="content-header">
       <div class="container-fluid">
-        @include('home.tabs', ['active' => 'insights', 'homeUrl' => url('/home'), 'insightsUrl' => url('/insights')])
+        @include('home.tabs', ['active' => 'insights', 'homeUrl' => url('/home'), 'insightsUrl' => url('/insights'), 'postDatedUrl' => $hasPostDated ? url('/postdatedtransactions') : null])
         <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap:.5rem">
           <h1 class="m-0">Insights</h1>
           @if ($pickBranch)

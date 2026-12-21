@@ -12,7 +12,8 @@ use Filament\Support\Icons\Heroicon;
  * The panel's home page (/admin), the Classic /home (Pages\HomeController) in panel form, QuickBooks
  * Desktop style: the Vendor, Customer, Bank, Metal, Inventory and Company Centers of
  * App\Support\QuickActions::centers(), each
- * icon shown only to a role that may open it. The widgets are on the Insights tab (Insights).
+ * icon shown only to a role that may open it. The widgets are on the Insights tab (Insights),
+ * the documents due after today on the Post Dated Transactions tab (PostDatedTransactions).
  */
 class Home extends Dashboard
 {
@@ -31,6 +32,7 @@ class Home extends Dashboard
                 'active' => 'home',
                 'homeUrl' => static::getUrl(),
                 'insightsUrl' => Insights::canAccess() ? Insights::getUrl() : null,
+                'postDatedUrl' => PostDatedTransactions::canAccess() ? PostDatedTransactions::getUrl() : null,
             ]),
             View::make('home.centers')->viewData([
                 'centers' => QuickActions::centers(QuickActions::FILAMENT),

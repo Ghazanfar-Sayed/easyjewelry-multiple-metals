@@ -8,7 +8,7 @@
   <div class="content-wrapper">
     <section class="content-header">
       <div class="container-fluid">
-        @include('home.tabs', ['active' => 'home', 'homeUrl' => url('/home'), 'insightsUrl' => $hasInsights ? url('/insights') : null])
+        @include('home.tabs', ['active' => 'home', 'homeUrl' => url('/home'), 'insightsUrl' => $hasInsights ? url('/insights') : null, 'postDatedUrl' => $hasPostDated ? url('/postdatedtransactions') : null])
         <h1 class="m-0">Home</h1>
       </div>
     </section>

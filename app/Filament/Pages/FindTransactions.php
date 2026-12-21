@@ -117,19 +117,7 @@ class FindTransactions extends ReportPage
     protected function filterComponents(): array
     {
         return [
-            Select::make('party')
-                ->label('Party')
-                ->placeholder('Any party')
-                ->searchable()
-                ->getSearchResultsUsing(fn (string $search) => self::partyQuery()
-                    ->where(fn ($q) => $q->where('party_name', 'like', '%'.$search.'%')->orWhere('contact_number', 'like', '%'.$search.'%'))
-                    ->orderBy('party_name')->limit(50)->get()
-                    ->mapWithKeys(fn ($row) => [$row->id => trim($row->party_name.' '.$row->contact_number)])->all())
-                ->getOptionLabelUsing(function ($value) {
-                    $row = self::partyQuery()->where('id', (int) $value)->first();
-
-                    return $row ? trim($row->party_name.' '.$row->contact_number) : null;
-                }),
+            self::partySelect(),
             TextInput::make('amount')->label('Amount')->placeholder('e.g. 2,500')->live(onBlur: true),
             TextInput::make('amount_margin')->label('± Amount')->placeholder('exact')->live(onBlur: true),
             Select::make('period')
@@ -155,6 +143,24 @@ class FindTransactions extends ReportPage
                 ->placeholder('All')
                 ->visible(fn () => Legacy::branch() === 0),
         ];
+    }
+
+    /** The party filter: the parties of the user's branch, searched by name or contact number. */
+    public static function partySelect(): Select
+    {
+        return Select::make('party')
+            ->label('Party')
+            ->placeholder('Any party')
+            ->searchable()
+            ->getSearchResultsUsing(fn (string $search) => self::partyQuery()
+                ->where(fn ($q) => $q->where('party_name', 'like', '%'.$search.'%')->orWhere('contact_number', 'like', '%'.$search.'%'))
+                ->orderBy('party_name')->limit(50)->get()
+                ->mapWithKeys(fn ($row) => [$row->id => trim($row->party_name.' '.$row->contact_number)])->all())
+            ->getOptionLabelUsing(function ($value) {
+                $row = self::partyQuery()->where('id', (int) $value)->first();
+
+                return $row ? trim($row->party_name.' '.$row->contact_number) : null;
+            });
     }
 
     /** The report filter form, with a Reset button under the filters (QuickBooks' Find has one). */

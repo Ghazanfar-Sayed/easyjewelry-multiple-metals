@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Services\HomeDashboard;
+use App\Services\PostDatedTransactions;
+use App\Support\Legacy;
 use App\Support\QuickActions;
 use Illuminate\Http\Request;
 use Throwable;
@@ -12,8 +14,9 @@ use Throwable;
  * the Vendor, Customer, Bank, Metal, Inventory and Company Centers (App\Support\QuickActions::centers).
  * Next to it, on its own
  * "Insights" tab, the four widgets of App\Services\HomeDashboard, each loaded over AJAX from widget()
- * with its own spinner, so a slow figure never holds the page. The panel's Home and Insights pages
- * (App\Filament\Pages) show the same.
+ * with its own spinner, so a slow figure never holds the page; the third tab lists the documents due
+ * after today (App\Services\PostDatedTransactions). The panel's Home, Insights and
+ * PostDatedTransactions pages (App\Filament\Pages) show the same.
  */
 class HomeController extends PageController
 {
@@ -22,6 +25,7 @@ class HomeController extends PageController
         return view('pages.home', [
             'centers' => QuickActions::centers(QuickActions::CLASSIC),
             'hasInsights' => HomeDashboard::visibleWidgets() !== [],
+            'hasPostDated' => PostDatedTransactions::visible(),
         ]);
     }
 
@@ -35,6 +39,28 @@ class HomeController extends PageController
             'pickBranch' => HomeDashboard::canPickBranch(),
             'branches' => HomeDashboard::branchOptions(),
             'homeBranch' => HomeDashboard::branch($request->query('branch')),
+            'hasPostDated' => PostDatedTransactions::visible(),
+        ]);
+    }
+
+    /** GET /postdatedtransactions — the "Post Dated Transactions" tab: every document due after today. */
+    public function postDated(Request $request)
+    {
+        abort_unless(PostDatedTransactions::visible(), 403);
+
+        $postDated = app(PostDatedTransactions::class);
+        $criteria = PostDatedTransactions::criteria($request->only(['party', 'types', 'within', 'branch']));
+        $result = $postDated->search($criteria);
+
+        return view('pages.postdatedtransactions', [
+            'criteria' => $criteria,
+            'rows' => $postDated->present($result['rows']),
+            'truncated' => $result['truncated'],
+            'types' => PostDatedTransactions::types(),
+            'sessionbranch' => Legacy::sessionBranch(),
+            'pickBranch' => HomeDashboard::canPickBranch(),
+            'branches' => HomeDashboard::branchOptions(),
+            'hasInsights' => HomeDashboard::visibleWidgets() !== [],
         ]);
     }
 

@@ -44,6 +44,9 @@ class TransactionSearch
     /** Rows read at most, like the audit log; a search that hits more says so. */
     public const MAX_ROWS = 5000;
 
+    /** Newest documents first. */
+    protected const DATE_ORDER = 'desc';
+
     /** Which weights a gram search looks at. */
     public const WEIGHT_KINDS = ['both' => 'Gross and pure', 'gross' => 'Gross only', 'pure' => 'Pure only'];
 
@@ -414,7 +417,7 @@ class TransactionSearch
             // an amount AND a weight: the same document must carry both
             ->when($criteria['amount'] !== null && $criteria['grams'] !== null,
                 fn ($q) => $q->havingRaw("SUM(matched LIKE '%m:%') > 0 AND SUM(matched LIKE '%w:%') > 0"))
-            ->orderByDesc('doc_date')
+            ->orderBy('doc_date', static::DATE_ORDER)
             ->orderBy('src')
             ->orderByDesc('doc_id')
             ->limit(static::MAX_ROWS + 1)
