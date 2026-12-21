@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * The shop's connection data at the e-invoicing provider, in tbl_config (provider-neutral; the API key is in .env):
- *  - einvoice_taxpayer_id  the shop's id at the provider (Wafeq: txpay_…, sent as x-ae-taxpayer-id)
- *  - einvoice_grant_id     optional grant id (Wafeq: tgr_…, sent as x-ae-grant-id)
+ *  - einvoice_taxpayer_id  the shop's id at the provider (its form depends on the ASP)
+ *  - einvoice_grant_id     optional grant id, for an ASP that gives one
  *  - einvoice_inbound_cursor / einvoice_inbound_last_sync  where the received-documents sync carries on and when
  *    it last ran (App\Services\EInvoice\Inbound\InboundSync)
  * Read fresh from the table each time (a sync updates them while the request runs).
@@ -52,7 +52,7 @@ class Connection
 
     /** The settings fields (General Settings › Tax › E-invoicing) => label. */
     public const SETTINGS = [
-        'einvoice_taxpayer_id' => 'Taxpayer ID at the e-invoicing provider',
+        'einvoice_taxpayer_id' => 'Taxpayer ID at the ASP',
         'einvoice_grant_id' => 'Grant ID',
     ];
 

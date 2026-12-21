@@ -2,6 +2,7 @@
 
 namespace App\Services\EInvoice;
 
+use App\Services\EInvoice\Provider\ProviderFactory;
 use App\Support\ClosingDate;
 use App\Support\EInvoiceCodes;
 use App\Support\EInvoiceSettings;
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * E-invoicing W0 "data readiness": would this document go out as an e-invoice, and is everything it needs
  * there? Provider-neutral: the checks are the PINT-AE rules (https://docs.peppol.eu/poac/ae/pint-ae/), and
- * what only one provider needs or does is listed separately (PROVIDER_CHECKS, PROVIDER_NOTES) so another
- * provider can drop it.
+ * what only one ASP needs or does is in its connector (EInvoiceProvider::CHECKS, NOTES), so changing the ASP
+ * changes it.
  *
  * What is sent (sendTarget()), for a document in the register (dated from the start date, with VAT):
  *  SALES (we are the seller)
@@ -70,54 +71,19 @@ class Readiness
 
     public const NOT_SENT_WALK_IN = 'Walk-in — not sent';
 
-    /**
-     * provider => the checks only that provider needs (PINT-AE does not):
-     *  - due_date_always: the Wafeq API requires `due_date` on every invoice (also the self-billed one, whose
-     *    body is the invoice body); PINT-AE IBR-127-AE only when an amount is due
-     *    (https://wafeq-e-invoicing-asp.readme.io/reference/send_invoice_api_v1_invoices_post).
-     */
-    public const PROVIDER_CHECKS = [
-        'wafeq' => ['due_date_always'],
-    ];
-
-    /**
-     * provider => target => how that provider sends it, where it differs from the standard (shown next to
-     * "Sent as"; not something to fix):
-     *  - Wafeq has /invoices, /credit-notes and /self-billing/* endpoints but no debit-note endpoint or type
-     *    code, so a debit note goes as a tax invoice referencing the original until Wafeq offers one
-     *    (https://wafeq-e-invoicing-asp.readme.io/docs/ "document types" and /reference/ send_*);
-     *  - its self-billing endpoints (POST /self-billing/invoices, /self-billing/credit-notes) require the
-     *    supplier (`supplier.id`, the Peppol ID) to be registered on Peppol, which only the provider can
-     *    check (https://wafeq-e-invoicing-asp.readme.io/reference/ send_self_billed_invoice).
-     */
-    public const PROVIDER_NOTES = [
-        'wafeq' => [
-            self::DEBIT_NOTE => 'no debit-note type — sent as a tax invoice referencing the original invoice.',
-            self::SELF_BILLED_INVOICE => 'the supplier must be registered on Peppol (checked when sent).',
-            self::SELF_BILLED_CREDIT_NOTE => 'the supplier must be registered on Peppol (checked when sent).',
-        ],
-    ];
-
-    public const PROVIDER_NAMES = ['wafeq' => 'Wafeq'];
-
-    public static function provider(): string
+    /** The configured connector's class (ProviderFactory::PROVIDERS), or null when it is not one we know. */
+    private static function providerClass(): ?string
     {
-        return strtolower((string) config('einvoice.provider', 'wafeq'));
+        return ProviderFactory::PROVIDERS[ProviderFactory::configuredName()] ?? null;
     }
 
-    public static function providerName(): string
-    {
-        $provider = self::provider();
-
-        return self::PROVIDER_NAMES[$provider] ?? ucfirst($provider);
-    }
-
-    /** "Wafeq: no debit-note type — …" for a target the configured provider handles its own way, or null. */
+    /** "ASP: no debit-note type — …" for a target the configured ASP handles its own way (EInvoiceProvider::NOTES), or null. */
     public static function providerNote(?string $target): ?string
     {
-        $note = $target !== null ? (self::PROVIDER_NOTES[self::provider()][$target] ?? null) : null;
+        $class = self::providerClass();
+        $note = $target !== null && $class !== null ? ($class::NOTES[$target] ?? null) : null;
 
-        return $note !== null ? self::providerName().': '.$note : null;
+        return $note !== null ? ProviderFactory::ASP.': '.$note : null;
     }
 
     // ---- what is sent ---------------------------------------------------------------------------
@@ -337,19 +303,19 @@ class Readiness
     }
 
     /**
-     * The checks only the configured provider needs (PROVIDER_CHECKS), each prefixed with its name.
+     * The checks only the configured ASP needs (EInvoiceProvider::CHECKS), each prefixed with "ASP".
      *
      * @return list<string>
      */
     public static function providerChecks(string $type, object $row, string $target): array
     {
-        $name = self::providerName();
+        $class = self::providerClass();
         $messages = [];
 
-        foreach (self::PROVIDER_CHECKS[self::provider()] ?? [] as $check) {
+        foreach ($class !== null ? $class::CHECKS : [] as $check) {
             $invoiceBody = in_array($type, [PostedDocument::INVOICE, PostedDocument::DEBIT_NOTE], true) || $target === self::SELF_BILLED_INVOICE;
             if ($check === 'due_date_always' && $invoiceBody && self::dueDate($row) === null) {
-                $messages[] = $name.': the invoice needs a due date.';
+                $messages[] = ProviderFactory::ASP.': the invoice needs a due date.';
             }
         }
 

@@ -5,6 +5,7 @@ namespace App\Services\EInvoice\Provider;
 use App\Services\EInvoice\Connection;
 use App\Services\EInvoice\EventLog;
 use App\Services\EInvoice\Inbound\InboundDocument;
+use App\Services\EInvoice\Readiness;
 use App\Support\PostedDocument;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -12,10 +13,12 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
 /**
- * Wafeq e-invoicing ASP adapter (https://wafeq-e-invoicing-asp.readme.io/). Written from the docs (API 0.1.0,
+ * The connector of ONE ASP: Wafeq (https://wafeq-e-invoicing-asp.readme.io/). This is the only place that
+ * knows this company: its addresses, headers, key prefixes, CHECKS and NOTES; the messages shown to users say "the ASP"
+ * (how to change the ASP: ProviderFactory). Written from the docs (API 0.1.0,
  * reference pages dated 2026-10-04) and tested with HTTP fakes; check against the sandbox once a key exists.
  *
- *  - Base URL config('einvoice.providers.wafeq.base_url') = https://api.wafeq.com/ae/v1 for Sandbox and Live; the key
+ *  - Base URL https://api.wafeq.com/ae/v1 for Sandbox and Live (BASE_URL, unless config('einvoice.asp.base_url')); the key
  *    picks the mode: pk_test_… / wat_test_… = Sandbox, pk_live_… / wat_live_… = Live (WG getting-started, sandbox).
  *  - Every taxpayer call: `Authorization: Api-Key <key>` (a wat_ OAuth token: `Bearer`), `x-ae-taxpayer-id:
  *    txpay_…` (tbl_config.einvoice_taxpayer_id), optional `x-ae-grant-id: tgr_…` (WG authentication).
@@ -29,12 +32,35 @@ use Illuminate\Support\Sleep;
  *    "Rate limit exceeded: …"} without Retry-After (fixed 1-minute windows, 120 reads/min per organization: WG
  *    rate-limits) → exponential back-off with jitter, then ProviderRateLimited; 402 wallet_insufficient_funds (a
  *    received document held, detail.document_id) / subscription_required → ProviderNoCredit.
+ *  - Field names of what we store (App\Support\EInvoiceCodes; the codes are the same): emirate `address.country_subentity`;
+ *    legal registration `legal_registration.type` TL / EID / PAS / CD (their extra "CL" is not offered); payment means
+ *    `payment_means.code` (default 30) + `payment_means.iban`; credit note reason `credit_note_reason_code`; unit
+ *    `unit_code` (default H87); VAT category `tax_category`; the buyer is `customer`.
  *  - Each request is logged in tbl_einvoice_event (EventLog::http): method, path + query, status, duration, error;
  *    never the key or the signed download URL's query.
  */
 class WafeqProvider implements EInvoiceProvider
 {
     public const NAME = 'wafeq';
+
+    public const BASE_URL = 'https://api.wafeq.com/ae/v1';
+
+    /**
+     * `due_date` is required on every invoice, also the self-billed one, whose body is the invoice body; PINT-AE
+     * IBR-127-AE only when an amount is due (/reference/send_invoice_api_v1_invoices_post).
+     */
+    public const CHECKS = ['due_date_always'];
+
+    /**
+     * There is no debit-note endpoint or type code (/docs/ "document types"), and the self-billing endpoints require the
+     * supplier (`supplier.id`, the Peppol ID) to be registered on Peppol, which only the ASP can check
+     * (/reference/ send_self_billed_invoice).
+     */
+    public const NOTES = [
+        Readiness::DEBIT_NOTE => 'no debit-note type — sent as a tax invoice referencing the original invoice.',
+        Readiness::SELF_BILLED_INVOICE => 'the supplier must be registered on Peppol (checked when sent).',
+        Readiness::SELF_BILLED_CREDIT_NOTE => 'the supplier must be registered on Peppol (checked when sent).',
+    ];
 
     /** path => our kind; listed in this order on every sync */
     public const INBOUND_ENDPOINTS = [
@@ -57,9 +83,9 @@ class WafeqProvider implements EInvoiceProvider
 
     public function __construct(?string $apiKey = null, ?string $baseUrl = null, ?int $timeout = null)
     {
-        $this->apiKey = trim((string) ($apiKey ?? config('einvoice.providers.wafeq.api_key', '')));
-        $this->baseUrl = rtrim((string) ($baseUrl ?? config('einvoice.providers.wafeq.base_url', 'https://api.wafeq.com/ae/v1')), '/');
-        $this->timeout = max(5, (int) ($timeout ?? config('einvoice.providers.wafeq.timeout', 30)));
+        $this->apiKey = trim((string) ($apiKey ?? config('einvoice.asp.api_key', '')));
+        $this->baseUrl = rtrim(trim((string) ($baseUrl ?? config('einvoice.asp.base_url', ''))) ?: self::BASE_URL, '/');
+        $this->timeout = max(5, (int) ($timeout ?? config('einvoice.asp.timeout', 30)));
     }
 
     public function name(): string
@@ -69,7 +95,7 @@ class WafeqProvider implements EInvoiceProvider
 
     public function label(): string
     {
-        return 'Wafeq';
+        return ProviderFactory::ASP;
     }
 
     public function mode(): string
@@ -133,7 +159,7 @@ class WafeqProvider implements EInvoiceProvider
 
         if ($items !== [] && $offset + count($items) < $total) {
             $next = ['from' => $state['from'], 'ep' => $state['ep'], 'offset' => $offset + count($items)];
-        } elseif ($state['ep'] + 1 < count($paths)) {
+        } elseif (count($paths) > $state['ep'] + 1) {
             $next = ['from' => $state['from'], 'ep' => $state['ep'] + 1, 'offset' => 0];
         } else {
             return new InboundPage($documents, $this->encodeCursor(['from' => self::lookbackDate(), 'ep' => 0, 'offset' => 0]), false);
@@ -243,12 +269,12 @@ class WafeqProvider implements EInvoiceProvider
     {
         if ($this->mode() === 'unconfigured') {
             throw new ProviderNotConfigured($this->apiKey === ''
-                ? 'Wafeq is not connected: WAFEQ_API_KEY is missing in .env.'
-                : 'The Wafeq API key in .env must start with pk_test_ (Sandbox) or pk_live_ (Live).');
+                ? 'The ASP is not connected: EINVOICE_ASP_API_KEY is missing in .env.'
+                : 'The ASP\'s API key in .env (EINVOICE_ASP_API_KEY) must start with pk_test_ (Sandbox) or pk_live_ (Live).');
         }
         $taxpayer = Connection::taxpayerId();
         if ($taxpayer === null && $path !== 'taxpayers') {
-            throw new ProviderNotConfigured('Enter the shop\'s Wafeq taxpayer ID (txpay_…) in Settings › Tax › E-invoicing first.');
+            throw new ProviderNotConfigured('Enter the shop\'s taxpayer ID at the ASP (txpay_…) in Settings › Tax › E-invoicing first.');
         }
 
         $headers = [
@@ -273,7 +299,7 @@ class WafeqProvider implements EInvoiceProvider
             } catch (ConnectionException $e) {
                 $ms = (int) round((microtime(true) - $started) * 1000);
                 EventLog::http(self::NAME, $method, $logPath, null, $ms, 'No answer: '.$e->getMessage());
-                throw new ProviderError('Wafeq did not answer ('.$e->getMessage().'). Try again later.', null, 0, true, $e);
+                throw new ProviderError('The ASP did not answer ('.$e->getMessage().'). Try again later.', null, 0, true, $e);
             }
             $ms = (int) round((microtime(true) - $started) * 1000);
             $status = $response->status();
@@ -282,7 +308,7 @@ class WafeqProvider implements EInvoiceProvider
                 EventLog::http(self::NAME, $method, $logPath, 429, $ms, 'Rate limited (attempt '.$attempt.')', self::errorBody($response));
                 if ($attempt >= self::RATE_LIMIT_ATTEMPTS) {
                     $retry = (int) ($response->header('Retry-After') ?: 60);
-                    throw new ProviderRateLimited('Wafeq\'s request limit is reached (it counts per minute): try again in about a minute.', max(1, $retry));
+                    throw new ProviderRateLimited('The ASP\'s request limit is reached (it counts per minute): try again in about a minute.', max(1, $retry));
                 }
                 // exponential back-off with jitter: 1 s, 2 s, 4 s … + up to 0.5 s
                 Sleep::for((2 ** ($attempt - 1)) * 1000 + random_int(0, 500))->milliseconds();
@@ -333,22 +359,22 @@ class WafeqProvider implements EInvoiceProvider
         $message = self::message($json, $response->body());
 
         return match (true) {
-            $status === 401 => new ProviderAuthError('Wafeq refused the API key (missing, unknown, expired or from the other mode): '.$message, $code, 401),
+            $status === 401 => new ProviderAuthError('The ASP refused the API key (missing, unknown, expired or from the other mode): '.$message, $code, 401),
             $status === 403 => new ProviderAuthError(match ($code) {
-                'grant_not_active' => 'The shop\'s Wafeq grant is no longer active: connect the shop again.',
-                'insufficient_scope' => 'The Wafeq grant lacks the scope '.(is_array($detail) ? ($detail['scope'] ?? '') : '').' (received documents need inbound:read and invoices:read).',
-                default => 'Wafeq refused access: '.$message,
+                'grant_not_active' => 'The shop\'s grant at the ASP is no longer active: connect the shop again.',
+                'insufficient_scope' => 'The shop\'s grant at the ASP lacks the scope '.(is_array($detail) ? ($detail['scope'] ?? '') : '').' (received documents need inbound:read and invoices:read).',
+                default => 'The ASP refused access: '.$message,
             }, $code, 403),
             $status === 402 => new ProviderNoCredit(
                 $code === 'subscription_required'
-                    ? 'Wafeq needs an active subscription first.'
-                    : 'No Wafeq document credit left: the received document is held until credit is added.'.(is_array($detail) && isset($detail['document_id']) ? ' (document '.$detail['document_id'].')' : ''),
+                    ? 'The ASP needs an active subscription first.'
+                    : 'No document credit left at the ASP: the received document is held until credit is added.'.(is_array($detail) && isset($detail['document_id']) ? ' (document '.$detail['document_id'].')' : ''),
                 $code ?? 'wallet_insufficient_funds',
                 is_array($detail) && isset($detail['document_id']) ? (string) $detail['document_id'] : null,
             ),
-            $status === 404 => new ProviderError('Wafeq does not know it (404): '.$message.' — check the taxpayer ID (txpay_…, not the TIN) and the mode of the key.', $code, 404),
-            $status >= 500 => new ProviderError('Wafeq had a problem (HTTP '.$status.'): '.$message.' Try again later.', $code, $status, true),
-            default => new ProviderError('Wafeq refused the request (HTTP '.$status.'): '.$message, $code, $status, $status === 409 && $code === 'idempotency_in_progress'),
+            $status === 404 => new ProviderError('The ASP does not know it (404): '.$message.' — check the taxpayer ID (txpay_…, not the TIN) and the mode of the key.', $code, 404),
+            $status >= 500 => new ProviderError('The ASP had a problem (HTTP '.$status.'): '.$message.' Try again later.', $code, $status, true),
+            default => new ProviderError('The ASP refused the request (HTTP '.$status.'): '.$message, $code, $status, $status === 409 && $code === 'idempotency_in_progress'),
         };
     }
 

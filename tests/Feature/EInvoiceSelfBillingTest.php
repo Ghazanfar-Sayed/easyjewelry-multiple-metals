@@ -15,6 +15,7 @@ use App\Filament\Resources\PurchaseReturns\PurchaseReturnWriter;
 use App\Models\PartyType;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EInvoice\Provider\WafeqProvider;
 use App\Services\EInvoice\Readiness;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
@@ -341,9 +342,9 @@ class EInvoiceSelfBillingTest extends TestCase
         $this->assertNull($this->target('invoice', $this->invoice($walkIn, ['debit_note_of' => $original])));
 
         // the provider's own handling is a note, not a neutral rule
-        $this->assertArrayNotHasKey(Readiness::DEBIT_NOTE, array_flip(Readiness::PROVIDER_CHECKS['wafeq']));
+        $this->assertArrayNotHasKey(Readiness::DEBIT_NOTE, array_flip(WafeqProvider::CHECKS));
         $this->assertStringContainsString('no debit-note type — sent as a tax invoice referencing the original invoice', (string) Readiness::providerNote(Readiness::DEBIT_NOTE));
-        $this->assertStringStartsWith('Wafeq: ', (string) Readiness::providerNote(Readiness::DEBIT_NOTE));
+        $this->assertStringStartsWith('ASP: ', (string) Readiness::providerNote(Readiness::DEBIT_NOTE));
         $this->assertNull(Readiness::providerNote(Readiness::INVOICE));
         config(['einvoice.provider' => 'other']);
         $this->assertNull(Readiness::providerNote(Readiness::DEBIT_NOTE));
@@ -394,7 +395,7 @@ class EInvoiceSelfBillingTest extends TestCase
 
         // the provider-only check: a self-billed invoice also needs a due date (date + terms here)
         $this->assertSame([], Readiness::providerChecks('bill', PostedDocument::row('bill', $bill), Readiness::SELF_BILLED_INVOICE));
-        $this->assertSame(['Wafeq: the invoice needs a due date.'], Readiness::providerChecks('bill', (object) ['id' => 0, 'date' => null], Readiness::SELF_BILLED_INVOICE));
+        $this->assertSame(['ASP: the invoice needs a due date.'], Readiness::providerChecks('bill', (object) ['id' => 0, 'date' => null], Readiness::SELF_BILLED_INVOICE));
         $this->assertStringContainsString('registered on Peppol', (string) Readiness::providerNote(Readiness::SELF_BILLED_INVOICE));
     }
 

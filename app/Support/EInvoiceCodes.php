@@ -4,19 +4,17 @@ namespace App\Support;
 
 /**
  * The code lists of UAE e-invoicing (W0 data readiness), in the official PINT-AE / Peppol terms — what we
- * STORE. They are provider-neutral: an ASP adapter (W1: Wafeq first) translates them to its own API where
- * its enum differs (noted on each constant). Only codes are stored and sent, never the labels.
+ * STORE. They are provider-neutral: the connector of the ASP in use (App\Services\EInvoice\Provider) translates
+ * them to its own API where its enum differs. Only codes are stored and sent, never the labels.
  *
  * Sources:
  *   PINT-AE  = https://docs.peppol.eu/poac/ae/pint-ae/ (PINT AE Billing 1.0.4, code lists + rules)
- *   WG / WR  = https://wafeq-e-invoicing-asp.readme.io/docs/ and /reference/ (the first provider)
  */
 final class EInvoiceCodes
 {
     /**
      * Country subdivision (IBT-039/054/068/079) of a UAE address: the emirate code. PINT-AE IBR-128-AE:
-     * "must be one of (AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK)". Same codes as App\Support\Emirates::LIST; Wafeq
-     * takes them unchanged as `address.country_subentity`.
+     * "must be one of (AUH, DXB, SHJ, UAQ, FUJ, AJM, RAK)". Same codes as App\Support\Emirates::LIST.
      *
      * @see https://docs.peppol.eu/poac/ae/pint-ae/trn-invoice/rule/PINT-jurisdiction-aligned-rules/
      */
@@ -27,11 +25,8 @@ final class EInvoiceCodes
      * Emirates ID, Passport, Cabinet decision (PINT-AE IBR-010/101/183-AE). IBR-183-AE: a buyer's type
      * "should" be the trade licence or the Emirates ID. IBR-101-AE: a trade licence needs the authority name
      * (BTAE-11); IBR-010-AE: a passport needs the issuing country (BTAE-19, ISO 3166-1).
-     * Wafeq: `legal_registration.type` TL / EID / PAS / CD (same codes) plus a Wafeq-only "CL" for buyers,
-     * which we do not offer.
      *
      * @see https://docs.peppol.eu/poac/ae/pint-ae/trn-invoice/rule/PINT-jurisdiction-aligned-rules/
-     * @see https://wafeq-e-invoicing-asp.readme.io/reference/send_invoice_api_v1_invoices_post (Buyer.legal_registration)
      */
     public const LEGAL_REGISTRATION_TYPES = [
         'TL' => 'Commercial / trade licence',
@@ -49,8 +44,7 @@ final class EInvoiceCodes
     /**
      * Payment means type code (IBT-081), "UNCL4461 — Payment means codes used in AE" (the AE subset; e.g.
      * 48 "bank card" is NOT in it). IBR-191-AE: required on invoices (not credit notes); IBR-192-AE: credit
-     * transfer (30) needs the payment account identifier (IBT-084, the IBAN). Wafeq: `payment_means.code`
-     * (same codes, default 30) + `payment_means.iban`.
+     * transfer (30) needs the payment account identifier (IBT-084, the IBAN).
      *
      * @see https://docs.peppol.eu/poac/ae/pint-ae/trn-invoice/codelist/UNCL4461/
      */
@@ -74,10 +68,9 @@ final class EInvoiceCodes
     /**
      * Credit note reason code (BTAE-03), "AE-CreditReason — Reasons for credit note" (IBR-001-AE; required on
      * every credit note, IBR-158-AE; a preceding invoice reference is required except with VD, IBR-055-AE).
-     * The labels shorten the code list's descriptions. Wafeq: `credit_note_reason_code`, same codes.
+     * The labels shorten the code list's descriptions.
      *
      * @see https://docs.peppol.eu/poac/ae/pint-ae/trn-creditnote/codelist/CreditReason/
-     * @see https://wafeq-e-invoicing-asp.readme.io/reference/send_credit_note_api_v1_credit_notes_post
      */
     public const CREDIT_NOTE_REASONS = [
         'DL8.61.1.A' => 'A — The supply was cancelled',
@@ -108,7 +101,7 @@ final class EInvoiceCodes
 
     /**
      * Unit of measure (IBT-130), "UNECERec20 — Recommendation 20, including Recommendation 21 codes". The
-     * jewellery units the settings map gram / piece / carat to. Wafeq: `unit_code` (default H87).
+     * jewellery units the settings map gram / piece / carat to.
      *
      * @see https://docs.peppol.eu/poac/ae/pint-ae/trn-invoice/codelist/UNECERec20/
      */
@@ -123,7 +116,7 @@ final class EInvoiceCodes
 
     /**
      * Our line tax code (App\Support\TaxCodeStamper) => VAT category code (IBT-151, "AETaxCat — AE VAT
-     * category codes"). IG (intra-GCC) has no AE category. Wafeq: `tax_category`, same letters.
+     * category codes"). IG (intra-GCC) has no AE category.
      *
      * @see https://docs.peppol.eu/poac/ae/pint-ae/trn-invoice/codelist/Aligned-TaxCategoryCodes/
      */

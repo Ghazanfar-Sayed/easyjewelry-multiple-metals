@@ -109,7 +109,7 @@ class EInvoiceReceivedUi
 
         return [
             'name' => $provider?->name() ?? ProviderFactory::configuredName(),
-            'label' => $provider?->label() ?? (ucfirst(ProviderFactory::configuredName()) ?: 'E-invoicing provider'),
+            'label' => $provider?->label() ?? ProviderFactory::ASP,
             'mode' => $mode,
             'mode_label' => self::MODES[$mode][0],
             'mode_color' => self::MODES[$mode][1],
@@ -192,7 +192,7 @@ class EInvoiceReceivedUi
         }
         $mode = self::MODES[$test['mode'] ?? ''][0] ?? (string) ($test['mode'] ?? '');
 
-        return ['ok' => true, 'title' => 'Connected to '.$provider->label(), 'icon' => 'success',
+        return ['ok' => true, 'title' => 'Connected to '.($provider->label() === ProviderFactory::ASP ? 'the ' : '').$provider->label(), 'icon' => 'success',
             'text' => trim($mode.': '.($test['name'] ?? '').(! empty($test['trn']) ? ', TRN '.$test['trn'] : '').(! empty($test['peppol_id']) ? ', Peppol ID '.$test['peppol_id'] : ''), ': ')];
     }
 

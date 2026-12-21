@@ -20,7 +20,7 @@
             <div>Status: <x-filament::badge :color="$UI::STATUS_COLORS[$row->status][0] ?? 'gray'" style="display:inline-flex">{{ $M::STATUS_LABELS[$row->status] ?? $row->status }}</x-filament::badge></div>
             <div>Issue date {{ $UI::date($row->issue_date) }} · Due {{ $UI::date($row->due_date) ?: '—' }}</div>
             @if ($row->previous_number)<div>Credits invoice {{ $row->previous_number }}</div>@endif
-            <div style="opacity:.7">Received {{ date('d/m/Y H:i', strtotime($row->received_at)) }} — {{ $row->source === 'upload' ? 'uploaded XML' : $row->provider }}</div>
+            <div style="opacity:.7">Received {{ date('d/m/Y H:i', strtotime($row->received_at)) }} — {{ $row->source === 'upload' ? 'uploaded XML' : \App\Services\EInvoice\Provider\ProviderFactory::labelOf($row->provider) }}</div>
             @if ($row->status === 'ignored')<div>Ignored: {{ $row->ignore_reason }}</div>@endif
         </div>
     </div>

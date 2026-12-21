@@ -2,8 +2,8 @@
 
 namespace App\Support;
 
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * A party's e-invoice buyer data (W0 data readiness, PINT-AE terms), saved by the party forms of both UIs next
@@ -12,8 +12,7 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
  * The buyer of a PINT-AE e-invoice needs: name, postal address (IBT-050 street, IBT-052 city, IBT-055
  * country, IBT-054 subdivision = emirate code, IBR-128-AE), the TRN (IBT-048), the Peppol ID "0235:" + the
  * 10-digit TIN, and a legal registration (IBT-047 + type BTAE-16, authority BTAE-11 for a trade licence,
- * issuing country BTAE-19 for a passport; IBR-149/101/010-AE) — see EInvoiceCodes. Wafeq's `customer`
- * object carries the same data. Columns:
+ * issuing country BTAE-19 for a passport; IBR-149/101/010-AE) — see EInvoiceCodes. Columns:
  *
  *  - street  = tbl_party.address (the KYC address, reused; at most 256 characters are sent)
  *  - city    = tbl_party.city (new)
@@ -34,7 +33,7 @@ class PartyEInvoice
         'legal_reg_country' => '',
     ];
 
-    /** Field limits (the Wafeq API: Buyer.address.street ≤ 256, city ≤ 128, legal_registration.id ≤ 128). */
+    /** Field limits of what an ASP accepts: street ≤ 256, city ≤ 128, registration number ≤ 128. */
     public const STREET_MAX = 256;
 
     public const CITY_MAX = 128;

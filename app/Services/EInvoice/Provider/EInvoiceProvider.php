@@ -6,8 +6,8 @@ use App\Services\EInvoice\Inbound\InboundDocument;
 
 /**
  * An e-invoicing Accredited Service Provider (ASP), provider-neutral (config('einvoice.provider'), made by
- * ProviderFactory::make()). Our data is in PINT-AE terms; an adapter translates to its API. Credentials are in
- * .env under the provider's own keys; the shop's taxpayer id / grant id are tbl_config.einvoice_taxpayer_id /
+ * ProviderFactory::make(), which says how to change the ASP). Our data is in PINT-AE terms; an adapter translates to its
+ * API. Credentials are in .env (EINVOICE_ASP_*); the shop's taxpayer id / grant id are tbl_config.einvoice_taxpayer_id /
  * einvoice_grant_id (App\Services\EInvoice\Connection).
  *
  * W3 (received documents) uses the methods below. W1 adds sending — submit / validate a document, its status
@@ -22,10 +22,25 @@ use App\Services\EInvoice\Inbound\InboundDocument;
  */
 interface EInvoiceProvider
 {
-    /** Short id: 'wafeq', 'sample' … (stored as tbl_einvoice_inbound.provider). */
+    /**
+     * The readiness checks only this ASP needs (PINT-AE does not), done by App\Services\EInvoice\Readiness:
+     * 'due_date_always' = a due date on every invoice, also when nothing is due.
+     *
+     * @var list<string>
+     */
+    public const CHECKS = [];
+
+    /**
+     * Readiness target => how this ASP sends it, where it differs from the standard (shown next to "Sent as").
+     *
+     * @var array<string, string>
+     */
+    public const NOTES = [];
+
+    /** The connector's short id, a key of ProviderFactory::PROVIDERS (stored as tbl_einvoice_inbound.provider). */
     public function name(): string;
 
-    /** Display name: "Wafeq", "Sample data". */
+    /** Display name: "ASP" for every real ASP (ProviderFactory::ASP), "Sample data" for the sample. */
     public function label(): string;
 
     /** 'sandbox' | 'live' | 'sample' | 'unconfigured' */

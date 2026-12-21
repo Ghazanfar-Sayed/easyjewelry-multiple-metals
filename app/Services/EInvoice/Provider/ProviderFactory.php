@@ -3,12 +3,20 @@
 namespace App\Services\EInvoice\Provider;
 
 /**
- * The configured e-invoicing provider (config('einvoice.provider'), .env EINVOICE_PROVIDER). Switching provider =
- * a new adapter here + the .env change; documents received keep the provider they came from.
+ * The configured e-invoicing ASP (config('einvoice.provider'), .env EINVOICE_PROVIDER). The ASP can be changed:
+ *  1. write its connector (a class implementing EInvoiceProvider: its API, CHECKS and NOTES) and add it to PROVIDERS;
+ *  2. in .env set EINVOICE_PROVIDER to its name and EINVOICE_ASP_API_KEY (EINVOICE_ASP_BASE_URL if needed);
+ *  3. enter the shop's new taxpayer ID in Settings › Tax › E-invoicing and empty tbl_config.einvoice_inbound_cursor (the
+ *     old ASP's place in its list).
+ * Every screen says "ASP", never a company name; documents received keep the connector they came from (their
+ * tbl_einvoice_inbound.provider).
  */
 class ProviderFactory
 {
-    /** name => adapter class */
+    /** What every screen and message calls the ASP, whichever company it is. */
+    public const ASP = 'ASP';
+
+    /** connector name => class */
     public const PROVIDERS = [
         'wafeq' => WafeqProvider::class,
         'sample' => SampleProvider::class,
@@ -38,9 +46,15 @@ class ProviderFactory
         self::$swapped = $provider;
     }
 
-    /** The configured provider name ('wafeq'), whether or not it exists. */
+    /** The configured connector name, whether or not it exists. */
     public static function configuredName(): string
     {
         return strtolower(trim((string) config('einvoice.provider', 'wafeq')));
+    }
+
+    /** The name to show for a stored / configured connector name: "Sample data" for the sample, else "ASP". */
+    public static function labelOf(?string $name): string
+    {
+        return $name === SampleProvider::NAME ? SampleProvider::LABEL : self::ASP;
     }
 }

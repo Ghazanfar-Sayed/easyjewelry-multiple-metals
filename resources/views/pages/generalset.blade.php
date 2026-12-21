@@ -224,16 +224,16 @@
               </div>
 
               {{-- E-invoicing W3 (App\Services\EInvoice\Connection): the shop at the e-invoicing provider. The provider and
-                   its API key come from .env (EINVOICE_PROVIDER + the provider's key) and are never entered here. --}}
+                   its API key come from .env (EINVOICE_PROVIDER + EINVOICE_ASP_API_KEY) and are never entered here. --}}
               @php($gsConn = \App\Support\EInvoiceReceivedUi::connection())
-              <p class="gs-help mb-2" id="gs-einvoice-provider"><b>E-invoicing provider</b> — Provider: {{ $gsConn['label'] }}
+              <p class="gs-help mb-2" id="gs-einvoice-provider"><b>E-invoicing ASP</b> (FTA-accredited service provider)
                 <span class="badge {{ $gsConn['mode_class'] }}">{{ $gsConn['mode_label'] }}</span>
-                <br>The provider and its API key are set in the server's .env (EINVOICE_PROVIDER and the provider's key), never here.</p>
+                <br>The ASP can be changed: it and its API key are set in the server's .env (EINVOICE_PROVIDER and EINVOICE_ASP_API_KEY), never here.</p>
               <div class="row">
                 <div class="col-md-4 form-group">
-                  <label>Taxpayer ID at the e-invoicing provider</label>
+                  <label>Taxpayer ID at the ASP</label>
                   <input type="text" class="form-control" name="einvoice_taxpayer_id" value="{{ old('einvoice_taxpayer_id', $gsConn['taxpayer_id']) }}" maxlength="{{ \App\Services\EInvoice\Connection::MAX_ID }}" autocomplete="off">
-                  <small class="gs-help">The shop's id at the provider (shown in its dashboard).</small>
+                  <small class="gs-help">The shop's id at the ASP (shown in its dashboard).</small>
                 </div>
                 <div class="col-md-4 form-group">
                   <label>Grant ID (optional)</label>

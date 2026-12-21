@@ -93,8 +93,8 @@ class EInvoiceInboundTest extends TestCase
         DB::table('tbl_einvoice_inbound')->delete();
         config([
             'einvoice.provider' => 'wafeq',
-            'einvoice.providers.wafeq.api_key' => self::KEY,
-            'einvoice.providers.wafeq.base_url' => self::BASE,
+            'einvoice.asp.api_key' => self::KEY,
+            'einvoice.asp.base_url' => self::BASE,
             'einvoice.inbound.lookback_days' => 31,
             'einvoice.inbound.max_xml_bytes' => 5 * 1024 * 1024,
         ]);
@@ -260,7 +260,7 @@ class EInvoiceInboundTest extends TestCase
             (new WafeqProvider(''))->listInbound(null);
             $this->fail('Called without a key.');
         } catch (ProviderNotConfigured $e) {
-            $this->assertStringContainsString('WAFEQ_API_KEY', $e->getMessage());
+            $this->assertStringContainsString('EINVOICE_ASP_API_KEY', $e->getMessage());
         }
         Connection::save(['einvoice_taxpayer_id' => '']);
         $this->assertFalse((new WafeqProvider)->isConfigured());
@@ -394,6 +394,37 @@ class EInvoiceInboundTest extends TestCase
         $this->assertSame(['ok' => false, 'mode' => 'live'], array_intersect_key((new WafeqProvider('pk_live_wrong'))->testConnection(), ['ok' => 1, 'mode' => 1]));
     }
 
+    /** The ASP can be changed: screens and messages say "ASP", never the company behind the connector. */
+    public function test_the_asp_is_never_named_in_what_users_see(): void
+    {
+        $this->assertSame('ASP', (new WafeqProvider)->label());
+        $this->assertSame('ASP', ProviderFactory::labelOf('wafeq'));
+        $this->assertSame('Sample data', ProviderFactory::labelOf('sample'));
+
+        $answer = null;
+        $this->fakeWafeq(function () use (&$answer) {
+            return $answer;
+        });
+        foreach (['error-401.json' => 401, 'error-403-grant.json' => 403, 'error-402-no-credit.json' => 402, 'error-422.json' => 422, 'error-429.json' => 429] as $file => $status) {
+            $answer = Http::response($this->wafeqJson($file), $status);
+            $message = (string) ((new WafeqProvider)->testConnection()['error'] ?? '');
+            $this->assertStringContainsString('ASP', $message, $file);
+            $this->assertStringNotContainsStringIgnoringCase('wafeq', $message, $file);
+        }
+    }
+
+    public function test_the_asp_address_comes_from_env_or_from_the_connector(): void
+    {
+        Http::fake(['*' => Http::response($this->wafeqJson('list-empty.json'))]);
+        config(['einvoice.asp.base_url' => '']);
+        (new WafeqProvider)->listInbound(null);
+        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), WafeqProvider::BASE_URL.'/'));
+
+        config(['einvoice.asp.base_url' => 'https://asp.test/v1/']);
+        (new WafeqProvider)->listInbound(null);
+        Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://asp.test/v1/invoices'));
+    }
+
     // ---- the sync -------------------------------------------------------------------------------
 
     public function test_the_sync_stores_once_and_recognises_the_suppliers(): void
@@ -459,7 +490,7 @@ class EInvoiceInboundTest extends TestCase
     public function test_the_command_and_the_schedule_switch(): void
     {
         $this->fakeWafeq();
-        $this->artisan('ej:einvoice:inbound')->expectsOutputToContain('Wafeq: 4 new')->assertSuccessful();
+        $this->artisan('ej:einvoice:inbound')->expectsOutputToContain('ASP: 4 new')->assertSuccessful();
         $this->assertTrue(InboundSync::shouldSchedule());
 
         DB::table('tbl_config')->where('id', 1)->update(['einvoice_start_date' => null]);
@@ -468,14 +499,14 @@ class EInvoiceInboundTest extends TestCase
 
         DB::table('tbl_config')->where('id', 1)->update(['einvoice_start_date' => '2026-10-01']);
         $this->refreshCaches();
-        config(['einvoice.providers.wafeq.api_key' => '']);
+        config(['einvoice.asp.api_key' => '']);
         $this->assertFalse(InboundSync::shouldSchedule()); // no key
-        $this->artisan('ej:einvoice:inbound')->expectsOutputToContain('WAFEQ_API_KEY')->assertFailed();
+        $this->artisan('ej:einvoice:inbound')->expectsOutputToContain('EINVOICE_ASP_API_KEY')->assertFailed();
     }
 
     public function test_the_sample_provider_needs_no_key_and_does_not_duplicate(): void
     {
-        config(['einvoice.provider' => 'sample', 'einvoice.providers.wafeq.api_key' => '']);
+        config(['einvoice.provider' => 'sample', 'einvoice.asp.api_key' => '']);
         Http::fake();
         $bill = $this->bill($this->alNoor, 1000, 50, date('Y-m-d', strtotime('-3 days')), 'ANG-7781');
         $sync = new InboundSync;

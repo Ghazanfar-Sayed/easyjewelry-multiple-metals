@@ -14,6 +14,7 @@ use App\Models\Party;
 use App\Models\PartyType;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EInvoice\Provider\WafeqProvider;
 use App\Services\EInvoice\Readiness;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
@@ -518,10 +519,10 @@ class EInvoiceReadinessTest extends TestCase
         $this->assertSame([], Readiness::check('salesreturn', $this->salesReturn($this->business, ['credit_note_reason_code' => 'VD'])));
         $this->assertSame([], Readiness::check('salesreturn', $this->salesReturn($this->business, ['credit_note_reason_code' => 'DL8.61.1.D', 'original_invoice_id' => $ready])));
 
-        // provider-only checks are listed apart and named: Wafeq always wants a due date (PINT-AE only when due)
-        $this->assertSame(['due_date_always'], Readiness::PROVIDER_CHECKS['wafeq']);
+        // provider-only checks are listed apart and named "ASP": the connector in use always wants a due date (PINT-AE only when due)
+        $this->assertSame(['due_date_always'], WafeqProvider::CHECKS);
         $noDate = (object) ['id' => 0, 'party' => $this->business, 'date' => null, 'due_date' => null];
-        $this->assertSame(['Wafeq: the invoice needs a due date.'], Readiness::providerChecks('invoice', $noDate, Readiness::INVOICE));
+        $this->assertSame(['ASP: the invoice needs a due date.'], Readiness::providerChecks('invoice', $noDate, Readiness::INVOICE));
         config(['einvoice.provider' => 'other']);
         $this->assertSame([], Readiness::providerChecks('invoice', $noDate, Readiness::INVOICE));
         // an older invoice without a due date falls back to date + terms

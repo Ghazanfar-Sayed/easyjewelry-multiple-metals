@@ -192,7 +192,7 @@ class EInvoiceReceivedBadgesSettingsTest extends TestCase
     {
         $this->get('/generalset')->assertOk()
             ->assertSee('name="einvoice_taxpayer_id"', false)->assertSee('name="einvoice_grant_id"', false)
-            ->assertSee('Provider: Sample data')->assertSee('Sample — test data')->assertSee('id="gs-einvoice-test"', false)
+            ->assertSee('E-invoicing ASP')->assertSee('Sample — test data')->assertSee('id="gs-einvoice-test"', false)
             ->assertDontSee('api_key', false);
 
         $this->post('/generalset', $this->classicForm(['einvoice_taxpayer_id' => '  txpay_0123456789abcdef  ', 'einvoice_grant_id' => 'tgr_abc']))->assertRedirect();
@@ -213,7 +213,7 @@ class EInvoiceReceivedBadgesSettingsTest extends TestCase
     public function test_the_filament_settings_save_the_taxpayer_and_grant_id_and_test_the_connection(): void
     {
         $page = Livewire::test(GeneralSettings::class)
-            ->assertSee('Taxpayer ID at the e-invoicing provider')->assertSee('Provider: Sample data');
+            ->assertSee('Taxpayer ID at the ASP')->assertSee('E-invoicing ASP (FTA-accredited service provider) — Sample — test data');
         $page->fillForm(['einvoice_taxpayer_id' => 'txpay_panel01', 'einvoice_grant_id' => 'tgr_panel'])
             ->call('save')->assertHasNoFormErrors();
         $this->assertSame(['txpay_panel01', 'tgr_panel'], [Connection::taxpayerId(), Connection::grantId()]);

@@ -26,6 +26,8 @@ class SampleProvider implements EInvoiceProvider
 {
     public const NAME = 'sample';
 
+    public const LABEL = 'Sample data';
+
     public const FAKE_SUPPLIER = [
         'trn' => '100000000000003', 'name' => 'Sample Gold Trading LLC', 'address' => 'Shop 12, Gold Souk, Deira',
         'city' => 'Dubai', 'emirate' => 'DXB', 'country' => 'AE',
@@ -45,7 +47,7 @@ class SampleProvider implements EInvoiceProvider
 
     public function label(): string
     {
-        return 'Sample data';
+        return self::LABEL;
     }
 
     public function mode(): string

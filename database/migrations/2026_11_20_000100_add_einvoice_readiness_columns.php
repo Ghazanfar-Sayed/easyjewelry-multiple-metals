@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
  *  - tbl_config: Settings › General › Tax › "E-invoicing": shop IBAN, default payment means
  *    (UNCL 4461), default payment terms in days (due date = date + N), the unit codes of gram / piece /
  *    carat (UN/ECE Rec 20) and the switch that sends walk-in (B2C) sales as reporting-only (off).
- *  - tbl_invoice.due_date: the payment due date (IBT-009, IBR-127-AE; the Wafeq API always requires it);
+ *  - tbl_invoice.due_date: the payment due date (IBT-009, IBR-127-AE; an ASP may always require it);
  *    NULL on existing rows (the mapper falls back to date + terms). Credit notes have none.
  *  - tbl_sales_return.credit_note_reason_code: the legal reason of a credit note (DL8.61.1.A–E or VD);
  *    the free-text reason stays as the note.

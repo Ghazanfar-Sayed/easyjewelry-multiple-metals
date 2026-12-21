@@ -9,11 +9,11 @@ use Carbon\CarbonImmutable;
  * Settings › General › Tax › "E-invoicing" (W0 data readiness): what the e-invoices need from the shop
  * and no document holds (PINT-AE terms, provider-neutral) — saved in tbl_config by both settings pages with these rules.
  *
- *  - einvoice_iban: the shop's IBAN, sent as payment_means.iban (PINT-AE IBR-192-AE requires it when the
+ *  - einvoice_iban: the shop's IBAN, sent with the payment means (PINT-AE IBR-192-AE requires it when the
  *    payment means is 30, credit transfer).
  *  - einvoice_payment_means: the default UNCL 4461 code (IBT-081, EInvoiceCodes::PAYMENT_MEANS; IBR-191-AE).
  *  - einvoice_payment_terms: days; an invoice's due date defaults to its date + N (IBT-009; PINT-AE
- *    IBR-127-AE wants it when an amount is due, the Wafeq API always).
+ *    IBR-127-AE wants it when an amount is due, an ASP may want it always: EInvoiceProvider::CHECKS).
  *  - einvoice_unit_gram / _piece / _carat: the UN/ECE Rec 20 unit code sent for each kind of quantity.
  *  - einvoice_send_b2c: send walk-in (no TRN) sales and returns to the provider as reporting-only (off by default;
  *    B2C is outside phase 1 of the UAE mandate).

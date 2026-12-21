@@ -288,16 +288,16 @@ class GeneralSettings extends Page
                         ->helperText('Leave empty to keep e-invoicing off.'),
 
                     // E-invoicing W3 (App\Services\EInvoice\Connection): the shop at the e-invoicing provider; the provider
-                    // and its API key come from .env (EINVOICE_PROVIDER + the provider's key) and are never entered here
-                    Text::make(fn () => 'E-invoicing provider — Provider: '.EInvoiceReceivedUi::connection()['label'].' — '.EInvoiceReceivedUi::connection()['mode_label']
-                        .'. The provider and its API key are set in the server\'s .env (EINVOICE_PROVIDER and the provider\'s key), never here.')
+                    // and its API key come from .env (EINVOICE_PROVIDER + EINVOICE_ASP_API_KEY) and are never entered here
+                    Text::make(fn () => 'E-invoicing ASP (FTA-accredited service provider) — '.EInvoiceReceivedUi::connection()['mode_label']
+                        .'. The ASP can be changed: it and its API key are set in the server\'s .env (EINVOICE_PROVIDER and EINVOICE_ASP_API_KEY), never here.')
                         ->columnSpanFull(),
-                    TextInput::make('einvoice_taxpayer_id')->label('Taxpayer ID at the e-invoicing provider')
+                    TextInput::make('einvoice_taxpayer_id')->label('Taxpayer ID at the ASP')
                         ->maxLength(Connection::MAX_ID)
-                        ->helperText('The shop\'s id at the provider (shown in its dashboard).'),
+                        ->helperText('The shop\'s id at the ASP (shown in its dashboard).'),
                     TextInput::make('einvoice_grant_id')->label('Grant ID (optional)')
                         ->maxLength(Connection::MAX_ID)
-                        ->helperText('Only when the provider gave the shop a grant (access through an accountant\'s account).'),
+                        ->helperText('Only when the ASP gave the shop a grant (access through an accountant\'s account).'),
                     Actions::make([
                         Action::make('einvoiceTestConnection')->label('Test connection')
                             ->icon(Heroicon::OutlinedSignal)->color('gray')

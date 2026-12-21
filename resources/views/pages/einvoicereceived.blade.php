@@ -268,7 +268,7 @@
                 <table class="table table-sm mb-0">
                   <tr><th>Issue date</th><td>{{ $UI::date($d->issue_date) }}</td><th>Due date</th><td>{{ $UI::date($d->due_date) }}</td></tr>
                   @if ($d->previous_number)<tr><th>Credits invoice</th><td colspan="3">{{ $d->previous_number }}</td></tr>@endif
-                  <tr><th>Received</th><td>{{ date('d/m/Y H:i', strtotime($d->received_at)) }}</td><th>Source</th><td>{{ $d->source === 'upload' ? 'Uploaded XML' : $d->provider }}</td></tr>
+                  <tr><th>Received</th><td>{{ date('d/m/Y H:i', strtotime($d->received_at)) }}</td><th>Source</th><td>{{ $d->source === 'upload' ? 'Uploaded XML' : \App\Services\EInvoice\Provider\ProviderFactory::labelOf($d->provider) }}</td></tr>
                   @if ($d->status === 'ignored')<tr><th>Ignored</th><td colspan="3">{{ $d->ignore_reason }}</td></tr>@endif
                 </table>
               </div>

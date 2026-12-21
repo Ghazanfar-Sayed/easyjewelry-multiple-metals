@@ -3,23 +3,22 @@
 /*
  * E-invoicing (UAE PINT-AE through an Accredited Service Provider). Our data is stored in PINT-AE terms
  * (App\Support\EInvoiceCodes); the provider adapter (App\Services\EInvoice\Provider\*) translates it.
- * Credentials of a provider live in .env under that provider's own keys, never in the database; the shop's
- * taxpayer id / grant id at the provider are tbl_config.einvoice_taxpayer_id / einvoice_grant_id.
+ * The ASP can be changed: the connection is in .env under neutral keys (EINVOICE_PROVIDER + EINVOICE_ASP_*), never in the
+ * database; the shop's taxpayer id / grant id at the ASP are tbl_config.einvoice_taxpayer_id / einvoice_grant_id. How to
+ * change it: App\Services\EInvoice\Provider\ProviderFactory.
  */
 return [
-    // The ASP the documents go through and come from: 'wafeq' (App\Services\EInvoice\Provider\WafeqProvider) or
-    // 'sample' (App\Services\EInvoice\Provider\SampleProvider: made-up supplier documents to try the screens
-    // without a key). Readiness checks that only one provider needs are listed per provider in
-    // App\Services\EInvoice\Readiness.
+    // The connector of the ASP the documents go through and come from, a key of ProviderFactory::PROVIDERS:
+    // 'wafeq' (the only ASP connector so far) or 'sample' (made-up supplier documents to try the screens without a
+    // key). What only one ASP needs is in its connector (EInvoiceProvider::CHECKS / NOTES).
     'provider' => env('EINVOICE_PROVIDER', 'wafeq'),
 
-    'providers' => [
-        'wafeq' => [
-            // pk_test_… = Sandbox, pk_live_… = Live (the key picks the mode; the base URL is the same)
-            'api_key' => env('WAFEQ_API_KEY', ''),
-            'base_url' => env('WAFEQ_BASE_URL', 'https://api.wafeq.com/ae/v1'),
-            'timeout' => (int) env('WAFEQ_TIMEOUT', 30),
-        ],
+    // The connection of that ASP, whichever it is.
+    'asp' => [
+        'api_key' => env('EINVOICE_ASP_API_KEY', ''),
+        // empty = the connector's own address
+        'base_url' => env('EINVOICE_ASP_BASE_URL', ''),
+        'timeout' => (int) env('EINVOICE_ASP_TIMEOUT', 30),
     ],
 
     'inbound' => [
