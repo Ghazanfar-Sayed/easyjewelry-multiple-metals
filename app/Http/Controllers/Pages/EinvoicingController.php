@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\PostingService;
 use App\Support\EInvoiceUi;
 use App\Support\Legacy;
@@ -12,7 +13,7 @@ use Illuminate\Http\Request;
  * E-invoicing register (B2, no legacy file): every invoice, debit note, bill, expense, credit note and
  * debit note in the register, draft or posted, with its deadline (date + 13 days) — GET /einvoicing
  * (?direction = sales | purchases, ?type, ?status = needs | draft | due_soon | overdue | posted | posted_month | posted_late | all,
- * ?fromdate, ?todate, ?party, ?branch, ?search). Opened with the VAT report permission; the Post buttons
+ * ?fromdate, ?todate, ?party, ?branch, ?search; ?export = xlsx | csv downloads every row of the filters). Opened with the VAT report permission; the Post buttons
  * need einvoice_post. The panel's VAT Filing › E-Invoicing shows the same.
  *
  * POST /einvoicepost posts one document (its view page) or several (the register's "Post selected"):
@@ -39,9 +40,14 @@ class EinvoicingController extends PageController
         EInvoiceUi::stampRange($input['from'], $input['to']);
         $filters = EInvoiceUi::filters($input);
 
-        $rows = EInvoiceUi::query($filters)
-            ->orderBy('deadline')->orderBy('doc_number')
-            ->paginate(self::PER_PAGE)->withQueryString();
+        $query = EInvoiceUi::query($filters)->orderBy('deadline')->orderBy('doc_number');
+
+        if (($format = EInvoiceExport::requested($request->query('export'))) !== null) {
+            return EInvoiceExport::download($format, EInvoiceExport::REGISTER_TITLE,
+                EInvoiceExport::registerPeriod($input['from'], $input['to'], $input['status']), EInvoiceExport::register($query->get()));
+        }
+
+        $rows = $query->paginate(self::PER_PAGE)->withQueryString();
 
         return view('pages.einvoicing', [
             'input' => $input,

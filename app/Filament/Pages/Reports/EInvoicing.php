@@ -3,9 +3,11 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\EInvoiceRegisterRow;
+use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\PostingService;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceUi;
@@ -41,6 +43,7 @@ use UnitEnum;
  */
 class EInvoicing extends Page implements HasTable
 {
+    use ExportsReport;
     use HasPropertyFilters;
     use InteractsWithTable;
 
@@ -140,6 +143,28 @@ class EInvoicing extends Page implements HasTable
             'settingsUrl' => EInvoiceUi::settingsUrl(true),
             'tiles' => $this->tiles(),
         ];
+    }
+
+    // ---- export (Excel / CSV of every row of the filters, the same file as the classic page) -------------
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->exportAction()];
+    }
+
+    protected function exportFormats(): array
+    {
+        return EInvoiceExport::FORMATS;
+    }
+
+    protected function exportSheets(): array
+    {
+        return [EInvoiceExport::register($this->getFilteredSortedTableQuery()->toBase()->get())];
+    }
+
+    protected function exportPeriod(): string
+    {
+        return EInvoiceExport::registerPeriod($this->fromdate, $this->todate, $this->status);
     }
 
     protected function filterComponents(): array

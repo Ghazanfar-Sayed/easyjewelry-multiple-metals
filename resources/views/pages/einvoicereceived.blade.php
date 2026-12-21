@@ -133,6 +133,10 @@
               <button type="submit" class="btn btn-primary"><i class="fas fa-filter"></i> Show</button>
               <a href="{{ url('/einvoicereceived').'?tab='.$tab }}" class="btn btn-default">Reset</a>
             </div>
+            <div class="col mb-2 text-right">
+              <a href="{{ $link(['export' => 'xlsx']) }}" class="btn btn-success" title="Every document of these filters as an Excel file"><i class="fas fa-file-excel"></i> Excel</a>
+              <a href="{{ $link(['export' => 'csv']) }}" class="btn btn-secondary" title="Every document of these filters as a CSV file"><i class="fas fa-file-csv"></i> CSV</a>
+            </div>
           </form>
 
           <div class="table-responsive">

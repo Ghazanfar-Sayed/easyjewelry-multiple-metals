@@ -3,11 +3,13 @@
 namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Reports\Concerns\HasPropertyFilters;
+use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Resources\Parties\PartyResource;
 use App\Filament\Resources\Parties\Schemas\PartyForm;
 use App\Models\EInvoiceInbound;
 use App\Models\EInvoiceRegisterRow;
 use App\Models\Party;
+use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Services\EInvoice\Inbound\InboundSync;
 use App\Support\EInvoiceReceivedUi;
@@ -57,6 +59,7 @@ use UnitEnum;
  */
 class ReceivedEInvoices extends Page implements HasTable
 {
+    use ExportsReport;
     use HasPropertyFilters;
     use InteractsWithTable;
 
@@ -201,13 +204,33 @@ class ReceivedEInvoices extends Page implements HasTable
                     $r = EInvoiceReceivedUi::testConnection();
                     $this->notify($r['title'], $r['text'], $r['icon']);
                 }),
+            $this->exportAction(),
         ];
+    }
+
+    // the Export button: Excel / CSV of every row of the tab and its filters, the same file as the classic page
+
+    protected function exportFormats(): array
+    {
+        return EInvoiceExport::FORMATS;
+    }
+
+    protected function exportSheets(): array
+    {
+        return [EInvoiceExport::received((string) $this->tab, $this->getFilteredSortedTableQuery()->toBase()->get())];
+    }
+
+    protected function exportPeriod(): string
+    {
+        return EInvoiceExport::receivedPeriod((string) $this->tab, $this->fromdate, $this->todate);
     }
 
     private function notify(string $title, string $text, string $icon): void
     {
         Notification::make()->title($title)->body($text)
-            ->status(match ($icon) { 'success' => 'success', 'warning' => 'warning', 'info' => 'info', default => 'danger' })
+            ->status(match ($icon) {
+                'success' => 'success', 'warning' => 'warning', 'info' => 'info', default => 'danger'
+            })
             ->send();
     }
 
@@ -273,7 +296,9 @@ class ReceivedEInvoices extends Page implements HasTable
                 TextColumn::make('net')->label('Net')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
                 TextColumn::make('vat')->label('VAT')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
                 TextColumn::make('total')->label('Total')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
-                TextColumn::make('best')->label(match ($tab) { InboundMatcher::STATUS_MATCHED => 'Matched to', InboundMatcher::STATUS_IGNORED => 'Reason', default => 'Best match' })
+                TextColumn::make('best')->label(match ($tab) {
+                    InboundMatcher::STATUS_MATCHED => 'Matched to', InboundMatcher::STATUS_IGNORED => 'Reason', default => 'Best match'
+                })
                     ->state(function (Model $r) use ($tab): string {
                         if ($tab === InboundMatcher::STATUS_MATCHED) {
                             return EInvoiceReceivedUi::matchedDoc($r, true)['number'] ?? '';
@@ -368,7 +393,7 @@ class ReceivedEInvoices extends Page implements HasTable
     {
         $differences = function (Model $r, ?string $doc): array {
             foreach ($this->candidatesOf($r) as $c) {
-                if ($c['type'].':'.$c['id'] === $doc) {
+                if ($doc === $c['type'].':'.$c['id']) {
                     return $c['differences'];
                 }
             }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Services\EInvoice\Inbound\InboundSync;
 use App\Support\EInvoiceReceivedUi;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * same): the e-invoices suppliers sent us through the e-invoicing provider or that were uploaded as XML, in the
  * QuickBooks bank-feed way — For review / Matched / Ignored — with Match / Create / Ignore, plus the purchases still
  * waiting for theirs. GET /einvoicereceived (?tab = new | matched | ignored | waiting, ?kind, ?party, ?fromdate,
- * ?todate, ?search, ?unknown, ?old; ?show=ID opens a row's detail, &confirm=type:id its differences to accept).
+ * ?todate, ?search, ?unknown, ?old; ?export = xlsx | csv downloads every row of the tab and filters; ?show=ID opens a row's detail, &confirm=type:id its differences to accept).
  * Opened with the VAT report permission (allowed.url alias); every POST needs einvoice_inbound
  * (InboundMatcher::canManage) and InboundMatcher re-checks it.
  */
@@ -42,14 +43,19 @@ class EinvoicereceivedController extends PageController
         ];
 
         if ($tab === EInvoiceReceivedUi::WAITING_TAB) {
-            $rows = InboundMatcher::withoutReceivedQuery(array_filter(['from' => $input['from'], 'to' => $input['to'], 'party' => $input['party'], 'search' => $input['search']]))
-                ->orderBy('reg.issue_date')->orderBy('reg.doc_number')
-                ->paginate(self::PER_PAGE)->withQueryString();
+            $query = InboundMatcher::withoutReceivedQuery(array_filter(['from' => $input['from'], 'to' => $input['to'], 'party' => $input['party'], 'search' => $input['search']]))
+                ->orderBy('reg.issue_date')->orderBy('reg.doc_number');
         } else {
-            $rows = InboundMatcher::listQuery(EInvoiceReceivedUi::filters($input))
-                ->orderByDesc('i.received_at')->orderByDesc('i.id')
-                ->paginate(self::PER_PAGE)->withQueryString();
+            $query = InboundMatcher::listQuery(EInvoiceReceivedUi::filters($input))
+                ->orderByDesc('i.received_at')->orderByDesc('i.id');
         }
+
+        if (($format = EInvoiceExport::requested($request->query('export'))) !== null) {
+            return EInvoiceExport::download($format, EInvoiceExport::RECEIVED_TITLE,
+                EInvoiceExport::receivedPeriod($tab, $input['from'], $input['to']), EInvoiceExport::received($tab, $query->get()));
+        }
+
+        $rows = $query->paginate(self::PER_PAGE)->withQueryString();
 
         $canManage = InboundMatcher::canManage();
         $detail = null;

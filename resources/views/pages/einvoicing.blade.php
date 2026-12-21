@@ -21,7 +21,7 @@
     $accuracy = (int) cfg('amount_accuracy');
     $money = fn ($v) => number_format((float) $v, $accuracy);
     $status = $input['status'];
-    $tileLink = fn (string $s) => url('/einvoicing').'?'.http_build_query(array_filter([
+    $tileLink = fn (string $s, array $extra = []) => url('/einvoicing').'?'.http_build_query(array_filter($extra + [
         'direction' => $input['direction'], 'type' => $input['type'], 'status' => $s, 'fromdate' => $input['from'], 'todate' => $input['to'],
         'party' => $input['party'], 'branch' => $input['branch'], 'search' => $input['search'],
     ]));
@@ -144,6 +144,10 @@
             <div class="col-md-3 mb-2">
               <button type="submit" class="btn btn-primary"><i class="fas fa-filter"></i> Show</button>
               <a href="{{ url('/einvoicing') }}" class="btn btn-default">Reset</a>
+            </div>
+            <div class="col mb-2 text-right">
+              <a href="{{ $tileLink($status, ['export' => 'xlsx']) }}" class="btn btn-success" title="Every document of these filters as an Excel file"><i class="fas fa-file-excel"></i> Excel</a>
+              <a href="{{ $tileLink($status, ['export' => 'csv']) }}" class="btn btn-secondary" title="Every document of these filters as a CSV file"><i class="fas fa-file-csv"></i> CSV</a>
             </div>
           </form>
 

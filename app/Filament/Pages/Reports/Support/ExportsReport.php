@@ -36,15 +36,17 @@ trait ExportsReport
             ->authorize(fn (): bool => static::canAccess())
             ->action(fn (): StreamedResponse => $this->exportReport($format));
 
-        return ActionGroup::make([
-            $item('xlsx', 'Excel (.xlsx)'),
-            $item('csv', 'CSV (.csv)'),
-            $item('pdf', 'PDF (.pdf)'),
-        ])
+        return ActionGroup::make(array_map(fn (string $format): Action => $item($format, ReportFile::FORMATS[$format]), $this->exportFormats()))
             ->label('Export')
             ->icon(Heroicon::OutlinedArrowDownTray)
             ->color('gray')
             ->button();
+    }
+
+    /** @return list<string> the formats of the Export button (ReportFile::FORMATS) */
+    protected function exportFormats(): array
+    {
+        return array_keys(ReportFile::FORMATS);
     }
 
     /** The report as a file, logged, for a user who may open this page. */
