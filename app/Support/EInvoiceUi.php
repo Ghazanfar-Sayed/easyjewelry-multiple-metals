@@ -174,6 +174,16 @@ class EInvoiceUi
         };
     }
 
+    /** What a row's VAT is charged on (registerQuery()'s vat_base), as shown under the VAT; '' without VAT. */
+    public static function vatBaseText(?string $base): string
+    {
+        return match ($base) {
+            PostingService::VAT_ON_MAKING => 'on making',
+            PostingService::VAT_ON_AMOUNT => 'on full amount',
+            default => '',
+        };
+    }
+
     /** The status pill of a register row: [label, status, tooltip]. */
     public static function pill(object $row): array
     {

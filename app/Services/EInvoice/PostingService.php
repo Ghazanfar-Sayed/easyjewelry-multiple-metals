@@ -6,6 +6,7 @@ use App\Exceptions\ClosedPeriodException;
 use App\Exceptions\PostedDocumentException;
 use App\Support\ClosingDate;
 use App\Support\DebitNote;
+use App\Support\HedgeFixing;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
 use App\Support\PostedDocument;
@@ -32,6 +33,12 @@ use Illuminate\Support\Str;
 class PostingService
 {
     public const MAX_REASON = 255;
+
+    /** The register's vat_base: the VAT is on the making charges only (gold VAT-free) … */
+    public const VAT_ON_MAKING = 'making';
+
+    /** … or on the whole amount, metal included (a Fix document W/O Hedge, an expense). */
+    public const VAT_ON_AMOUNT = 'amount';
 
     public const FTA_READY = 'ready';
 
@@ -252,8 +259,9 @@ class PostingService
      *   today    string        the day the days left are counted from (default today)
      *
      * Row fields: reg_key ("invoice-12"), doc_type, doc_id, doc_number, issue_date, deadline, days_left
-     * (negative = overdue), party_id, party_name, party_trn, branch, currency, net, vat, total (base
-     * currency at the document's rate), status, posted_at, posted_by, posted_by_name, late_days,
+     * (negative = overdue), party_id, party_name, party_trn, branch, currency, net, vat, total, making (base
+     * currency at the document's rate; making = the part of net that is making charges, null on an expense),
+     * vat_base (what the VAT is charged on: 'making' / 'amount', null without VAT), status, posted_at, posted_by, posted_by_name, late_days,
      * late_reason, fta_status, uuid, einvoice_id, created_at.
      */
     public static function registerQuery(array $filters = []): Builder
@@ -282,6 +290,7 @@ class PostingService
             ->selectRaw("coalesce(e.party_name, trim(concat(coalesce(p.party_name, ''), ' ', coalesce(p.contact_number, '')))) as party_name")
             ->selectRaw("coalesce(e.party_trn, p.trn, '') as party_trn")
             ->selectRaw('coalesce(e.net, r.net) as net, coalesce(e.vat, r.vat) as vat, coalesce(e.total, r.total) as total')
+            ->selectRaw('r.making, case when abs(coalesce(e.vat, r.vat)) < 0.005 then null when r.on_amount = 1 then ? else ? end as vat_base', [self::VAT_ON_AMOUNT, self::VAT_ON_MAKING])
             ->addSelect(['u.username as posted_by_name', 'e.late_days', 'e.late_reason', 'e.fta_status', 'e.uuid', 'e.id as einvoice_id'])
             ->selectRaw(
                 'case when r.posted_at is not null and (coalesce(e.late_days, 0) > 0 or date(r.posted_at) > date_add(r.issue_date, interval '.$days.' day)) then ?'
@@ -354,7 +363,8 @@ class PostingService
 
         if ($type === PostedDocument::EXPENSE) {
             // VatRegisterService::cheques(): the VAT of a cheque is total − subtotal
-            $query->selectRaw('(h.total - h.subtotal) * h.exchangerate as vat, h.subtotal * h.exchangerate as net, h.total * h.exchangerate as total');
+            $query->selectRaw('(h.total - h.subtotal) * h.exchangerate as vat, h.subtotal * h.exchangerate as net, h.total * h.exchangerate as total')
+                ->selectRaw('null as making, 1 as on_amount');
         } else {
             // VatRegisterService::documentVat(): Fix total − subtotal + roundoff, Unfix totalmaking − subtotalmaking −
             // totalstonevalue (the untaxed stones, App\Support\Stones), taxable documents only
@@ -365,6 +375,11 @@ class PostingService
             // on its making since 2026-11-29, so its net holds the metal value untaxed
             $total = "(case when h.{$fixColumn} = 2 then h.total else h.totalmaking end) * h.exchangerate";
             $query->selectRaw("{$vat} as vat, {$total} - {$vat} as net, {$total} as total");
+            // the making charges, and whether the VAT is on them or on the whole amount: only a Fix document W/O
+            // Hedge that prices metal is taxed on more than its making (App\Support\HedgeFixing)
+            $query->selectRaw('coalesce(h.subtotalmaking, 0) * h.exchangerate as making')
+                ->selectRaw('case when '.HedgeFixing::taxedOnSubtotalSql('h', $fixColumn, HedgeFixing::COLUMNS[$table] ?? null)
+                    .' and abs('.Stones::headerMetalSql('h').') >= 0.005 then 1 else 0 end as on_amount');
         }
 
         if ($type === PostedDocument::INVOICE) {

@@ -170,6 +170,7 @@
                   <th>Days left</th>
                   <th>Party</th>
                   <th class="text-right">Net</th>
+                  <th class="text-right">Making</th>
                   <th class="text-right">VAT</th>
                   <th class="text-right">Total</th>
                   <th>Status</th>
@@ -199,7 +200,8 @@
                       {{ $draft ? \App\Support\EInvoiceUi::daysLeftText((int) $row->days_left) : '—' }}</td>
                     <td class="ejei-wrap">{{ $row->party_name }}@if ($row->party_trn !== '')<div class="ejei-muted">TRN {{ $row->party_trn }}</div>@endif</td>
                     <td class="text-right">{{ $money($row->net) }}</td>
-                    <td class="text-right">{{ $money($row->vat) }}</td>
+                    <td class="text-right">{{ $row->making === null ? '—' : $money($row->making) }}</td>
+                    <td class="text-right">{{ $money($row->vat) }}@if ($row->vat_base)<div class="ejei-muted">{{ \App\Support\EInvoiceUi::vatBaseText($row->vat_base) }}</div>@endif</td>
                     <td class="text-right">{{ $money($row->total) }}</td>
                     <td><span class="badge ejei-pill {{ \App\Support\EInvoiceUi::BADGE_CLASSES[$pillStatus] ?? 'badge-secondary' }}" @if ($pillTip) title="{{ $pillTip }}" data-toggle="tooltip" @endif>{{ $pillLabel }}</span></td>
                     <td>@if ($row->posted_at){{ $row->posted_by_name }}<div class="ejei-muted">{{ date('d/m/Y H:i', strtotime($row->posted_at)) }}</div>@endif</td>
@@ -228,7 +230,7 @@
                     </td>
                   </tr>
                 @empty
-                  <tr><td colspan="{{ $canPost ? 15 : 14 }}" class="text-center text-muted py-4">
+                  <tr><td colspan="{{ $canPost ? 16 : 15 }}" class="text-center text-muted py-4">
                     {{ $status === 'needs' ? 'Nothing to post: every document in the register is posted.' : 'No document in the register matches these filters.' }}</td></tr>
                 @endforelse
               </tbody>

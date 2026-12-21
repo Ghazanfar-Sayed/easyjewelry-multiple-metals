@@ -184,6 +184,31 @@ class EInvoiceExportTest extends TestCase
         $this->assertSame(['1000.00', '50.00', '1050.00'], [$posted[0]['Net'], $posted[0]['VAT'], $posted[0]['Total']]);
     }
 
+    public function test_the_making_column_shows_what_the_vat_is_charged_on(): void
+    {
+        $fix = $this->invoice(); // Fix W/O Hedge: 5% of the whole 1,000
+        $hedged = $this->invoice(); // Fix + Hedge: 5% of the 15,000 making, the gold VAT-free
+        DB::table('tbl_invoice')->where('id', $hedged)->update(['invoicehedgetype' => 1, 'subtotal' => 403000, 'subtotalmaking' => 15000, 'totalmaking' => 15750, 'vat' => 750, 'total' => 403750]);
+        $zero = $this->invoice(); // no VAT
+        DB::table('tbl_invoice')->where('id', $zero)->update(['invoicetype' => 1, 'totalmaking' => 100, 'vat' => 0, 'total' => 1000]);
+        $expense = $this->row('tbl_expense_main', ['taxtype' => 1, 'date' => date('Y-m-d'), 'party' => $this->customer, 'currency' => 1, 'exchangerate' => 1,
+            'memo' => 'Rent', 'subtotal' => 100, 'vat' => 5, 'total' => 105, 'branch' => 1, 'expense_account' => 1, 'closeschemedetailsidpaid' => 0]);
+
+        $rows = array_column($this->csvRows($this->classic('/einvoicing?export=csv&party='.$this->customer)), null, 'Number');
+        $shown = fn (string $type, int $id): array => array_values(array_intersect_key($rows[$this->number($type, $id)], array_flip(['Net', 'Making', 'VAT', 'VAT charged'])));
+        $this->assertSame(['1000.00', '100.00', '50.00', 'On full amount'], $shown('invoice', $fix));
+        $this->assertSame(['403000.00', '15000.00', '750.00', 'On making'], $shown('invoice', $hedged));
+        $this->assertSame(['100.00', '100.00', '0.00', ''], $shown('invoice', $zero));
+        $this->assertSame(['100.00', '', '5.00', 'On full amount'], $shown('expense', $expense));
+
+        $this->get('/einvoicing?party='.$this->customer)->assertOk()->assertSeeInOrder(['Net', 'Making', 'VAT', 'Total'])->assertSeeInOrder(['403,000.00', '15,000.00', '750.00', 'on making', '403,750.00']);
+        Livewire::withQueryParams(['party' => $this->customer])->test(EInvoicing::class)
+            ->assertTableColumnFormattedStateSet('making', '15,000.00', 'invoice-'.$hedged)
+            ->assertTableColumnHasDescription('vat', 'on making', 'invoice-'.$hedged)
+            ->assertTableColumnHasDescription('vat', 'on full amount', 'invoice-'.$fix)
+            ->sortTable('making')->assertOk();
+    }
+
     public function test_the_register_in_excel_has_real_dates_and_numbers_and_the_trn_as_text(): void
     {
         $this->invoice();
@@ -194,8 +219,8 @@ class EInvoiceExportTest extends TestCase
         $this->assertSame(date('Y-m-d'), ExcelDate::excelToDateTimeObject($sheet->getCell('C6')->getValue())->format('Y-m-d'));
         $this->assertSame(date('d/m/Y'), $sheet->getCell('C6')->getFormattedValue());
         $this->assertSame('100200300400500', $sheet->getCell('G6')->getValue(), 'the TRN is text');
-        $this->assertEqualsWithDelta(1050.0, $sheet->getCell('J6')->getValue(), 0.001);
-        $this->assertSame('1,050.00', $sheet->getCell('J6')->getFormattedValue());
+        $this->assertEqualsWithDelta(1050.0, $sheet->getCell('L6')->getValue(), 0.001);
+        $this->assertSame('1,050.00', $sheet->getCell('L6')->getFormattedValue());
     }
 
     public function test_the_panel_register_exports_the_same_rows_as_the_classic_page_and_logs_it(): void

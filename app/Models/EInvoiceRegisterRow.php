@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Services\EInvoice\PostingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,7 @@ class EInvoiceRegisterRow extends Model
         'days_left' => 'integer',
         'late_days' => 'integer',
         'net' => 'float',
+        'making' => 'float',
         'vat' => 'float',
         'total' => 'float',
         'posted_at' => 'datetime',
@@ -47,6 +49,6 @@ class EInvoiceRegisterRow extends Model
     /** @return Builder<static> E-invoicing W3 "purchases without a received e-invoice" (InboundMatcher::withoutReceivedQuery) */
     public static function withoutReceived(array $filters = []): Builder
     {
-        return static::query()->fromSub(\App\Services\EInvoice\Inbound\InboundMatcher::withoutReceivedQuery($filters), 'einvoice_register');
+        return static::query()->fromSub(InboundMatcher::withoutReceivedQuery($filters), 'einvoice_register');
     }
 }

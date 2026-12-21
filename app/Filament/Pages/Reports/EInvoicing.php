@@ -228,7 +228,11 @@ class EInvoicing extends Page implements HasTable
                 TextColumn::make('party_name')->label('Party')->wrap()->sortable()
                     ->description(fn (Model $record) => ($record->party_trn ?? '') !== '' ? 'TRN '.$record->party_trn : null),
                 TextColumn::make('net')->label('Net')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
-                TextColumn::make('vat')->label('VAT')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
+                // part of Net: the gold is usually VAT-free, so the VAT is worked out on this
+                TextColumn::make('making')->label('Making')->alignEnd()->sortable()
+                    ->formatStateUsing(fn ($state) => $money($state))->placeholder('—'),
+                TextColumn::make('vat')->label('VAT')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable()
+                    ->description(fn (Model $record): ?string => EInvoiceUi::vatBaseText($record->vat_base) ?: null),
                 TextColumn::make('total')->label('Total')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (Model $record) => EInvoiceUi::pill((object) $record->getAttributes())[0])

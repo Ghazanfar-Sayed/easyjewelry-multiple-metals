@@ -57,7 +57,9 @@ class EInvoiceExport
                 self::text($row->party_name),
                 self::text($row->party_trn),
                 self::money($row->net),
+                $row->making === null ? null : self::money($row->making),
                 self::money($row->vat),
+                self::text(ucfirst(EInvoiceUi::vatBaseText($row->vat_base))),
                 self::money($row->total),
                 self::text($branches[$row->branch] ?? ''),
                 self::text(PostedDocument::STATUS_LABELS[$row->status] ?? $row->status),
@@ -79,7 +81,7 @@ class EInvoiceExport
 
         return [
             'title' => self::REGISTER_TITLE,
-            'headers' => ['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Net', 'VAT', 'Total', 'Branch', 'Status',
+            'headers' => ['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Net', 'Making', 'VAT', 'VAT charged', 'Total', 'Branch', 'Status',
                 'Posted by', 'Posted at', 'Days late', 'Late reason', 'Sent as', 'Supplier e-invoice', 'FTA', 'To fix before sending'],
             'rows' => $out,
         ];
