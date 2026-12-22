@@ -7,6 +7,7 @@ use App\Services\Reports\ReportFile;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Contracts\HasTable;
 use Illuminate\Support\Str;
 use Livewire\Drawer\Utils;
@@ -78,6 +79,17 @@ trait ExportsReport
         }
 
         return [HtmlTables::sheet($this->renderedPage(), $this->exportTitle())];
+    }
+
+    /**
+     * The names of the table's columns shown now: the user's choice in the table's Columns menu, for a page that
+     * builds its own sheets with the same columns.
+     *
+     * @return list<string>
+     */
+    protected function shownTableColumns(): array
+    {
+        return array_values(array_map(fn (Column $column): string => $column->getName(), $this->getTable()->getVisibleColumns()));
     }
 
     /**

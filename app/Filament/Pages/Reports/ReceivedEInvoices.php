@@ -217,7 +217,7 @@ class ReceivedEInvoices extends Page implements HasTable
 
     protected function exportSheets(): array
     {
-        return [EInvoiceExport::received((string) $this->tab, $this->getFilteredSortedTableQuery()->toBase()->get())];
+        return [EInvoiceExport::received((string) $this->tab, $this->getFilteredSortedTableQuery()->toBase()->get(), $this->shownTableColumns())];
     }
 
     protected function exportPeriod(): string
@@ -279,26 +279,27 @@ class ReceivedEInvoices extends Page implements HasTable
             ->striped()
             ->emptyStateHeading($tab === InboundMatcher::STATUS_NEW ? 'Nothing to review' : 'No received e-invoice here')
             ->emptyStateDescription($tab === InboundMatcher::STATUS_NEW ? 'Every received e-invoice is matched or ignored. Fetch now to look for new ones.' : null)
+            // every column can be hidden or shown from the table's Columns menu; the Export has the columns shown
             ->columns([
-                TextColumn::make('received_at')->label('Received')->dateTime('d/m/Y H:i')->sortable()
+                TextColumn::make('received_at')->label('Received')->toggleable()->dateTime('d/m/Y H:i')->sortable()
                     ->description(fn (Model $r) => $r->source === 'upload' ? 'Uploaded' : 'Provider'),
-                TextColumn::make('doc_kind')->label('Kind')->formatStateUsing(fn (?string $state) => EInvoiceReceivedUi::kindLabel($state))
+                TextColumn::make('doc_kind')->label('Kind')->toggleable()->formatStateUsing(fn (?string $state) => EInvoiceReceivedUi::kindLabel($state))
                     ->description(fn (Model $r) => InboundMatcher::isSales($r->doc_kind) ? 'from a customer' : null),
-                TextColumn::make('seller_name')->label('From')->wrap()->searchable(false)
+                TextColumn::make('seller_name')->label('From')->toggleable()->wrap()->searchable(false)
                     ->state(fn (Model $r) => $r->party_name ?: $r->seller_name)
                     ->description(fn (Model $r) => $r->seller_trn ? 'TRN '.$r->seller_trn : null)
                     ->badge(fn (Model $r) => $r->party_id === null)->color(fn (Model $r) => $r->party_id === null ? 'danger' : null)
                     ->tooltip(fn (Model $r) => $r->party_id === null ? 'New '.InboundMatcher::partyWord($r->doc_kind).': not in your parties yet' : null),
-                TextColumn::make('number')->label('Their number')->weight(FontWeight::Bold)->sortable(),
-                TextColumn::make('issue_date')->label('Issue date')->date('d/m/Y')->sortable(),
-                TextColumn::make('due_date')->label('Due date')->date('d/m/Y'),
-                TextColumn::make('currency')->label('Currency'),
-                TextColumn::make('net')->label('Net')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
-                TextColumn::make('vat')->label('VAT')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
-                TextColumn::make('total')->label('Total')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
+                TextColumn::make('number')->label('Their number')->toggleable()->weight(FontWeight::Bold)->sortable(),
+                TextColumn::make('issue_date')->label('Issue date')->toggleable()->date('d/m/Y')->sortable(),
+                TextColumn::make('due_date')->label('Due date')->toggleable()->date('d/m/Y'),
+                TextColumn::make('currency')->label('Currency')->toggleable(),
+                TextColumn::make('net')->label('Net')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
+                TextColumn::make('vat')->label('VAT')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
+                TextColumn::make('total')->label('Total')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
                 TextColumn::make('best')->label(match ($tab) {
                     InboundMatcher::STATUS_MATCHED => 'Matched to', InboundMatcher::STATUS_IGNORED => 'Reason', default => 'Best match'
-                })
+                })->toggleable()
                     ->state(function (Model $r) use ($tab): string {
                         if ($tab === InboundMatcher::STATUS_MATCHED) {
                             return EInvoiceReceivedUi::matchedDoc($r, true)['number'] ?? '';
@@ -350,15 +351,18 @@ class ReceivedEInvoices extends Page implements HasTable
             ->heading('Purchases without a received e-invoice')
             ->description('Bills, expenses and purchase returns with VAT dated from the e-invoicing start date that the supplier issues (no self-billing) and no received e-invoice is matched to. Input VAT needs a valid tax invoice.')
             ->emptyStateHeading(fn () => PostedDocument::startDate() === null ? 'E-invoicing is off' : 'Every purchase has its supplier\'s e-invoice')
+            // every column can be hidden or shown from the table's Columns menu; the Export has the columns shown
             ->columns([
-                TextColumn::make('doc_type')->label('Type')->formatStateUsing(fn (?string $state) => PostedDocument::LABELS[$state] ?? $state),
-                TextColumn::make('doc_number')->label('Number')->weight(FontWeight::Bold)
+                TextColumn::make('doc_type')->label('Type')->toggleable()->formatStateUsing(fn (?string $state) => PostedDocument::LABELS[$state] ?? $state),
+                TextColumn::make('doc_number')->label('Number')->toggleable()->weight(FontWeight::Bold)
                     ->url(fn (Model $r) => EInvoiceUi::viewUrl($r->doc_type, (int) $r->doc_id, true)),
-                TextColumn::make('issue_date')->label('Date')->date('d/m/Y')->sortable(),
-                TextColumn::make('party_name')->label('Supplier')->wrap()
+                TextColumn::make('issue_date')->label('Date')->toggleable()->date('d/m/Y')->sortable(),
+                TextColumn::make('party_name')->label('Supplier')->toggleable()->wrap()
                     ->description(fn (Model $r) => ($r->party_trn ?? '') !== '' ? 'TRN '.$r->party_trn : null),
-                TextColumn::make('total')->label('Total')->alignEnd()->formatStateUsing(fn ($state) => EInvoiceReceivedUi::money($state))->sortable(),
-                TextColumn::make('days_waiting')->label('Days waiting')
+                TextColumn::make('net')->label('Net')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => EInvoiceReceivedUi::money($state)),
+                TextColumn::make('vat')->label('VAT')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => EInvoiceReceivedUi::money($state)),
+                TextColumn::make('total')->label('Total')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => EInvoiceReceivedUi::money($state))->sortable(),
+                TextColumn::make('days_waiting')->label('Days waiting')->toggleable()
                     ->state(fn (Model $r) => (int) floor((time() - strtotime((string) $r->issue_date)) / 86400))
                     ->color(fn ($state) => (int) $state > InboundMatcher::OLD_DAYS ? 'warning' : null),
             ])

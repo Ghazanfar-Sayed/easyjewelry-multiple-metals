@@ -26,6 +26,9 @@
         'party' => $input['party'], 'branch' => $input['branch'], 'search' => $input['search'],
     ]));
     $result = session('einvoice_result');
+    // a column's data-col (the Columns menu shows / hides it; Branch and Days late start hidden)
+    $columns = \App\Services\EInvoice\EInvoiceExport::REGISTER_COLUMNS;
+    $col = fn (string $key, string $class = '') => new \Illuminate\Support\HtmlString('data-col="'.$key.'" class="'.trim($class.($columns[$key]['hidden'] ? ' d-none' : '')).'"');
   @endphp
   <div class="content-wrapper">
     <section class="content-header">
@@ -146,8 +149,9 @@
               <a href="{{ url('/einvoicing') }}" class="btn btn-default">Reset</a>
             </div>
             <div class="col mb-2 text-right">
-              <a href="{{ $tileLink($status, ['export' => 'xlsx']) }}" class="btn btn-success" title="Every document of these filters as an Excel file"><i class="fas fa-file-excel"></i> Excel</a>
-              <a href="{{ $tileLink($status, ['export' => 'csv']) }}" class="btn btn-secondary" title="Every document of these filters as a CSV file"><i class="fas fa-file-csv"></i> CSV</a>
+              @include('partials.column-picker', ['table' => '#ejeiTable', 'storage' => 'ej.columns.einvoicing', 'columns' => $columns])
+              <a href="{{ $tileLink($status, ['export' => 'xlsx']) }}" class="btn btn-success ej-export-link" title="Every document of these filters as an Excel file, with the columns shown"><i class="fas fa-file-excel"></i> Excel</a>
+              <a href="{{ $tileLink($status, ['export' => 'csv']) }}" class="btn btn-secondary ej-export-link" title="Every document of these filters as a CSV file, with the columns shown"><i class="fas fa-file-csv"></i> CSV</a>
             </div>
           </form>
 
@@ -159,25 +163,27 @@
           @endif
 
           <div class="table-responsive">
-            <table class="table table-sm table-hover table-striped ejei-table">
+            <table class="table table-sm table-hover table-striped ejei-table" id="ejeiTable">
               <thead>
                 <tr>
                   @if ($canPost)<th><input type="checkbox" id="ejeiAll" title="Select every draft on this page"></th>@endif
-                  <th>Type</th>
-                  <th>Number</th>
-                  <th>Issue date</th>
-                  <th>Deadline</th>
-                  <th>Days left</th>
-                  <th>Party</th>
-                  <th>Description</th>
-                  <th class="text-right">Net</th>
-                  <th class="text-right">Making</th>
-                  <th class="text-right">VAT</th>
-                  <th class="text-right">Total</th>
-                  <th>Status</th>
-                  <th>Posted</th>
-                  <th>Sent as</th>
-                  <th>FTA</th>
+                  <th {{ $col('doc_type') }}>Type</th>
+                  <th {{ $col('doc_number') }}>Number</th>
+                  <th {{ $col('issue_date') }}>Issue date</th>
+                  <th {{ $col('deadline') }}>Deadline</th>
+                  <th {{ $col('days_left') }}>Days left</th>
+                  <th {{ $col('party_name') }}>Party</th>
+                  <th {{ $col('description') }}>Description</th>
+                  <th {{ $col('net', 'text-right') }}>Net</th>
+                  <th {{ $col('making', 'text-right') }}>Making</th>
+                  <th {{ $col('vat', 'text-right') }}>VAT</th>
+                  <th {{ $col('total', 'text-right') }}>Total</th>
+                  <th {{ $col('branch') }}>Branch</th>
+                  <th {{ $col('status') }}>Status</th>
+                  <th {{ $col('posted_by_name') }}>Posted</th>
+                  <th {{ $col('late_days') }}>Days late</th>
+                  <th {{ $col('sent_as') }}>Sent as</th>
+                  <th {{ $col('fta_status') }}>FTA</th>
                   <th></th>
                 </tr>
               </thead>
@@ -194,26 +200,29 @@
                     @if ($canPost)
                       <td>@if ($doc)<input type="checkbox" class="ejei-check" value="{{ $doc['key'] }}" data-doc='@json($doc)'>@endif</td>
                     @endif
-                    <td>{{ \App\Support\PostedDocument::LABELS[$row->doc_type] ?? $row->doc_type }}</td>
-                    <td><a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="font-weight-bold">{{ $row->doc_number }}</a></td>
-                    <td>{{ date('d/m/Y', strtotime($row->issue_date)) }}</td>
-                    <td>{{ date('d/m/Y', strtotime($row->deadline)) }}</td>
-                    <td class="{{ $draft && (int) $row->days_left < 0 ? 'text-danger font-weight-bold' : ($draft && (int) $row->days_left <= \App\Support\PostedDocument::DUE_SOON_DAYS ? 'text-warning font-weight-bold' : '') }}">
+                    <td {{ $col('doc_type') }}>{{ \App\Support\PostedDocument::LABELS[$row->doc_type] ?? $row->doc_type }}</td>
+                    <td {{ $col('doc_number') }}><a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="font-weight-bold">{{ $row->doc_number }}</a></td>
+                    <td {{ $col('issue_date') }}>{{ date('d/m/Y', strtotime($row->issue_date)) }}</td>
+                    <td {{ $col('deadline') }}>{{ date('d/m/Y', strtotime($row->deadline)) }}</td>
+                    <td {{ $col('days_left', $draft && (int) $row->days_left < 0 ? 'text-danger font-weight-bold' : ($draft && (int) $row->days_left <= \App\Support\PostedDocument::DUE_SOON_DAYS ? 'text-warning font-weight-bold' : '')) }}>
                       {{ $draft ? \App\Support\EInvoiceUi::daysLeftText((int) $row->days_left) : '—' }}</td>
-                    <td class="ejei-wrap">{{ $row->party_name }}@if ($row->party_trn !== '')<div class="ejei-muted">TRN {{ $row->party_trn }}</div>@endif</td>
+                    <td {{ $col('party_name', 'ejei-wrap') }}>{{ $row->party_name }}@if ($row->party_trn !== '')<div class="ejei-muted">TRN {{ $row->party_trn }}</div>@endif</td>
                     {{-- what it is for: the items with their gross weight, an expense's memo --}}
-                    <td class="ejei-wrap" style="min-width: 240px" @if (count($itemTexts) > \App\Support\EInvoiceUi::ITEMS_SHOWN) title="{{ implode(' • ', $itemTexts) }}" data-toggle="tooltip" @endif>
+                    <td {{ $col('description', 'ejei-wrap') }} style="min-width: 240px" @if (count($itemTexts) > \App\Support\EInvoiceUi::ITEMS_SHOWN) title="{{ implode(' • ', $itemTexts) }}" data-toggle="tooltip" @endif>
                       @foreach (\App\Support\EInvoiceUi::itemTexts($row->doc_type, (int) $row->doc_id, \App\Support\EInvoiceUi::ITEMS_SHOWN) as $itemText)<div>{{ $itemText }}</div>@endforeach
                     </td>
-                    <td class="text-right">{{ $money($row->net) }}</td>
-                    <td class="text-right">{{ $row->making === null ? '—' : $money($row->making) }}</td>
-                    <td class="text-right">{{ $money($row->vat) }}@if ($row->vat_base)<div class="ejei-muted">{{ \App\Support\EInvoiceUi::vatBaseText($row->vat_base) }}</div>@endif</td>
-                    <td class="text-right">{{ $money($row->total) }}</td>
-                    <td><span class="badge ejei-pill {{ \App\Support\EInvoiceUi::BADGE_CLASSES[$pillStatus] ?? 'badge-secondary' }}" @if ($pillTip) title="{{ $pillTip }}" data-toggle="tooltip" @endif>{{ $pillLabel }}</span></td>
-                    <td>@if ($row->posted_at){{ $row->posted_by_name }}<div class="ejei-muted">{{ date('d/m/Y H:i', strtotime($row->posted_at)) }}</div>@endif</td>
+                    <td {{ $col('net', 'text-right') }}>{{ $money($row->net) }}</td>
+                    <td {{ $col('making', 'text-right') }}>{{ $row->making === null ? '—' : $money($row->making) }}</td>
+                    <td {{ $col('vat', 'text-right') }}>{{ $money($row->vat) }}@if ($row->vat_base)<div class="ejei-muted">{{ \App\Support\EInvoiceUi::vatBaseText($row->vat_base) }}</div>@endif</td>
+                    <td {{ $col('total', 'text-right') }}>{{ $money($row->total) }}</td>
+                    <td {{ $col('branch') }}>{{ $branchNames[(int) $row->branch] ?? '' }}</td>
+                    <td {{ $col('status') }}><span class="badge ejei-pill {{ \App\Support\EInvoiceUi::BADGE_CLASSES[$pillStatus] ?? 'badge-secondary' }}" @if ($pillTip) title="{{ $pillTip }}" data-toggle="tooltip" @endif>{{ $pillLabel }}</span></td>
+                    <td {{ $col('posted_by_name') }}>@if ($row->posted_at){{ $row->posted_by_name }}<div class="ejei-muted">{{ date('d/m/Y H:i', strtotime($row->posted_at)) }}</div>@endif</td>
+                    {{-- posted after its deadline: how late, and the reason given --}}
+                    <td {{ $col('late_days', 'ejei-wrap') }}>@if ((int) $row->late_days > 0)<span class="text-danger">{{ (int) $row->late_days }} day{{ (int) $row->late_days === 1 ? '' : 's' }}</span>@if (($row->late_reason ?? '') !== '')<div class="ejei-muted">{{ $row->late_reason }}</div>@endif @else — @endif</td>
                     {{-- e-invoicing W0: what the document goes out as, and what keeps a draft from being sent --}}
                     @php($sending = \App\Support\EInvoiceUi::sending($row->doc_type, (int) $row->doc_id))
-                    <td class="ejei-wrap">
+                    <td {{ $col('sent_as', 'ejei-wrap') }}>
                       <span class="{{ $sending['target'] ? '' : 'ejei-muted' }}" @if ($sending['note']) title="{{ $sending['note'] }}" data-toggle="tooltip" @endif>{{ $sending['label'] }}</span>
                       {{-- e-invoicing W3: received from the supplier — its e-invoice matched (✓ received) or still waiting --}}
                       @php($receivedCell = $sending['target'] === null ? \App\Support\EInvoiceReceivedUi::registerCell($row->doc_type, (int) $row->doc_id) : null)
@@ -228,7 +237,7 @@
                         </details>
                       @endif
                     </td>
-                    <td>{{ $row->fta_status ? (\App\Support\EInvoiceUi::FTA_LABELS[$row->fta_status] ?? $row->fta_status) : '' }}</td>
+                    <td {{ $col('fta_status') }}>{{ $row->fta_status ? (\App\Support\EInvoiceUi::FTA_LABELS[$row->fta_status] ?? $row->fta_status) : '' }}</td>
                     <td class="text-right">
                       <a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="btn btn-sm btn-primary" title="View"><i class="fas fa-eye"></i></a>
                       @if ($edit)<a href="{{ $edit }}" class="btn btn-sm btn-warning" title="Edit (drafts only)"><i class="fas fa-edit" style="color:#fff"></i></a>@endif
@@ -236,7 +245,7 @@
                     </td>
                   </tr>
                 @empty
-                  <tr><td colspan="{{ $canPost ? 17 : 16 }}" class="text-center text-muted py-4">
+                  <tr><td colspan="{{ $canPost ? 19 : 18 }}" class="text-center text-muted py-4">
                     {{ $status === 'needs' ? 'Nothing to post: every document in the register is posted.' : 'No document in the register matches these filters.' }}</td></tr>
                 @endforelse
               </tbody>

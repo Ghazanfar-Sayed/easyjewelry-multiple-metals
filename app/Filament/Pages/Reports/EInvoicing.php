@@ -159,7 +159,7 @@ class EInvoicing extends Page implements HasTable
 
     protected function exportSheets(): array
     {
-        return [EInvoiceExport::register($this->getFilteredSortedTableQuery()->toBase()->get())];
+        return [EInvoiceExport::register($this->getFilteredSortedTableQuery()->toBase()->get(), $this->shownTableColumns())];
     }
 
     protected function exportPeriod(): string
@@ -196,6 +196,7 @@ class EInvoicing extends Page implements HasTable
     public function table(Table $table): Table
     {
         $money = fn ($v): string => number_format((float) $v, (int) cfg('amount_accuracy'));
+        $branches = null;
 
         return $table
             ->query(function (): Builder {
@@ -213,22 +214,23 @@ class EInvoicing extends Page implements HasTable
             ->emptyStateHeading(fn () => $this->status === EInvoiceUi::DEFAULT_STATUS ? 'Nothing to post' : 'No document matches these filters')
             ->emptyStateDescription(fn () => PostedDocument::enabled() ? null : 'E-invoicing is off — set the start date in General Settings › Tax.')
             ->checkIfRecordIsSelectableUsing(fn (Model $record): bool => EInvoiceUi::isDraft((object) $record->getAttributes()))
+            // every column can be hidden or shown from the table's Columns menu (as View Invoices); the Export has the columns shown
             ->columns([
-                TextColumn::make('doc_type')->label('Type')
+                TextColumn::make('doc_type')->label('Type')->toggleable()
                     ->formatStateUsing(fn (?string $state) => PostedDocument::LABELS[$state] ?? $state),
-                TextColumn::make('doc_number')->label('Number')->weight(FontWeight::Bold)->sortable()
+                TextColumn::make('doc_number')->label('Number')->toggleable()->weight(FontWeight::Bold)->sortable()
                     ->url(fn (Model $record) => EInvoiceUi::viewUrl($record->doc_type, (int) $record->doc_id, true)),
-                TextColumn::make('issue_date')->label('Issue date')->date('d/m/Y')->sortable(),
-                TextColumn::make('deadline')->label('Deadline')->date('d/m/Y')->sortable(),
-                TextColumn::make('days_left')->label('Days left')->sortable()
+                TextColumn::make('issue_date')->label('Issue date')->toggleable()->date('d/m/Y')->sortable(),
+                TextColumn::make('deadline')->label('Deadline')->toggleable()->date('d/m/Y')->sortable(),
+                TextColumn::make('days_left')->label('Days left')->toggleable()->sortable()
                     ->state(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes()) ? EInvoiceUi::daysLeftText((int) $record->days_left) : '—')
                     ->color(fn (Model $record) => ! EInvoiceUi::isDraft((object) $record->getAttributes()) ? 'gray'
                         : ((int) $record->days_left < 0 ? 'danger' : ((int) $record->days_left <= PostedDocument::DUE_SOON_DAYS ? 'warning' : null)))
                     ->weight(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes()) && (int) $record->days_left <= PostedDocument::DUE_SOON_DAYS ? FontWeight::Bold : null),
-                TextColumn::make('party_name')->label('Party')->wrap()->sortable()
+                TextColumn::make('party_name')->label('Party')->toggleable()->wrap()->sortable()
                     ->description(fn (Model $record) => ($record->party_trn ?? '') !== '' ? 'TRN '.$record->party_trn : null),
                 // what it is for: the items with their gross weight, an expense's memo
-                TextColumn::make('description')->label('Description')->wrap()->listWithLineBreaks()
+                TextColumn::make('description')->label('Description')->toggleable()->wrap()->listWithLineBreaks()
                     ->extraCellAttributes(['style' => 'min-width: 14rem'])
                     ->state(function (Model $record, self $livewire): array {
                         EInvoiceUi::loadItems($livewire->getTableRecords());
@@ -237,21 +239,32 @@ class EInvoicing extends Page implements HasTable
                     })
                     ->tooltip(fn (Model $record): ?string => count($all = EInvoiceUi::itemTexts($record->doc_type, (int) $record->doc_id)) > EInvoiceUi::ITEMS_SHOWN
                         ? implode("\n", $all) : null),
-                TextColumn::make('net')->label('Net')->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
+                TextColumn::make('net')->label('Net')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => $money($state)),
                 // part of Net: the gold is usually VAT-free, so the VAT is worked out on this
-                TextColumn::make('making')->label('Making')->alignEnd()->sortable()
+                TextColumn::make('making')->label('Making')->toggleable()->alignEnd()->sortable()
                     ->formatStateUsing(fn ($state) => $money($state))->placeholder('—'),
-                TextColumn::make('vat')->label('VAT')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable()
+                TextColumn::make('vat')->label('VAT')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable()
                     ->description(fn (Model $record): ?string => EInvoiceUi::vatBaseText($record->vat_base) ?: null),
-                TextColumn::make('total')->label('Total')->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
-                TextColumn::make('status')->label('Status')->badge()
+                TextColumn::make('total')->label('Total')->toggleable()->alignEnd()->formatStateUsing(fn ($state) => $money($state))->sortable(),
+                TextColumn::make('branch')->label('Branch')->toggleable(isToggledHiddenByDefault: true)
+                    ->formatStateUsing(function ($state) use (&$branches): string {
+                        $branches ??= LegacyOptions::branches();
+
+                        return (string) ($branches[(int) $state] ?? '');
+                    }),
+                TextColumn::make('status')->label('Status')->toggleable()->badge()
                     ->formatStateUsing(fn (Model $record) => EInvoiceUi::pill((object) $record->getAttributes())[0])
                     ->color(fn (?string $state) => PostedDocument::STATUS_COLORS[$state] ?? 'gray')
                     ->tooltip(fn (Model $record) => EInvoiceUi::pill((object) $record->getAttributes())[2]),
-                TextColumn::make('posted_by_name')->label('Posted')
+                TextColumn::make('posted_by_name')->label('Posted')->toggleable()
                     ->description(fn (Model $record) => $record->posted_at ? $record->posted_at->format('d/m/Y H:i') : null),
+                // posted after its deadline: how late, and the reason given
+                TextColumn::make('late_days')->label('Days late')->toggleable(isToggledHiddenByDefault: true)->wrap()
+                    ->state(fn (Model $record): ?string => (int) $record->late_days > 0 ? (int) $record->late_days.' day'.((int) $record->late_days === 1 ? '' : 's') : null)
+                    ->placeholder('—')->color('danger')
+                    ->description(fn (Model $record): ?string => ($record->late_reason ?? '') !== '' ? (string) $record->late_reason : null),
                 // e-invoicing W0: what the document goes out as, and what keeps a draft from being sent
-                TextColumn::make('sent_as')->label('Sent as')->wrap()
+                TextColumn::make('sent_as')->label('Sent as')->toggleable()->wrap()
                     ->state(fn (Model $record): string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['label'])
                     ->color(fn (Model $record): ?string => EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['target'] === null ? 'gray' : null)
                     ->description(fn (Model $record): ?HtmlString => ($parts = array_filter([
@@ -264,7 +277,7 @@ class EInvoicing extends Page implements HasTable
                         ($note = EInvoiceUi::sending($record->doc_type, (int) $record->doc_id)['note']) ? e($note) : null,
                     ])) === [] ? null : new HtmlString(implode(' · ', $parts)))
                     ->tooltip(fn (Model $record): ?string => self::notReady($record) === [] ? null : implode("\n", self::notReady($record))),
-                TextColumn::make('fta_status')->label('FTA')
+                TextColumn::make('fta_status')->label('FTA')->toggleable()
                     ->formatStateUsing(fn (?string $state) => $state ? (EInvoiceUi::FTA_LABELS[$state] ?? $state) : '')
                     ->badge()->color('info'),
             ])

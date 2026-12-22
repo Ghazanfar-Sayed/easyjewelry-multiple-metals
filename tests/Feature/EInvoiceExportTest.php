@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\ReceivedEInvoices;
 use App\Http\Controllers\Pages\EinvoicingController;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Services\EInvoice\Inbound\InboundSync;
 use App\Services\EInvoice\PostingService;
@@ -175,7 +176,7 @@ class EInvoiceExportTest extends TestCase
         $this->assertSame(date('d/m/Y', strtotime('+10 days')), $needs[0]['Deadline']);
         $this->assertSame('', $needs[0]['Posted at']);
 
-        $csv = $this->classic('/einvoicing?export=csv&status=posted&party='.$this->customer);
+        $csv = $this->classic('/einvoicing?export=csv&status=posted&party='.$this->customer.'&cols='.implode(',', array_keys(EInvoiceExport::REGISTER_COLUMNS)));
         $this->assertStringContainsString('Status: Posted (on time and late)', $csv);
         $posted = $this->csvRows($csv);
         $this->assertSame([$this->number('invoice', $late)], array_column($posted, 'Number'));
@@ -272,6 +273,55 @@ class EInvoiceExportTest extends TestCase
         $this->assertSame($this->csvRows($this->classic('/einvoicing?export=csv&party='.$this->customer)), $rows);
         $this->assertSame(2, DB::table('tbl_change_log')->where('action', 'Exported')->where('label', 'like', 'Report: E-Invoicing (%Needs posting%) as CSV')
             ->where('id', '>', $logged)->count(), 'both files are in the System Audit Log');
+    }
+
+    // ---- the columns shown (the Columns menu, as View Invoices) -------------------------------------------
+
+    /** @return list<string> the CSV's column headings */
+    private function csvHeaders(string $csv): array
+    {
+        return str_getcsv(explode("\n", trim($csv))[5], escape: '');
+    }
+
+    public function test_the_classic_file_has_only_the_columns_ticked_in_the_columns_menu(): void
+    {
+        $this->invoice();
+        $default = $this->csvHeaders($this->classic('/einvoicing?export=csv&party='.$this->customer));
+        $this->assertSame(['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Description', 'Gross weight (g)', 'Net', 'Making', 'VAT', 'VAT charged', 'Total',
+            'Status', 'Posted by', 'Posted at', 'Sent as', 'Supplier e-invoice', 'FTA', 'To fix before sending'], $default, 'Branch and Days late start hidden');
+
+        $this->assertSame(['Number', 'Party', 'TRN', 'Branch'],
+            $this->csvHeaders($this->classic('/einvoicing?export=csv&party='.$this->customer.'&cols=branch,party_name,doc_number')), 'in the table\'s order, Party with its TRN');
+        $this->assertSame($default, $this->csvHeaders($this->classic('/einvoicing?export=csv&party='.$this->customer.'&cols=nothing,known')), 'unknown columns: the default ones');
+
+        $page = $this->get('/einvoicing?party='.$this->customer)->assertOk()
+            ->assertSee('ej.columns.einvoicing');
+        $this->assertMatchesRegularExpression('/value="late_days"\s+data-default="0"\s*>/', $page->getContent(), 'Days late starts unticked');
+        $this->assertMatchesRegularExpression('/value="net"\s+data-default="1"\s+checked/', $page->getContent());
+        $page->assertSee('<th data-col="branch" class="d-none">Branch</th>', false)->assertSee('<th data-col="net" class="text-right">Net</th>', false);
+        $this->assertSame(2, substr_count($page->getContent(), 'ej-export-link"'));
+
+        $received = $this->csvHeaders($this->classic('/einvoicereceived?export=csv&tab=waiting&cols=doc_number,total'));
+        $this->assertSame(['Number', 'Total'], $received);
+    }
+
+    public function test_the_panel_columns_can_be_hidden_and_the_file_follows_them(): void
+    {
+        $id = $this->invoice();
+
+        $page = Livewire::withQueryParams(['party' => $this->customer])->test(EInvoicing::class)
+            ->assertCanRenderTableColumn('net')->assertCanNotRenderTableColumn('branch')->assertCanNotRenderTableColumn('late_days');
+        $this->assertSame($this->csvHeaders($this->classic('/einvoicing?export=csv&party='.$this->customer)), $this->csvHeaders($this->panelFile($page->callAction('exportCsv'))));
+
+        $shown = ['doc_number', 'party_name', 'vat', 'branch'];
+        $state = array_map(fn (array $column): array => ['isToggled' => in_array($column['name'], $shown, true)] + $column, $page->get('tableColumns'));
+        $page->call('applyTableColumnManager', $state)
+            ->assertCanNotRenderTableColumn('net')->assertCanRenderTableColumn('branch')
+            ->assertTableColumnFormattedStateSet('branch', DB::table('tbl_branch')->where('id', 1)->value('name'), 'invoice-'.$id);
+
+        $file = $this->panelFile($page->callAction('exportCsv'));
+        $this->assertSame(['Number', 'Party', 'TRN', 'VAT', 'VAT charged', 'Branch'], $this->csvHeaders($file));
+        $this->assertSame([$this->number('invoice', $id), '100200300400500', '50.00'], array_values(array_intersect_key($this->csvRows($file)[0], array_flip(['Number', 'TRN', 'VAT']))));
     }
 
     public function test_a_branch_user_exports_their_own_branch_only(): void

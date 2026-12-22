@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * same): the e-invoices suppliers sent us through the e-invoicing provider or that were uploaded as XML, in the
  * QuickBooks bank-feed way — For review / Matched / Ignored — with Match / Create / Ignore, plus the purchases still
  * waiting for theirs. GET /einvoicereceived (?tab = new | matched | ignored | waiting, ?kind, ?party, ?fromdate,
- * ?todate, ?search, ?unknown, ?old; ?export = xlsx | csv downloads every row of the tab and filters; ?show=ID opens a row's detail, &confirm=type:id its differences to accept).
+ * ?todate, ?search, ?unknown, ?old; ?export = xlsx | csv downloads every row of the tab and filters, with the ?cols= its Columns menu shows; ?show=ID opens a row's detail, &confirm=type:id its differences to accept).
  * Opened with the VAT report permission (allowed.url alias); every POST needs einvoice_inbound
  * (InboundMatcher::canManage) and InboundMatcher re-checks it.
  */
@@ -52,7 +52,7 @@ class EinvoicereceivedController extends PageController
 
         if (($format = EInvoiceExport::requested($request->query('export'))) !== null) {
             return EInvoiceExport::download($format, EInvoiceExport::RECEIVED_TITLE,
-                EInvoiceExport::receivedPeriod($tab, $input['from'], $input['to']), EInvoiceExport::received($tab, $query->get()));
+                EInvoiceExport::receivedPeriod($tab, $input['from'], $input['to']), EInvoiceExport::received($tab, $query->get(), EInvoiceExport::requestedColumns($request->query('cols'), EInvoiceExport::receivedColumns($tab))));
         }
 
         $rows = $query->paginate(self::PER_PAGE)->withQueryString();

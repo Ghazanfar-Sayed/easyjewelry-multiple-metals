@@ -134,8 +134,10 @@
               <a href="{{ url('/einvoicereceived').'?tab='.$tab }}" class="btn btn-default">Reset</a>
             </div>
             <div class="col mb-2 text-right">
-              <a href="{{ $link(['export' => 'xlsx']) }}" class="btn btn-success" title="Every document of these filters as an Excel file"><i class="fas fa-file-excel"></i> Excel</a>
-              <a href="{{ $link(['export' => 'csv']) }}" class="btn btn-secondary" title="Every document of these filters as a CSV file"><i class="fas fa-file-csv"></i> CSV</a>
+              @include('partials.column-picker', ['table' => $tab === 'waiting' ? '#ejrWaiting' : '#ejrList',
+                'storage' => 'ej.columns.einvoicereceived.'.($tab === 'waiting' ? 'waiting' : 'list'), 'columns' => \App\Services\EInvoice\EInvoiceExport::receivedColumns($tab)])
+              <a href="{{ $link(['export' => 'xlsx']) }}" class="btn btn-success ej-export-link" title="Every document of these filters as an Excel file, with the columns shown"><i class="fas fa-file-excel"></i> Excel</a>
+              <a href="{{ $link(['export' => 'csv']) }}" class="btn btn-secondary ej-export-link" title="Every document of these filters as a CSV file, with the columns shown"><i class="fas fa-file-csv"></i> CSV</a>
             </div>
           </form>
 
@@ -144,21 +146,24 @@
               <p class="ejr-muted mb-2">Bills, expenses and purchase returns with VAT dated from the e-invoicing start date that the supplier
                 issues (no self-billing) and no received e-invoice is matched to. Input VAT needs a valid tax invoice.</p>
               <table class="table table-sm table-hover table-striped ejr-table" id="ejrWaiting">
-                <thead><tr><th>Type</th><th>Number</th><th>Date</th><th>Supplier</th><th class="text-right">Total</th><th>Days waiting</th><th></th></tr></thead>
+                <thead><tr><th data-col="doc_type">Type</th><th data-col="doc_number">Number</th><th data-col="issue_date">Date</th><th data-col="party_name">Supplier</th>
+                  <th data-col="net" class="text-right">Net</th><th data-col="vat" class="text-right">VAT</th><th data-col="total" class="text-right">Total</th><th data-col="days_waiting">Days waiting</th><th></th></tr></thead>
                 <tbody>
                   @forelse ($rows as $row)
                     <tr>
-                      <td>{{ \App\Support\PostedDocument::LABELS[$row->doc_type] ?? $row->doc_type }}</td>
-                      <td><a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="font-weight-bold">{{ $row->doc_number }}</a></td>
-                      <td>{{ $UI::date($row->issue_date) }}</td>
-                      <td class="ejr-wrap">{{ $row->party_name }}@if (($row->party_trn ?? '') !== '')<div class="ejr-muted">TRN {{ $row->party_trn }}</div>@endif</td>
-                      <td class="text-right">{{ $money($row->total) }}</td>
+                      <td data-col="doc_type">{{ \App\Support\PostedDocument::LABELS[$row->doc_type] ?? $row->doc_type }}</td>
+                      <td data-col="doc_number"><a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="font-weight-bold">{{ $row->doc_number }}</a></td>
+                      <td data-col="issue_date">{{ $UI::date($row->issue_date) }}</td>
+                      <td data-col="party_name" class="ejr-wrap">{{ $row->party_name }}@if (($row->party_trn ?? '') !== '')<div class="ejr-muted">TRN {{ $row->party_trn }}</div>@endif</td>
+                      <td data-col="net" class="text-right">{{ $money($row->net) }}</td>
+                      <td data-col="vat" class="text-right">{{ $money($row->vat) }}</td>
+                      <td data-col="total" class="text-right">{{ $money($row->total) }}</td>
                       @php $waited = (int) floor((time() - strtotime($row->issue_date)) / 86400); @endphp
-                      <td class="{{ $waited > $M::OLD_DAYS ? 'text-warning font-weight-bold' : '' }}">{{ $waited }} day{{ $waited === 1 ? '' : 's' }}</td>
+                      <td data-col="days_waiting" class="{{ $waited > $M::OLD_DAYS ? 'text-warning font-weight-bold' : '' }}">{{ $waited }} day{{ $waited === 1 ? '' : 's' }}</td>
                       <td class="text-right"><a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="btn btn-sm btn-primary"><i class="fas fa-eye"></i> View</a></td>
                     </tr>
                   @empty
-                    <tr><td colspan="7" class="text-center text-muted py-4">
+                    <tr><td colspan="9" class="text-center text-muted py-4">
                       {{ \App\Support\PostedDocument::startDate() === null ? 'E-invoicing is off — set the start date in General Settings › Tax.' : 'Every purchase in the register has its supplier\'s e-invoice.' }}</td></tr>
                   @endforelse
                 </tbody>
@@ -167,9 +172,10 @@
               <table class="table table-sm table-hover table-striped ejr-table" id="ejrList">
                 <thead>
                   <tr>
-                    <th>Received</th><th>Kind</th><th>From</th><th>Their number</th><th>Issue date</th><th>Due date</th><th>Currency</th>
-                    <th class="text-right">Net</th><th class="text-right">VAT</th><th class="text-right">Total</th>
-                    <th>{{ $tab === 'matched' ? 'Matched to' : ($tab === 'ignored' ? 'Reason' : 'Best match') }}</th><th></th>
+                    <th data-col="received_at">Received</th><th data-col="doc_kind">Kind</th><th data-col="seller_name">From</th><th data-col="number">Their number</th>
+                    <th data-col="issue_date">Issue date</th><th data-col="due_date">Due date</th><th data-col="currency">Currency</th>
+                    <th data-col="net" class="text-right">Net</th><th data-col="vat" class="text-right">VAT</th><th data-col="total" class="text-right">Total</th>
+                    <th data-col="best">{{ $tab === 'matched' ? 'Matched to' : ($tab === 'ignored' ? 'Reason' : 'Best match') }}</th><th></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -180,19 +186,19 @@
                       $sales = $M::isSales($row->doc_kind);
                     @endphp
                     <tr data-inbound="{{ $row->id }}">
-                      <td>{{ date('d/m/Y H:i', strtotime($row->received_at)) }}<div class="ejr-muted">{{ $row->source === 'upload' ? 'Uploaded' : 'Provider' }}</div></td>
-                      <td>{{ $UI::kindLabel($row->doc_kind) }}@if ($sales)<div class="ejr-muted">from a customer</div>@endif</td>
-                      <td class="ejr-wrap">{{ $row->party_name ?: $row->seller_name }}
+                      <td data-col="received_at">{{ date('d/m/Y H:i', strtotime($row->received_at)) }}<div class="ejr-muted">{{ $row->source === 'upload' ? 'Uploaded' : 'Provider' }}</div></td>
+                      <td data-col="doc_kind">{{ $UI::kindLabel($row->doc_kind) }}@if ($sales)<div class="ejr-muted">from a customer</div>@endif</td>
+                      <td data-col="seller_name" class="ejr-wrap">{{ $row->party_name ?: $row->seller_name }}
                         @if ($row->party_id === null)<span class="badge badge-danger ejr-pill ejr-new-party">New {{ $M::partyWord($row->doc_kind) }}</span>@endif
                         @if ($row->seller_trn)<div class="ejr-muted">TRN {{ $row->seller_trn }}</div>@endif</td>
-                      <td class="font-weight-bold">{{ $row->number }}</td>
-                      <td>{{ $UI::date($row->issue_date) }}</td>
-                      <td>{{ $UI::date($row->due_date) }}</td>
-                      <td>{{ $row->currency }}</td>
-                      <td class="text-right">{{ $money($row->net) }}</td>
-                      <td class="text-right">{{ $money($row->vat) }}</td>
-                      <td class="text-right">{{ $money($row->total) }}</td>
-                      <td>
+                      <td data-col="number" class="font-weight-bold">{{ $row->number }}</td>
+                      <td data-col="issue_date">{{ $UI::date($row->issue_date) }}</td>
+                      <td data-col="due_date">{{ $UI::date($row->due_date) }}</td>
+                      <td data-col="currency">{{ $row->currency }}</td>
+                      <td data-col="net" class="text-right">{{ $money($row->net) }}</td>
+                      <td data-col="vat" class="text-right">{{ $money($row->vat) }}</td>
+                      <td data-col="total" class="text-right">{{ $money($row->total) }}</td>
+                      <td data-col="best">
                         @if ($tab === 'new')
                           @if ($best)
                             {{ $best['number'] }} <span class="badge ejr-pill {{ $UI::scoreColor($best['score'])[1] }}" title="{{ implode(' • ', $best['reasons']) }}" data-toggle="tooltip">{{ $best['score'] }}%</span>
