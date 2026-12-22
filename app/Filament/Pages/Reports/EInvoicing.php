@@ -229,6 +229,12 @@ class EInvoicing extends Page implements HasTable
                     ->weight(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes()) && (int) $record->days_left <= PostedDocument::DUE_SOON_DAYS ? FontWeight::Bold : null),
                 TextColumn::make('party_name')->label('Party')->toggleable()->wrap()->sortable()
                     ->description(fn (Model $record) => ($record->party_trn ?? '') !== '' ? 'TRN '.$record->party_trn : null),
+                // when the customer pays (the e-invoice's due date) and who sold it; the Deadline is the last day to post
+                TextColumn::make('terms_days')->label('Payment terms')->toggleable()
+                    ->formatStateUsing(fn ($state): string => EInvoiceUi::termsText($state))->placeholder('—'),
+                TextColumn::make('due_date')->label('Due date')->toggleable()->date('d/m/Y')->sortable()->placeholder('—')
+                    ->tooltip('When the payment is due, on the e-invoice. The Deadline is the last day to post the document.'),
+                TextColumn::make('salesman_name')->label('Salesman')->toggleable()->placeholder('—'),
                 // what it is for: the items with their gross weight, an expense's memo
                 TextColumn::make('description')->label('Description')->toggleable()->wrap()->listWithLineBreaks()
                     ->extraCellAttributes(['style' => 'min-width: 14rem'])

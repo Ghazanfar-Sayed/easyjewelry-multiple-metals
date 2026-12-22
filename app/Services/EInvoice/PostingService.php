@@ -6,6 +6,7 @@ use App\Exceptions\ClosedPeriodException;
 use App\Exceptions\PostedDocumentException;
 use App\Support\ClosingDate;
 use App\Support\DebitNote;
+use App\Support\EInvoiceSettings;
 use App\Support\HedgeFixing;
 use App\Support\LegacyAccess;
 use App\Support\Permissions;
@@ -283,7 +284,11 @@ class PostingService
             ->leftJoin('tbl_party as p', 'p.id', '=', 'r.party_id')
             ->leftJoin('tbl_user as u', 'u.userid', '=', 'r.posted_by')
             ->selectRaw("concat(r.doc_type, '-', r.doc_id) as reg_key")
+            ->leftJoin('tbl_salesman as sm', 'sm.id', '=', 'r.salesman_id')
             ->addSelect(['r.doc_type', 'r.doc_id', 'r.issue_date', 'r.party_id', 'r.branch', 'r.currency', 'r.created_at', 'r.posted_at', 'r.posted_by'])
+            // when the customer pays (the e-invoice's due date), the payment terms in days it gives, and who sold it
+            ->addSelect(['r.due_date', 'sm.name as salesman_name'])
+            ->selectRaw('datediff(r.due_date, r.issue_date) as terms_days')
             ->selectRaw('coalesce(e.doc_number, r.doc_number) as doc_number')
             ->selectRaw("date_add(r.issue_date, interval {$days} day) as deadline")
             ->selectRaw("datediff(date_add(r.issue_date, interval {$days} day), ?) as days_left", [$today])
@@ -360,6 +365,19 @@ class PostingService
             ->selectRaw('? as doc_type', [$type])
             ->addSelect(['h.id as doc_id', 'h.date as issue_date', 'h.party as party_id', 'h.branch', 'h.currency', 'h.created_at', 'h.posted_at', 'h.posted_by'])
             ->selectRaw(self::numberSql($type).' as doc_number');
+
+        // the payment due date the e-invoice carries (Readiness::dueDate()): an invoice / debit note its own, blank =
+        // its date + the default payment terms (Settings › Tax › E-invoicing), a bill its date + those terms; an
+        // expense is paid when it is entered and a return pays nothing, so they have none. The salesman: invoices only
+        $terms = EInvoiceSettings::paymentTerms();
+        if ($table === 'tbl_invoice') {
+            $query->selectRaw("coalesce(h.due_date, date_add(h.date, interval {$terms} day)) as due_date")
+                ->selectRaw('nullif(h.salesman, 0) as salesman_id');
+        } elseif ($type === PostedDocument::BILL) {
+            $query->selectRaw("date_add(h.date, interval {$terms} day) as due_date")->selectRaw('null as salesman_id');
+        } else {
+            $query->selectRaw('cast(null as date) as due_date')->selectRaw('null as salesman_id');
+        }
 
         if ($type === PostedDocument::EXPENSE) {
             // VatRegisterService::cheques(): the VAT of a cheque is total − subtotal

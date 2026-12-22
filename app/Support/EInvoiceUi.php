@@ -174,6 +174,16 @@ class EInvoiceUi
         };
     }
 
+    /** A row's payment terms (registerQuery()'s terms_days): "Net 30 days", "Due on receipt", '' without a due date. */
+    public static function termsText(mixed $days): string
+    {
+        return match (true) {
+            $days === null || $days === '' => '',
+            (int) $days <= 0 => 'Due on receipt',
+            default => 'Net '.(int) $days.' day'.((int) $days === 1 ? '' : 's'),
+        };
+    }
+
     /** What a row's VAT is charged on (registerQuery()'s vat_base), as shown under the VAT; '' without VAT. */
     public static function vatBaseText(?string $base): string
     {

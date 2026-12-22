@@ -243,6 +243,35 @@ class EInvoiceExportTest extends TestCase
             ->assertSee('21K Gold Jewelry · 125.500 g')->assertSee('Shop rent');
     }
 
+    public function test_the_register_shows_the_payment_terms_due_date_and_salesman(): void
+    {
+        DB::table('tbl_config')->where('id', 1)->update(['einvoice_payment_terms' => 30]);
+        $this->refreshCaches();
+        $salesman = $this->row('tbl_salesman', ['name' => 'EExp Salesman', 'branch' => 1, 'active' => 1]);
+        $dated = $this->invoice('2026-12-01');
+        DB::table('tbl_invoice')->where('id', $dated)->update(['due_date' => '2026-12-15', 'salesman' => $salesman]);
+        $blank = $this->invoice('2026-12-01'); // no due date of its own: its date + the 30 default days
+        $now = $this->invoice('2026-12-01');
+        DB::table('tbl_invoice')->where('id', $now)->update(['due_date' => '2026-12-01']);
+        $expense = $this->row('tbl_expense_main', ['taxtype' => 1, 'date' => '2026-12-01', 'party' => $this->customer, 'currency' => 1, 'exchangerate' => 1,
+            'memo' => 'Rent', 'subtotal' => 100, 'vat' => 5, 'total' => 105, 'branch' => 1, 'expense_account' => 1, 'closeschemedetailsidpaid' => 0]);
+
+        $rows = array_column($this->csvRows($this->classic('/einvoicing?export=csv&status=all&party='.$this->customer)), null, 'Number');
+        $shown = fn (string $type, int $id): array => array_values(array_intersect_key($rows[$this->number($type, $id)], array_flip(['Payment terms', 'Due date', 'Salesman'])));
+        $this->assertSame(['Net 14 days', '15/12/2026', 'EExp Salesman'], $shown('invoice', $dated));
+        $this->assertSame(['Net 30 days', '31/12/2026', ''], $shown('invoice', $blank));
+        $this->assertSame(['Due on receipt', '01/12/2026', ''], $shown('invoice', $now));
+        $this->assertSame(['', '', ''], $shown('expense', $expense), 'an expense is paid when it is entered');
+
+        $this->get('/einvoicing?status=all&party='.$this->customer)->assertOk()->assertSeeInOrder(['Party', 'Payment terms', 'Due date', 'Salesman', 'Description'])
+            ->assertSeeInOrder(['Net 14 days', '15/12/2026', 'EExp Salesman']);
+        Livewire::withQueryParams(['status' => 'all', 'party' => $this->customer])->test(EInvoicing::class)
+            ->assertTableColumnFormattedStateSet('terms_days', 'Net 14 days', 'invoice-'.$dated)
+            ->assertTableColumnFormattedStateSet('due_date', '31/12/2026', 'invoice-'.$blank)
+            ->assertTableColumnStateSet('salesman_name', 'EExp Salesman', 'invoice-'.$dated)
+            ->sortTable('due_date')->assertOk();
+    }
+
     public function test_the_register_in_excel_has_real_dates_and_numbers_and_the_trn_as_text(): void
     {
         $this->invoice();
@@ -253,8 +282,8 @@ class EInvoiceExportTest extends TestCase
         $this->assertSame(date('Y-m-d'), ExcelDate::excelToDateTimeObject($sheet->getCell('C6')->getValue())->format('Y-m-d'));
         $this->assertSame(date('d/m/Y'), $sheet->getCell('C6')->getFormattedValue());
         $this->assertSame('100200300400500', $sheet->getCell('G6')->getValue(), 'the TRN is text');
-        $this->assertEqualsWithDelta(1050.0, $sheet->getCell('N6')->getValue(), 0.001);
-        $this->assertSame('1,050.00', $sheet->getCell('N6')->getFormattedValue());
+        $this->assertEqualsWithDelta(1050.0, $sheet->getCell('Q6')->getValue(), 0.001);
+        $this->assertSame('1,050.00', $sheet->getCell('Q6')->getFormattedValue());
     }
 
     public function test_the_panel_register_exports_the_same_rows_as_the_classic_page_and_logs_it(): void
@@ -287,7 +316,7 @@ class EInvoiceExportTest extends TestCase
     {
         $this->invoice();
         $default = $this->csvHeaders($this->classic('/einvoicing?export=csv&party='.$this->customer));
-        $this->assertSame(['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Description', 'Gross weight (g)', 'Net', 'Making', 'VAT', 'VAT charged', 'Total',
+        $this->assertSame(['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Payment terms', 'Due date', 'Salesman', 'Description', 'Gross weight (g)', 'Net', 'Making', 'VAT', 'VAT charged', 'Total',
             'Status', 'Posted by', 'Posted at', 'Sent as', 'Supplier e-invoice', 'FTA', 'To fix before sending'], $default, 'Branch and Days late start hidden');
 
         $this->assertSame(['Number', 'Party', 'TRN', 'Branch'],

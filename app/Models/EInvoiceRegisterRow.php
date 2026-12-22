@@ -33,6 +33,7 @@ class EInvoiceRegisterRow extends Model
         'branch' => 'integer',
         'days_left' => 'integer',
         'late_days' => 'integer',
+        'terms_days' => 'integer',
         'net' => 'float',
         'making' => 'float',
         'vat' => 'float',

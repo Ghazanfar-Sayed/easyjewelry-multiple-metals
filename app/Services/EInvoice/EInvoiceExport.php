@@ -46,6 +46,9 @@ class EInvoiceExport
         'deadline' => ['label' => 'Deadline', 'hidden' => false, 'file' => ['Deadline']],
         'days_left' => ['label' => 'Days left', 'hidden' => false, 'file' => ['Days left']],
         'party_name' => ['label' => 'Party', 'hidden' => false, 'file' => ['Party', 'TRN']],
+        'terms_days' => ['label' => 'Payment terms', 'hidden' => false, 'file' => ['Payment terms']],
+        'due_date' => ['label' => 'Due date', 'hidden' => false, 'file' => ['Due date']],
+        'salesman_name' => ['label' => 'Salesman', 'hidden' => false, 'file' => ['Salesman']],
         'description' => ['label' => 'Description', 'hidden' => false, 'file' => ['Description', 'Gross weight (g)']],
         'net' => ['label' => 'Net', 'hidden' => false, 'file' => ['Net']],
         'making' => ['label' => 'Making', 'hidden' => false, 'file' => ['Making']],
@@ -171,6 +174,9 @@ class EInvoiceExport
                 $draft ? (int) $row->days_left : null,
                 self::text($row->party_name),
                 self::text($row->party_trn),
+                self::text(EInvoiceUi::termsText($row->terms_days)),
+                self::date($row->due_date),
+                self::text($row->salesman_name),
                 self::text(implode('; ', EInvoiceUi::itemTexts($row->doc_type, (int) $row->doc_id))),
                 self::weight(array_sum(array_column(EInvoiceUi::items($row->doc_type, (int) $row->doc_id), 'gweight'))),
                 self::money($row->net),
@@ -198,7 +204,7 @@ class EInvoiceExport
 
         return self::only([
             'title' => self::REGISTER_TITLE,
-            'headers' => ['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Description', 'Gross weight (g)', 'Net', 'Making', 'VAT', 'VAT charged', 'Total', 'Branch', 'Status',
+            'headers' => ['Type', 'Number', 'Issue date', 'Deadline', 'Days left', 'Party', 'TRN', 'Payment terms', 'Due date', 'Salesman', 'Description', 'Gross weight (g)', 'Net', 'Making', 'VAT', 'VAT charged', 'Total', 'Branch', 'Status',
                 'Posted by', 'Posted at', 'Days late', 'Late reason', 'Sent as', 'Supplier e-invoice', 'FTA', 'To fix before sending'],
             'rows' => $out,
         ], self::REGISTER_COLUMNS, $shown);

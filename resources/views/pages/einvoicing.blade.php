@@ -173,6 +173,9 @@
                   <th {{ $col('deadline') }}>Deadline</th>
                   <th {{ $col('days_left') }}>Days left</th>
                   <th {{ $col('party_name') }}>Party</th>
+                  <th {{ $col('terms_days') }}>Payment terms</th>
+                  <th {{ $col('due_date') }} title="When the payment is due, on the e-invoice. The Deadline is the last day to post the document.">Due date</th>
+                  <th {{ $col('salesman_name') }}>Salesman</th>
                   <th {{ $col('description') }}>Description</th>
                   <th {{ $col('net', 'text-right') }}>Net</th>
                   <th {{ $col('making', 'text-right') }}>Making</th>
@@ -207,6 +210,10 @@
                     <td {{ $col('days_left', $draft && (int) $row->days_left < 0 ? 'text-danger font-weight-bold' : ($draft && (int) $row->days_left <= \App\Support\PostedDocument::DUE_SOON_DAYS ? 'text-warning font-weight-bold' : '')) }}>
                       {{ $draft ? \App\Support\EInvoiceUi::daysLeftText((int) $row->days_left) : '—' }}</td>
                     <td {{ $col('party_name', 'ejei-wrap') }}>{{ $row->party_name }}@if ($row->party_trn !== '')<div class="ejei-muted">TRN {{ $row->party_trn }}</div>@endif</td>
+                    {{-- when the customer pays (the e-invoice's due date) and who sold it --}}
+                    <td {{ $col('terms_days') }}>{{ \App\Support\EInvoiceUi::termsText($row->terms_days) ?: '—' }}</td>
+                    <td {{ $col('due_date') }}>{{ $row->due_date ? date('d/m/Y', strtotime($row->due_date)) : '—' }}</td>
+                    <td {{ $col('salesman_name') }}>{{ $row->salesman_name ?: '—' }}</td>
                     {{-- what it is for: the items with their gross weight, an expense's memo --}}
                     <td {{ $col('description', 'ejei-wrap') }} style="min-width: 240px" @if (count($itemTexts) > \App\Support\EInvoiceUi::ITEMS_SHOWN) title="{{ implode(' • ', $itemTexts) }}" data-toggle="tooltip" @endif>
                       @foreach (\App\Support\EInvoiceUi::itemTexts($row->doc_type, (int) $row->doc_id, \App\Support\EInvoiceUi::ITEMS_SHOWN) as $itemText)<div>{{ $itemText }}</div>@endforeach
@@ -245,7 +252,7 @@
                     </td>
                   </tr>
                 @empty
-                  <tr><td colspan="{{ $canPost ? 19 : 18 }}" class="text-center text-muted py-4">
+                  <tr><td colspan="{{ $canPost ? 22 : 21 }}" class="text-center text-muted py-4">
                     {{ $status === 'needs' ? 'Nothing to post: every document in the register is posted.' : 'No document in the register matches these filters.' }}</td></tr>
                 @endforelse
               </tbody>
