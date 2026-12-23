@@ -41,7 +41,12 @@ class GeneralbacController extends PageController
         // FTA plan F20: a backup now (e-mailed when an address is set), or the check of one backup
         $service = app(BackupService::class);
         if ($request->has('backupnow')) {
-            return $service->sendNow()
+            $made = $service->sendNow();
+            if ($made && $service->mailError() !== null) {
+                return swal_redirect('Backup made, e-mail failed', BackupService::mailFailedText(), 'warning', '/generalbac');
+            }
+
+            return $made
                 ? swal_redirect('Backup made', 'An encrypted backup was made'.((string) cfg('backup_email') !== '' ? ' and e-mailed to '.cfg('backup_email') : '').'.', 'success', '/generalbac')
                 : swal_redirect('Backup failed', 'See storage/logs/laravel.log.', 'error', '/generalbac');
         }

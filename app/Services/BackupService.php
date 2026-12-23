@@ -50,6 +50,9 @@ class BackupService
     /** Tables every backup of this app has: a file without them is not one of its backups. */
     private const CORE_TABLES = ['migrations', 'tbl_config', 'tbl_user', 'tbl_branch', 'tbl_party'];
 
+    /** Why the e-mail of the last sendNow() failed (mailError()). */
+    private ?string $mailError = null;
+
     public const NOT_A_BACKUP = 'This is not an Easy Jewelry backup file.';
 
     // ------------------------------------------------------------------ creating
@@ -716,10 +719,12 @@ class BackupService
 
     /**
      * A backup now, rotation, and the e-mail to tbl_config.backup_email (the encrypted file, or a notice
-     * when it is too big). True when the backup was made; the e-mail is best effort.
+     * when it is too big). True when the backup was made; an e-mail that could not be sent is in
+     * mailError() and opens the "backup:mail" system alert, closed by the next e-mail that is sent.
      */
     public function sendNow(): bool
     {
+        $this->mailError = null;
         try {
             $backup = $this->create('daily');
             $this->rotate();
@@ -740,10 +745,28 @@ class BackupService
                 Mail::to($email, (string) cfg('company_name'))->send(new BackupMail($this->path($backup), $backup, $attach));
             } catch (Throwable $e) {
                 Log::error('Backup e-mail failed: '.$e->getMessage());
+                $this->mailError = $e->getMessage();
+                SystemAlerts::raise('backup:mail', 'danger', 'The backup e-mail could not be sent',
+                    'The backup '.$backup->file.' was made and is kept on the server, but it could not be e-mailed to '.$email.'. '.$this->mailError, '/generalbac');
             }
+        }
+        if ($this->mailError === null) {
+            SystemAlerts::resolve('backup:mail'); // sent, or no address to send to any more
         }
 
         return true;
+    }
+
+    /** Why the e-mail of the last sendNow() failed; null when it was sent or no address is set. */
+    public function mailError(): ?string
+    {
+        return $this->mailError;
+    }
+
+    /** What the backup pages say after sendNow() made a backup whose e-mail failed. */
+    public static function mailFailedText(): string
+    {
+        return 'The backup was made and is kept on the server, but it could not be e-mailed to '.cfg('backup_email').'. The reason is in System Alerts.';
     }
 
     /** Legacy behaviour: every page load (and the hourly schedule) checks whether a backup is due. */

@@ -37,6 +37,8 @@ class FtaBackupTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => 1]); // the Classic pages, whatever the local setting
+        app(SiteConfig::class)->refresh();
         $this->service = app(BackupService::class);
         $this->actingAs(User::where('role', 1)->firstOrFail());
     }
@@ -93,7 +95,10 @@ class FtaBackupTest extends TestCase
         $this->assertSame('ok', DB::table('tbl_backup_file')->where('id', $b->id)->value('verify_status'));
 
         // a restore test into a spare database: every table's rows match
-        DB::connection('mysql')->statement('CREATE DATABASE IF NOT EXISTS `'.self::SPARE.'`');
+        // on a connection of its own: CREATE DATABASE commits the open transaction, which would keep the test's rows
+        config(['database.connections.backup_test_ddl' => config('database.connections.mysql')]);
+        DB::connection('backup_test_ddl')->statement('CREATE DATABASE IF NOT EXISTS `'.self::SPARE.'`');
+        DB::purge('backup_test_ddl');
         config(['database.connections.backup_verify.database' => self::SPARE, 'backup.verify_connection' => 'backup_verify']);
         [$ok, $message] = $this->service->verify($b);
         $this->assertTrue($ok, $message);
@@ -185,6 +190,34 @@ class FtaBackupTest extends TestCase
         $b = DB::table('tbl_backup_file')->orderByDesc('id')->first();
         $this->made[] = $b->file;
         Mail::assertSent(BackupMail::class, fn (BackupMail $mail) => $mail->attach && str_ends_with($mail->path, '.ejbk') && $mail->backup->id === $b->id);
+    }
+
+    public function test_a_backup_email_that_fails_is_shown_on_both_pages_and_opens_an_alert(): void
+    {
+        DB::table('tbl_config')->where('id', 1)->update(['backup_email' => 'backup@example.com']);
+        app(SiteConfig::class)->refresh();
+        DB::table('tbl_system_alert')->delete();
+        $open = fn () => DB::table('tbl_system_alert')->where('code', 'backup:mail')->whereNull('resolved_at')->first();
+        $before = (int) DB::table('tbl_backup_file')->max('id');
+        // nothing listens on port 1: the connection is refused as a broken mail server would be
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1, 'mail.mailers.smtp.url' => null]);
+        Mail::purge('smtp');
+
+        $this->post('/generalbac', ['backupnow' => 1])->assertRedirect('/generalbac')
+            ->assertSessionHas('swal', fn (array $swal) => $swal['icon'] === 'warning' && $swal['title'] === 'Backup made, e-mail failed');
+        $this->assertSame('danger', $open()->level);
+        $this->assertStringContainsString('backup@example.com', $open()->message);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(BackupSettings::class)->callAction('sendNow')->assertNotified('Backup made, e-mail failed');
+        $this->assertSame(2, (int) $open()->times, 'the same alert, counted again');
+
+        // the next e-mail that is sent closes it
+        Mail::fake();
+        $this->post('/generalbac', ['backupnow' => 1])
+            ->assertSessionHas('swal', fn (array $swal) => $swal['icon'] === 'success');
+        $this->assertNull($open());
+        $this->made = DB::table('tbl_backup_file')->where('id', '>', $before)->pluck('file')->all();
     }
 
     public function test_the_download_is_protected(): void

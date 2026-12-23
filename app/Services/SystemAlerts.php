@@ -28,7 +28,8 @@ use Throwable;
  * and resolve() closes it once the condition clears. Closed alerts stay as history. Dismissing an open
  * alert only takes it off the count; it stays open until the condition clears.
  *
- * Raised where it happens: a backup that failed and a backup that failed its check (BackupService), an
+ * Raised where it happens: a backup that failed, a backup e-mail that could not be sent and a backup that
+ * failed its check (BackupService), an
  * FTA Audit File refused by its self-check (the FAF page). check() (daily, ej:alerts:check) looks at the
  * rest: no backup for too long, VAT returns due or overdue, no closing date, the last VAT period's FAF.
  */

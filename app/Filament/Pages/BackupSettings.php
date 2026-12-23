@@ -170,15 +170,18 @@ class BackupSettings extends Page implements HasTable
                 ->modalHeading('Back up now?')
                 ->modalDescription(fn (): string => 'An encrypted backup is made and kept on the server'.((string) cfg('backup_email') !== '' ? ', and e-mailed to '.cfg('backup_email') : '').'.')
                 ->action(function (): void {
+                    $service = app(BackupService::class);
                     try {
-                        $made = app(BackupService::class)->sendNow();
+                        $made = $service->sendNow();
                     } catch (Throwable $e) {
                         report($e);
                         $made = false;
                     }
-                    $made
-                        ? Notification::make()->success()->title('Backup made')->send()
-                        : Notification::make()->danger()->title('Backup failed')->body('See storage/logs/laravel.log.')->send();
+                    match (true) {
+                        ! $made => Notification::make()->danger()->title('Backup failed')->body('See storage/logs/laravel.log.')->send(),
+                        $service->mailError() !== null => Notification::make()->warning()->title('Backup made, e-mail failed')->body(BackupService::mailFailedText())->persistent()->send(),
+                        default => Notification::make()->success()->title('Backup made')->send(),
+                    };
                     $this->fillForm();
                     $this->resetTable();
                 }),

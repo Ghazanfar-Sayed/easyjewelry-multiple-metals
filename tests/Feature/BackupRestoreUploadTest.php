@@ -44,6 +44,8 @@ class BackupRestoreUploadTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => 1]); // the Classic pages, whatever the local setting
+        app(SiteConfig::class)->refresh();
         $this->lastBackupId = (int) DB::table('tbl_backup_file')->max('id');
         $this->lastLogId = (int) DB::table('tbl_change_log')->max('id');
 

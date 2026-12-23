@@ -22,6 +22,11 @@ class RunBackup extends Command
         }
 
         $made = $this->option('force') ? $backup->sendNow() : $backup->runIfDue();
+        if ($made && $backup->mailError() !== null) {
+            $this->warn('Backup made, but the e-mail failed: '.$backup->mailError());
+
+            return self::SUCCESS;
+        }
         $this->info($made ? 'Backup made (and e-mailed when a backup address is set).' : 'No backup made (not due, backups disabled, or it failed — see the log).');
 
         return self::SUCCESS;

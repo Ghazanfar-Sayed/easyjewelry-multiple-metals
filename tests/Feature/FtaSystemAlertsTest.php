@@ -32,6 +32,8 @@ class FtaSystemAlertsTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => 1]); // the Classic pages, whatever the local setting
+        app(SiteConfig::class)->refresh();
         Mail::fake();
         DB::table('tbl_system_alert')->delete();
         $this->admin = User::where('role', 1)->firstOrFail();
