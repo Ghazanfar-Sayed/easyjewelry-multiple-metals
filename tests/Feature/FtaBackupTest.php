@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Tests\Concerns\InsertsLegacyRows;
 use Tests\TestCase;
 
@@ -218,6 +221,60 @@ class FtaBackupTest extends TestCase
             ->assertSessionHas('swal', fn (array $swal) => $swal['icon'] === 'success');
         $this->assertNull($open());
         $this->made = DB::table('tbl_backup_file')->where('id', '>', $before)->pluck('file')->all();
+    }
+
+    public function test_the_backup_goes_to_every_address_and_one_refused_does_not_stop_the_others(): void
+    {
+        // both pages keep the same list; a wrong address is not saved
+        $kept = fn () => DB::table('tbl_config')->where('id', 1)->value('backup_email');
+        $this->post('/generalbac', ['savebackupemail' => 1, 'backup_email' => 'one@example.com,Two@example.com; one@example.com', 'backup_frequency' => 12])->assertRedirect('/generalbac');
+        $this->assertSame('one@example.com, two@example.com', $kept());
+        $this->post('/generalbac', ['savebackupemail' => 1, 'backup_email' => 'one@example.com, wrong', 'backup_frequency' => 12])
+            ->assertSessionHas('swal', fn (array $swal) => $swal['icon'] === 'error' && str_contains($swal['text'], 'wrong'));
+        $this->assertSame('one@example.com, two@example.com', $kept());
+        $this->get('/generalbac')->assertOk()->assertSee('value="one@example.com, two@example.com"', false);
+
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        Livewire::test(BackupSettings::class)->assertSet('data.backup_email', ['one@example.com', 'two@example.com'])
+            ->set('data.backup_email', ['one@example.com', 'wrong'])->call('save')->assertHasFormErrors()
+            ->set('data.backup_email', ['one@example.com', 'refused@example.com', 'three@example.com'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('one@example.com, refused@example.com, three@example.com', $kept());
+
+        // a mail server that refuses one address
+        $sent = new \ArrayObject;
+        Mail::extend('refusing', fn () => new class($sent) extends AbstractTransport
+        {
+            public function __construct(private \ArrayObject $sent)
+            {
+                parent::__construct();
+            }
+
+            protected function doSend(SentMessage $message): void
+            {
+                foreach ($message->getEnvelope()->getRecipients() as $to) {
+                    if (str_starts_with($to->getAddress(), 'refused')) {
+                        throw new UnexpectedResponseException('550 no such user', 550);
+                    }
+                    $this->sent->append($to->getAddress());
+                }
+            }
+
+            public function __toString(): string
+            {
+                return 'refusing://';
+            }
+        });
+        config(['mail.default' => 'refusing', 'mail.mailers.refusing' => ['transport' => 'refusing']]);
+        DB::table('tbl_system_alert')->delete();
+        $service = app(BackupService::class);
+        $this->assertTrue($service->sendNow());
+        $this->made[] = DB::table('tbl_backup_file')->orderByDesc('id')->value('file');
+
+        $this->assertSame(['one@example.com', 'three@example.com'], $sent->getArrayCopy());
+        $this->assertStringContainsString('e-mailed to refused@example.com.', $service->mailFailedText());
+        $message = (string) DB::table('tbl_system_alert')->where('code', 'backup:mail')->whereNull('resolved_at')->value('message');
+        $this->assertStringContainsString('refused@example.com', $message);
+        $this->assertStringNotContainsString('three@example.com', $message);
     }
 
     public function test_the_download_is_protected(): void

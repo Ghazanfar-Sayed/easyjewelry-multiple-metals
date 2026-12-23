@@ -40,13 +40,14 @@
 
 
 
-        <label>Email</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+        <label>Emails</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
-                  <input type="email" class="form-control" name="backup_email" value="{{ $backup_email }}"  required>
+                  <input type="email" multiple class="form-control" name="backup_email" value="{{ $backup_email }}" placeholder="name@example.com, other@example.com" required>
                   <div class="input-group-append">
                     <span class="input-group-text"><i class="fas fa-envelope" style="color:black"></i></span>
                   </div>
           </div>
+          <small class="form-text text-muted mb-2">The backup is e-mailed to each address: separate several with commas (at most {{ \App\Services\Reports\ReportScheduler::MAX_RECIPIENTS }}).</small>
 
           <label>Every (Hours)</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="range">

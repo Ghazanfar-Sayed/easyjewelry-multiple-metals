@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Mail\BackupMail;
+use App\Services\Reports\ReportScheduler;
 use App\Services\VatReturnFile\VatReturnFile;
 use App\Support\Legacy;
 use App\Support\SoftwareIdentity;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Throwable;
 
 /**
@@ -52,6 +54,9 @@ class BackupService
 
     /** Why the e-mail of the last sendNow() failed (mailError()). */
     private ?string $mailError = null;
+
+    /** @var list<string> the addresses the last sendNow() could not e-mail */
+    private array $mailFailed = [];
 
     public const NOT_A_BACKUP = 'This is not an Easy Jewelry backup file.';
 
@@ -718,13 +723,14 @@ class BackupService
     }
 
     /**
-     * A backup now, rotation, and the e-mail to tbl_config.backup_email (the encrypted file, or a notice
-     * when it is too big). True when the backup was made; an e-mail that could not be sent is in
+     * A backup now, rotation, and the e-mail to every address of tbl_config.backup_email, one e-mail each so
+     * that an address refused does not keep it from the others (the encrypted file, or a notice when it is too big). True when the backup was made; an e-mail that could not be sent is in
      * mailError() and opens the "backup:mail" system alert, closed by the next e-mail that is sent.
      */
     public function sendNow(): bool
     {
         $this->mailError = null;
+        $this->mailFailed = [];
         try {
             $backup = $this->create('daily');
             $this->rotate();
@@ -738,23 +744,63 @@ class BackupService
         SystemAlerts::resolve('backup:failed');
         SystemAlerts::resolve('backup:missing');
 
-        $email = (string) cfg('backup_email');
-        if ($email !== '') {
-            try {
-                $attach = $backup->size <= (int) config('backup.mail_attach_max_mb', 20) * 1024 * 1024;
-                Mail::to($email, (string) cfg('company_name'))->send(new BackupMail($this->path($backup), $backup, $attach));
-            } catch (Throwable $e) {
-                Log::error('Backup e-mail failed: '.$e->getMessage());
-                $this->mailError = $e->getMessage();
-                SystemAlerts::raise('backup:mail', 'danger', 'The backup e-mail could not be sent',
-                    'The backup '.$backup->file.' was made and is kept on the server, but it could not be e-mailed to '.$email.'. '.$this->mailError, '/generalbac');
-            }
+        if (trim((string) cfg('backup_email')) !== '') {
+            $this->mail($backup);
         }
         if ($this->mailError === null) {
-            SystemAlerts::resolve('backup:mail'); // sent, or no address to send to any more
+            SystemAlerts::resolve('backup:mail'); // sent to all, or no address to send to any more
+        } else {
+            Log::error('Backup e-mail failed: '.$this->mailError);
+            SystemAlerts::raise('backup:mail', 'danger', 'The backup e-mail could not be sent',
+                'The backup '.$backup->file.' was made and is kept on the server, but it could not be e-mailed to '.implode(', ', $this->mailFailed).'. '.$this->mailError, '/generalbac');
         }
 
         return true;
+    }
+
+    /** E-mail a backup to every backup address; what failed goes to mailError and mailFailed. */
+    private function mail(object $backup): void
+    {
+        [$emails, $error] = ReportScheduler::recipients((string) cfg('backup_email'));
+        if ($error !== null) {
+            $this->mailError = $error;
+            $this->mailFailed = [(string) cfg('backup_email')];
+
+            return;
+        }
+
+        $attach = $backup->size <= (int) config('backup.mail_attach_max_mb', 20) * 1024 * 1024;
+        $reasons = [];
+        foreach ($emails as $i => $email) {
+            try {
+                Mail::to($email, (string) cfg('company_name'))->send(new BackupMail($this->path($backup), $backup, $attach));
+            } catch (Throwable $e) {
+                $reasons[] = $e->getMessage();
+                if (! $e instanceof UnexpectedResponseException) {
+                    // the mail server cannot be reached or refuses the login: the other addresses would only wait for the same
+                    $this->mailFailed = [...$this->mailFailed, ...array_slice($emails, $i)];
+                    break;
+                }
+                $this->mailFailed[] = $email;
+            }
+        }
+        $this->mailError = $reasons === [] ? null : implode(' ', array_unique($reasons));
+    }
+
+    /**
+     * The backup addresses typed in Settings > Backup, as they are kept ("a@x.com, b@y.com"), or why they
+     * cannot be used. None is allowed: the backup then stays on the server only.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    public static function emailList(string $typed): array
+    {
+        if (trim($typed, " ,;\t\r\n") === '') {
+            return ['', null];
+        }
+        [$emails, $error] = ReportScheduler::recipients($typed);
+
+        return [implode(', ', $emails), $error ?? (strlen(implode(', ', $emails)) > 1000 ? 'The addresses are too long.' : null)];
     }
 
     /** Why the e-mail of the last sendNow() failed; null when it was sent or no address is set. */
@@ -764,9 +810,9 @@ class BackupService
     }
 
     /** What the backup pages say after sendNow() made a backup whose e-mail failed. */
-    public static function mailFailedText(): string
+    public function mailFailedText(): string
     {
-        return 'The backup was made and is kept on the server, but it could not be e-mailed to '.cfg('backup_email').'. The reason is in System Alerts.';
+        return 'The backup was made and is kept on the server, but it could not be e-mailed to '.implode(', ', $this->mailFailed).'. The reason is in System Alerts.';
     }
 
     /** Legacy behaviour: every page load (and the hourly schedule) checks whether a backup is due. */

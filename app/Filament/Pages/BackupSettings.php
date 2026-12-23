@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Pages\Support\HasReadableWidth;
 use App\Filament\Support\FormGrid;
 use App\Services\BackupService;
+use App\Services\Reports\ReportScheduler;
 use App\Services\SiteConfig;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -13,6 +14,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Slider;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\InteractsWithFormActions;
@@ -82,7 +84,7 @@ class BackupSettings extends Page implements HasTable
 
         $this->form->fill([
             'last_backup' => (string) (DB::table('tbl_backup')->where('id', 1)->value('last_backup') ?? ''),
-            'backup_email' => (string) ($r->backup_email ?? ''),
+            'backup_email' => preg_split('/[,;\s]+/', (string) ($r->backup_email ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [],
             'backup_frequency' => (int) ($r->backup_frequency ?? 24),
         ]);
     }
@@ -100,11 +102,14 @@ class BackupSettings extends Page implements HasTable
                                 ->label('Last Backup Sent On')
                                 ->readOnly()
                                 ->dehydrated(false),
-                            TextInput::make('backup_email')
-                                ->label('Email')
-                                ->email()
-                                ->required()
-                                ->maxLength(255),
+                            TagsInput::make('backup_email')
+                                ->label('Emails')
+                                ->placeholder('Add an email')
+                                ->helperText('The backup is e-mailed to each address (at most '.ReportScheduler::MAX_RECIPIENTS.'). Type one and press Enter to add it.')
+                                ->splitKeys(['Tab', ',', ';', ' '])
+                                ->nestedRecursiveRules(['email'])
+                                ->rules(['max:'.ReportScheduler::MAX_RECIPIENTS])
+                                ->required(),
                             Slider::make('backup_frequency')
                                 ->label('Every (Hours)')
                                 ->range(1, 24)
@@ -127,9 +132,15 @@ class BackupSettings extends Page implements HasTable
     public function save(): void
     {
         $data = $this->form->getState();
+        [$emails, $error] = BackupService::emailList(implode(',', (array) ($data['backup_email'] ?? [])));
+        if ($error !== null) {
+            Notification::make()->danger()->title('Not saved')->body($error)->send();
+
+            return;
+        }
 
         DB::table('tbl_config')->where('id', 1)->update([
-            'backup_email' => (string) ($data['backup_email'] ?? ''),
+            'backup_email' => $emails,
             'backup_frequency' => (int) ($data['backup_frequency'] ?? 24),
         ]);
 
@@ -179,7 +190,7 @@ class BackupSettings extends Page implements HasTable
                     }
                     match (true) {
                         ! $made => Notification::make()->danger()->title('Backup failed')->body('See storage/logs/laravel.log.')->send(),
-                        $service->mailError() !== null => Notification::make()->warning()->title('Backup made, e-mail failed')->body(BackupService::mailFailedText())->persistent()->send(),
+                        $service->mailError() !== null => Notification::make()->warning()->title('Backup made, e-mail failed')->body($service->mailFailedText())->persistent()->send(),
                         default => Notification::make()->success()->title('Backup made')->send(),
                     };
                     $this->fillForm();

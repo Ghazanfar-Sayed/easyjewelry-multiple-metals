@@ -27,8 +27,13 @@ class GeneralbacController extends PageController
         validatepermissionsettings(Legacy::branch());
 
         if ($request->has('savebackupemail')) {
+            // one address or several: "a@x.com, b@y.com"
+            [$emails, $error] = BackupService::emailList((string) $request->input('backup_email', ''));
+            if ($error !== null) {
+                return swal_redirect('Not saved', $error, 'error', '/generalbac');
+            }
             DB::table('tbl_config')->where('id', 1)->update([
-                'backup_email' => (string) $request->input('backup_email', ''),
+                'backup_email' => $emails,
                 'backup_frequency' => (int) $request->input('backup_frequency', 24),
             ]);
 
@@ -43,7 +48,7 @@ class GeneralbacController extends PageController
         if ($request->has('backupnow')) {
             $made = $service->sendNow();
             if ($made && $service->mailError() !== null) {
-                return swal_redirect('Backup made, e-mail failed', BackupService::mailFailedText(), 'warning', '/generalbac');
+                return swal_redirect('Backup made, e-mail failed', $service->mailFailedText(), 'warning', '/generalbac');
             }
 
             return $made
