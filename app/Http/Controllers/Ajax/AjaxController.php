@@ -21,6 +21,8 @@ use App\Services\JournalEntryService;
 use App\Services\MetalRates;
 use App\Services\PartyBalanceService;
 use App\Support\Attachments;
+use App\Support\ChequeNumberCheck;
+use App\Support\ChequePayment;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
 use App\Support\DocumentFixing;
@@ -984,6 +986,24 @@ class AjaxController extends Controller
             rounding: $num('rounding'), discount: $num('discount'), additionalCharges: $num('additional_charges'),
             cashPayment: $num('cash_payment'), otherPayment: $num('other_payment'),
         ));
+    }
+
+    /**
+     * New (no legacy file): Enter / Edit Cheque asks before it saves a cheque number already used on the bank
+     * (App\Support\ChequeNumberCheck). ?bank=&number=&id= (the cheque being edited); warning null = not used.
+     */
+    public function ajaxchequenumberused(Request $request)
+    {
+        abort_unless(LegacyAccess::can(['cheque.create', 'cheque.edit']), 403);
+
+        $bank = (int) $request->input('bank');
+        $accountBranch = (int) DB::table('tbl_account')->where('id', $bank)->value('branch');
+        abort_if(Legacy::branch() !== 0 && $accountBranch > 0 && $accountBranch !== Legacy::branch(), 403);
+
+        return response()->json([
+            'warning' => ChequeNumberCheck::warning(ChequePayment::BUY_AND_PAY, $bank, $request->input('number'), (int) $request->input('id') ?: null),
+            'key' => ChequeNumberCheck::key($bank, $request->input('number')),
+        ]);
     }
 
     /**

@@ -39,6 +39,60 @@
       swal("Please try again !", error, "error");
       return false;
     }
+    return cpNumberFree(this, e);
   });
+
+  /* A cheque number already used on the bank stops the save and asks, like QuickBooks (App\Support\ChequeNumberCheck).
+     "Use it anyway" presses the same Save button again, so the page's other checks (closing date, single save) run as
+     always; the server checks it too. */
+  var cpField = '{{ \App\Support\ChequeNumberCheck::FIELD }}';
+  var cpAsking = false;
+  var cpAsked = null;
+
+  function cpNumberFree(form, e) {
+    var number = $.trim($('#chequenumber').val());
+    var key = parseInt($('#expense_account').val(), 10) + ':' + number;
+    if ($('#payment_mode').val() != '{{ \App\Support\ChequePayment::BUY_AND_PAY }}' || number === '' || cpAsked === key) {
+      cpAsked = null;
+      return true;
+    }
+
+    e.preventDefault();
+    $('#loader').hide();
+    if (cpAsking) { return false; }
+    cpAsking = true;
+    var button = (e.originalEvent && e.originalEvent.submitter) || $(form).find(':submit').get(0);
+
+    function save(anyway) {
+      $(form).find('input[name="' + cpField + '"]').remove();
+      if (anyway) { $('<input type="hidden">').attr('name', cpField).val(key).appendTo(form); }
+      cpAsked = key;
+      button.click();
+    }
+
+    $.ajax({
+      url: '{{ url('/ajax/ajaxchequenumberused') }}',
+      dataType: 'json',
+      data: { bank: $('#expense_account').val(), number: number, id: {{ (int) ($roweditexpense->id ?? 0) }} },
+    }).done(function (r) {
+      if (!r.warning) { cpAsking = false; save(false); return; }
+      swal({
+        title: 'Cheque number already used',
+        text: r.warning,
+        icon: 'warning',
+        buttons: ['Go back', 'Use it anyway'],
+        dangerMode: true,
+        closeOnClickOutside: false,
+      }).then(function (anyway) {
+        cpAsking = false;
+        if (anyway) { save(true); } else { $('#chequenumber').focus(); }
+      });
+    }).fail(function () {
+      cpAsking = false;
+      save(false); // the server still stops a used number
+    });
+
+    return false;
+  }
 
   cpApply();

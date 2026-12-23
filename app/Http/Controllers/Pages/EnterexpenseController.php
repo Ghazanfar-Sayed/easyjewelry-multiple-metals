@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Support\ChequeNumberCheck;
 use App\Support\ChequePayment;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
@@ -57,6 +58,14 @@ class EnterexpenseController extends PageController
                 return swal_redirect('Please try again !', $error)->withInput();
             }
             [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
+
+            // the number is already used on the bank: the form asks before it posts, this is for a post that was not asked
+            if ($request->input(ChequeNumberCheck::FIELD) !== ChequeNumberCheck::key($bank, $request->input('chequenumber'))
+                && ($warning = ChequeNumberCheck::warning($mode, $bank, $request->input('chequenumber'))) !== null) {
+                FormOnce::release();
+
+                return swal_redirect('Cheque number already used', $warning, 'warning')->withInput();
+            }
 
             $expense_id = DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party) {
                 $expense_id = DB::table('tbl_expense_main')->insertGetId([

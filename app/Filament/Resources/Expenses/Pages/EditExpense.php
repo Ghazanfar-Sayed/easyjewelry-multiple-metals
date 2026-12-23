@@ -8,6 +8,7 @@ use App\Filament\Support\ExpenseMath;
 use App\Filament\Support\GuardsClosingDateOnEdit;
 use App\Filament\Support\GuardsEditConflict;
 use App\Filament\Support\RefusesVoidedEdit;
+use App\Filament\Support\WarnsOfUsedChequeNumber;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
@@ -24,6 +25,7 @@ class EditExpense extends EditRecord
     use GuardsClosingDateOnEdit;
     use GuardsEditConflict;
     use RefusesVoidedEdit;
+    use WarnsOfUsedChequeNumber;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
     protected static string $closingDocument = 'expense';
@@ -86,6 +88,7 @@ class EditExpense extends EditRecord
             Notification::make()->danger()->title($error)->send();
             $this->halt();
         }
+        $this->guardChequeNumber($data, (int) $this->getRecord()->getKey());
 
         return $data;
     }

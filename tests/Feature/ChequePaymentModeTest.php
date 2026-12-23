@@ -10,7 +10,10 @@ use App\Services\ChequeAuditService;
 use App\Services\SiteConfig;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
+use App\Support\ChequeNumberCheck;
 use App\Support\ChequePayment;
+use App\Support\ClosingDate;
+use App\Support\LegacyAccess;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -66,6 +69,8 @@ class ChequePaymentModeTest extends TestCase
     protected function tearDown(): void
     {
         DB::rollBack();
+        LegacyAccess::flush();
+        ClosingDate::instance()->refresh();
         app(SiteConfig::class)->refresh();
         BalanceCache::flush();
 
@@ -287,6 +292,108 @@ class ChequePaymentModeTest extends TestCase
             ->set('data.lines', ['l1' => ['bank_account' => $this->expense, 'memo' => 'rent', 'subtotal' => 400]])
             ->call('create')->assertHasNoErrors();
         $this->assertSame('000777', $number((int) DB::table('tbl_expense_main')->where('memo', 'CPM panel number')->value('id')));
+    }
+
+    public function test_a_used_cheque_number_stops_the_classic_save_until_the_user_uses_it_anyway(): void
+    {
+        $count = fn (): int => DB::table('tbl_expense_main')->where('expense_account', $this->bank)->count();
+        $first = $this->postClassic(['chequenumber' => '000123']);
+        $check = fn (string $number, int $id = 0, ?int $bank = null): ?string => $this->getJson('/ajax/ajaxchequenumberused?bank='.($bank ?? $this->bank).'&number='.$number.'&id='.$id)->assertOk()->json('warning');
+
+        $this->assertStringContainsString('Cheque number 123 is already used on Voucher #'.$first.' (', $check('123'), 'leading zeros make no difference');
+        $this->assertNull($check('000124'));
+        $this->assertNull($check(''));
+        $this->assertNull($check('000123', $first), 'a cheque is not its own duplicate');
+        $other = $this->row('tbl_account', ['name' => 'CPM Bank 2', 'type' => 1, 'parentcategory' => 1, 'currency' => 1, 'branch' => $this->branch]);
+        $this->assertNull($check('000123', 0, $other), 'another bank has its own cheque book');
+
+        // stopped, then used anyway; an answer given for another number does not count
+        foreach ([[], [ChequeNumberCheck::FIELD => $this->bank.':999']] as $answer) {
+            $this->postClassic(['chequenumber' => '000123'] + $answer, returnResponse: true)
+                ->assertSessionHas('swal', fn ($swal) => str_contains($swal['text'], 'already used on Voucher #'.$first));
+        }
+        $this->assertSame(1, $count(), 'nothing was saved');
+        $second = $this->postClassic(['chequenumber' => '000123', ChequeNumberCheck::FIELD => $this->bank.':000123']);
+        $this->assertSame(2, $count());
+
+        // editing: not asked again while the number stays, asked when it becomes a used one
+        $edit = fn (int $id, string $number) => $this->post('/editexpense?id='.$id, $this->classicFields(['saveeditexpense' => 1, 'exchangerateeditexpense' => 1, 'chequenumber' => $number]));
+        $edit($second, '000123')->assertRedirect('/viewexpenses')->assertSessionMissing('swal');
+        $edit($second, '000125')->assertRedirect('/viewexpenses');
+        $edit($second, '000123')->assertSessionHas('swal');
+        $this->assertSame('000125', DB::table('tbl_expense_main')->where('id', $second)->value('chequenumber'));
+
+        // a cheque paid out with a currency transaction is of the same cheque book; one received is not
+        foreach ([1 => '000500', 2 => '000600'] as $type => $number) {
+            $this->row('tbl_transaction_currency', ['type' => $type, 'method' => 4, 'date' => $this->today, 'party' => $this->supplier, 'currency' => 1,
+                'bank_account' => $this->bank, 'amount' => 10, 'chequenumber' => $number, 'branch' => $this->branch]);
+        }
+        $this->assertStringContainsString('Currency Transaction #', (string) $check('000500'));
+        $this->assertNull($check('000600'));
+    }
+
+    public function test_only_a_user_who_enters_cheques_of_the_branch_may_look_up_a_cheque_number(): void
+    {
+        $this->postClassic(['chequenumber' => '000123']);
+        $url = '/ajax/ajaxchequenumberused?bank='.$this->bank.'&number=000123';
+        $user = function (int $branch, array $permissions): User {
+            $role = $this->row('tbl_role', ['name' => 'CPM role '.uniqid(), 'allowedurls' => 'enterexpense.php']);
+            foreach ($permissions as $permission) {
+                DB::table('tbl_role_permission')->insert(['role_id' => $role, 'permission' => $permission]);
+            }
+            $id = $this->row('tbl_user', ['username' => 'cpm'.uniqid(), 'useremail' => uniqid('cpm').'@example.test', 'password' => 'x', 'branch' => $branch, 'role' => $role, 'last_activity' => now()]);
+            LegacyAccess::flush();
+
+            return User::where('userid', $id)->firstOrFail();
+        };
+
+        $this->actingAs($user($this->branch, ['cheque.create']))->getJson($url)->assertOk()->assertJsonPath('key', $this->bank.':000123');
+        $this->actingAs($user($this->branch, []))->getJson($url)->assertForbidden();
+        $this->actingAs($user($this->branch + 1, ['cheque.create']))->getJson($url)->assertForbidden();
+    }
+
+    public function test_a_used_cheque_number_stops_the_panel_save_until_the_user_uses_it_anyway(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->postClassic(['chequenumber' => '000123']);
+        $saved = fn (string $memo): int => DB::table('tbl_expense_main')->where('memo', $memo)->count();
+        $page = fn (string $memo) => Livewire::test(CreateExpense::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)->set('data.taxtype', 2)
+            ->set('data.chequenumber', '000123')->set('data.expense_account', $this->bank)->set('data.memo', $memo)
+            ->set('data.lines', ['l1' => ['bank_account' => $this->expense, 'memo' => 'rent', 'subtotal' => 400]]);
+
+        $close = $page('CPM panel close')->call('saveAndClose')->assertActionMounted('chequeNumberUsed');
+        $this->assertStringContainsString('Cheque number 000123 is already used on Voucher #', (string) $close->instance()->getMountedAction()->getModalDescription());
+        $this->assertSame(0, $saved('CPM panel close'), 'stopped');
+        $close->callMountedAction()->assertHasNoErrors()->assertRedirect();
+        $this->assertSame(1, $saved('CPM panel close'));
+
+        // Save & New goes on as Save & New, and the next cheque is asked again
+        $new = $page('CPM panel new')->call('createAnother')->assertActionMounted('chequeNumberUsed')->callMountedAction()->assertNoRedirect();
+        $this->assertSame(1, $saved('CPM panel new'));
+        $new->assertSet('chequeNumberAnyway', null)->assertSet('data.chequenumber', null);
+
+        // going back saves nothing, and a free number is not asked about
+        $page('CPM panel back')->call('saveAndClose')->unmountAction()->set('data.chequenumber', '000900')->call('saveAndClose')->assertHasNoErrors()->assertRedirect();
+        $this->assertSame('000900', DB::table('tbl_expense_main')->where('memo', 'CPM panel back')->value('chequenumber'));
+    }
+
+    public function test_a_used_cheque_number_in_a_closed_period_asks_for_both(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->postClassic(['chequenumber' => '000123']);
+        ClosingDate::instance()->saveSettings('31/12', 'open-it');
+
+        $page = Livewire::test(CreateExpense::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)->set('data.taxtype', 2)
+            ->set('data.chequenumber', '000123')->set('data.expense_account', $this->bank)->set('data.memo', 'CPM panel closed')->set('data.date', '2025-06-01')
+            ->set('data.lines', ['l1' => ['bank_account' => $this->expense, 'memo' => 'rent', 'subtotal' => 400]])
+            ->call('saveAndClose')->assertActionMounted('chequeNumberUsed')
+            ->callMountedAction()->assertActionMounted('closingPassword');
+        $this->assertSame(0, DB::table('tbl_expense_main')->where('memo', 'CPM panel closed')->count());
+
+        $page->fillForm(['closing_password' => 'open-it'])->callMountedAction()->assertRedirect();
+        $this->assertSame(1, DB::table('tbl_expense_main')->where('memo', 'CPM panel closed')->count());
     }
 
     // ------------------------------------------------------------------ helpers
