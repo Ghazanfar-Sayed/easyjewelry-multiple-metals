@@ -95,7 +95,8 @@ class PostDatedTransactions extends TransactionSearch
 
     /**
      * The rows of the Transaction Search, plus: days / due (how far away it is), entry_date (the
-     * document's own date, when it is the cheque date that is still to come) and cheque (its number).
+     * document's own date, when it is the cheque date that is still to come), cheque (its number) and bank (the account the money
+     * leaves or reaches).
      *
      * @param  array<int, object>  $rows
      * @return array<string, array<string, mixed>>
@@ -113,6 +114,7 @@ class PostDatedTransactions extends TransactionSearch
                 ->get(['id', 'date', 'chequenumber'])->keyBy('id'),
         ];
 
+        $banks = $this->banks($ids);
         $today = Carbon::today();
         $out = parent::present($rows);
         foreach ($out as $key => $row) {
@@ -125,10 +127,44 @@ class PostDatedTransactions extends TransactionSearch
                 'due' => $days === 1 ? 'Tomorrow' : 'In '.$days.' days',
                 'entry_date' => $entered === '' ? '' : date('d/M/Y', strtotime($entered)),
                 'cheque' => trim((string) ($cheque->chequenumber ?? '')),
+                'bank' => $banks[$row['src']][$row['doc_id']] ?? '',
             ];
         }
 
         return $out;
+    }
+
+    /**
+     * The bank or cash account of each document that has one; a bank transfer names both.
+     *
+     * @param  array<string, array<int, int>>  $ids  source => document ids
+     * @return array<string, array<int, string>> source => document id => account name
+     */
+    private function banks(array $ids): array
+    {
+        $accounts = [];
+        foreach ([
+            'currency_txn' => ['tbl_transaction_currency', 'bank_account', null],
+            // the bank the cheque is drawn on (the columns are named backwards: App\Support\ChequePayment)
+            'cheque' => ['tbl_expense_main', 'expense_account', null],
+            'bank_transfer' => ['tbl_bank_transfer', 'from_bank_account', 'to_bank_account'],
+            'loan' => ['tbl_loan', 'bank', null],
+            'loan_repayment' => ['tbl_loan_repayment', 'bank', null],
+        ] as $src => [$table, $from, $to]) {
+            foreach (array_chunk($ids[$src] ?? [], 1000) as $chunk) {
+                foreach (DB::table($table)->whereIn('id', $chunk)->get(array_filter(['id', $from, $to])) as $row) {
+                    $accounts[$src][(int) $row->id] = array_filter([(int) $row->{$from}, $to === null ? 0 : (int) $row->{$to}]);
+                }
+            }
+        }
+
+        $used = array_unique(array_merge([], ...array_map(fn (array $docs) => array_merge(...array_values($docs)), array_values($accounts))));
+        $names = DB::table('tbl_account')->whereIn('id', $used)->pluck('name', 'id');
+
+        return array_map(fn (array $docs) => array_map(
+            fn (array $of) => implode(' → ', array_map(fn (int $id) => trim((string) ($names[$id] ?? '')), $of)),
+            $docs,
+        ), $accounts);
     }
 
     protected function details(string $src, array $ids): array

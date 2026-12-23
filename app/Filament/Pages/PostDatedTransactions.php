@@ -127,6 +127,7 @@ class PostDatedTransactions extends ReportPage
                 TextColumn::make('party')->label('Party')->wrap(),
                 TextColumn::make('branch')->label('Branch')->weight('bold'),
                 TextColumn::make('figure')->label('Figure')->wrap(),
+                TextColumn::make('bank')->label('Bank')->wrap(),
                 TextColumn::make('cheque')->label('Cheque #'),
                 TextColumn::make('note')->label('Note')->wrap()->limit(60),
                 TextColumn::make('user')->label('User'),

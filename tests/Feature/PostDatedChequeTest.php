@@ -247,12 +247,27 @@ class PostDatedChequeTest extends TestCase
         $id = $this->postClassic(['chequedate' => date('d/m/Y', strtotime($this->due)), 'chequenumber' => '000777']);
         $this->postClassic([]);
 
-        $service = app(PostDatedTransactions::class);
-        $rows = $service->present($service->search(PostDatedTransactions::criteria(['party' => $this->supplier]))['rows']);
+        $listed = function (array $input): array {
+            $service = app(PostDatedTransactions::class);
+
+            return $service->present($service->search(PostDatedTransactions::criteria($input))['rows']);
+        };
+        $rows = $listed(['party' => $this->supplier]);
 
         $this->assertSame(['cheque-'.$id], array_keys($rows));
+        $this->assertSame('PDC Bank', $rows['cheque-'.$id]['bank']);
         $row = $rows['cheque-'.$id];
         $this->assertSame(['In 7 days', date('d/M/Y'), '000777'], [$row['due'], $row['entry_date'], $row['cheque']]);
+
+        // the bank of a currency transaction, both banks of a transfer, none on a cheque on credit
+        $paid = $this->payment(['type' => 1, 'amount' => 400]);
+        $transfer = $this->row('tbl_bank_transfer', ['date' => $this->due, 'from_bank_account' => $this->bank, 'to_bank_account' => $this->account('PDC Cash', 1), 'amount' => 5, 'to_amount' => 5, 'branch' => $this->branch]);
+        $credit = $this->postClassic(['payment_mode' => ChequePayment::CREDIT_PARTY, 'date' => date('d/m/Y', strtotime($this->due))]);
+        $rows = $listed([]);
+        $this->assertSame(['PDC Bank', 'PDC Bank → PDC Cash', ''], [$rows['currency_txn-'.$paid]['bank'], $rows['bank_transfer-'.$transfer]['bank'], $rows['cheque-'.$credit]['bank']]);
+
+        $this->get('/postdatedtransactions')->assertOk()->assertSee('<th>Bank</th>', false)->assertSee('PDC Bank → PDC Cash');
+        $this->get('/admin/post-dated-transactions')->assertOk()->assertSee('PDC Bank → PDC Cash');
     }
 
     // ------------------------------------------------------------------ helpers

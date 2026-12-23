@@ -88,6 +88,7 @@
                 <th>Party</th>
                 <th>Branch</th>
                 <th>Figure</th>
+                <th>Bank</th>
                 <th>Cheque #</th>
                 <th>Note</th>
                 <th>User</th>
@@ -112,6 +113,7 @@
                   <td>{{ $row['party'] }}</td>
                   <td style="white-space:nowrap"><b>{{ $row['branch'] }}</b></td>
                   <td>{{ $row['figure'] }}</td>
+                  <td>{{ $row['bank'] }}</td>
                   <td>{{ $row['cheque'] }}</td>
                   <td>{{ $row['note'] }}</td>
                   <td style="white-space:nowrap">{{ $row['user'] }}</td>
