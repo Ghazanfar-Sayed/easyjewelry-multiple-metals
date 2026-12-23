@@ -53,10 +53,13 @@ class ExpensesTable
             ->columns([
                 LegacyList::dateColumn(),
                 TextColumn::make('id')->label('Cheque ID')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('payment_mode')->label('Payment terms')->badge()
+                    ->formatStateUsing(fn ($state) => ChequePayment::label($state))
+                    ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
                 TextColumn::make('expense_account')->label('Bank')->html()
                     // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
                     ->state(fn (ExpenseMain $record) => ChequePayment::isCredit($record->payment_mode)
-                        ? new HtmlString('<b>'.e(ChequePayment::label(ChequePayment::CREDIT_PARTY)).'</b>')
+                        ? '-'
                         : new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
                 LegacyList::partyColumn('party', 'Party'),
                 TextColumn::make('memo')->label('Memo')->searchable()->wrap(),

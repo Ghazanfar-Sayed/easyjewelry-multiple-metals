@@ -6,14 +6,15 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * How an Enter Cheque document is settled (tbl_expense_main.payment_mode, copied onto every
- * tbl_expense line) — the QuickBooks split between "Write Checks / Expense" and "Enter Bill":
+ * The Payment terms of an Enter Cheque document (tbl_expense_main.payment_mode, copied onto every
+ * tbl_expense line): Cheque, Cash, Bank Wire, Credit/Debit Card, Zelle or Credit. They post in two ways, the
+ * QuickBooks split between "Write Checks / Expense" and "Enter Bill":
  *
- *  - BUY_AND_PAY (1, every cheque saved before this column): paid now from the bank in
+ *  - every term but Credit (BUY_AND_PAY = Cheque = 1, every cheque saved before this column): paid now from the bank in
  *    `expense_account` (the columns of tbl_expense are named backwards: `expense_account` is the
  *    bank, `bank_account` the expense account charged). fetchaccountbals() takes the total out of
  *    that bank; the party, if any, is only a name on the cheque.
- *  - CREDIT_PARTY (2): bought on credit from `party` (accounts payable): no bank, so
+ *  - CREDIT_PARTY (2, Credit): bought on credit from `party` (accounts payable): no bank, so
  *    `expense_account` is 0 and no bank moves; fetchpartbals() credits the party with the total
  *    (the same side as a Fix purchase bill), the party statement shows it as "Cheque (Credit)",
  *    and the trial balance / general ledger post it to the party instead of a bank. The party is
@@ -27,15 +28,27 @@ class ChequePayment
 
     public const CREDIT_PARTY = 2;
 
+    public const CASH = 3;
+
+    public const BANK_WIRE = 4;
+
+    public const CARD = 5;
+
+    public const ZELLE = 6;
+
     public const OPTIONS = [
-        self::BUY_AND_PAY => 'Buy and Pay',
-        self::CREDIT_PARTY => 'Credit Party',
+        self::BUY_AND_PAY => 'Cheque',
+        self::CASH => 'Cash',
+        self::BANK_WIRE => 'Bank Wire',
+        self::CARD => 'Credit/Debit Card',
+        self::ZELLE => 'Zelle',
+        self::CREDIT_PARTY => 'Credit',
     ];
 
-    /** A posted / stored mode; anything unknown (an old row, a missing field) is Buy and Pay. */
+    /** A posted / stored mode; anything unknown (an old row, a missing field) is Cheque. */
     public static function mode(mixed $value): int
     {
-        return (int) $value === self::CREDIT_PARTY ? self::CREDIT_PARTY : self::BUY_AND_PAY;
+        return isset(self::OPTIONS[(int) $value]) ? (int) $value : self::BUY_AND_PAY;
     }
 
     public static function isCredit(mixed $value): bool
@@ -49,7 +62,7 @@ class ChequePayment
     }
 
     /**
-     * The bank and party to store: a Credit Party cheque keeps no bank.
+     * The bank and party to store: a Credit cheque keeps no bank.
      *
      * @return array{0: int, 1: int} [expense_account (bank), party]
      */
@@ -58,14 +71,14 @@ class ChequePayment
         return [self::isCredit($mode) ? 0 : (int) $bank, (int) $party];
     }
 
-    /** Why the cheque cannot be saved, or null: Buy and Pay needs its bank, Credit Party its party. */
+    /** Why the cheque cannot be saved, or null: Credit needs its party, every other term the account it is paid from. */
     public static function error(mixed $mode, mixed $bank, mixed $party): ?string
     {
         if (self::isCredit($mode)) {
-            return (int) $party > 0 ? null : 'Select the party to credit (Credit Party).';
+            return (int) $party > 0 ? null : 'Select the party to credit (Payment terms: Credit).';
         }
 
-        return (int) $bank > 0 ? null : 'Select the bank the cheque is paid from (Buy and Pay).';
+        return (int) $bank > 0 ? null : 'Select the bank or cash account it is paid from.';
     }
 
     /**

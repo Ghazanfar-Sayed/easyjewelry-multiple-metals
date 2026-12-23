@@ -7,6 +7,7 @@ use App\Filament\Resources\Expenses\Pages\CreateExpense;
 use App\Filament\Resources\Expenses\Pages\EditExpense;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\SiteConfig;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
 use Filament\Actions\Testing\TestAction;
@@ -52,6 +53,8 @@ class AddAccountOnChequeTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => 1]); // the Classic pages, whatever the local setting
+        app(SiteConfig::class)->refresh();
         BalanceCache::flush();
         config(['cache.default' => 'array']);
 
@@ -78,6 +81,7 @@ class AddAccountOnChequeTest extends TestCase
     protected function tearDown(): void
     {
         DB::rollBack();
+        app(SiteConfig::class)->refresh();
         BalanceCache::flush();
         LegacyAccess::flush();
 

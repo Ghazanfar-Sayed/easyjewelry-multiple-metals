@@ -1,6 +1,6 @@
 {{-- Payment switch of the cheque forms (enterexpense / editexpense / viewexpense), included inside the
      page's $(document).ready after $(".expense_account").selectize(). App\Support\ChequePayment:
-     Buy and Pay shows and requires the Bank; Credit Party hides and disables it (a disabled field is not
+     Credit hides and disables the Bank, which every other term requires (a disabled field is not
      posted, so no bank is stored) and asks for the Party instead. The controller checks it all again. --}}
   var cpBank = $('#expense_account')[0].selectize;
 
@@ -28,9 +28,9 @@
     var bank = $('#expense_account').val();
     var error = '';
     if (cpIsCredit() && (party === null || party === '' || party == '0')) {
-      error = 'Select the party to credit (Credit Party).';
+      error = 'Select the party to credit (Payment terms: Credit).';
     } else if (!cpIsCredit() && (bank === null || bank === '' || bank == '0')) {
-      error = 'Select the bank the cheque is paid from (Buy and Pay).';
+      error = 'Select the bank or cash account it is paid from.';
     }
     if (error !== '') {
       e.preventDefault();

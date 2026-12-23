@@ -7,6 +7,7 @@ use App\Filament\Resources\Expenses\Pages\EditExpense;
 use App\Filament\Resources\Expenses\Pages\ViewExpense;
 use App\Models\User;
 use App\Services\ChequeAuditService;
+use App\Services\SiteConfig;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
 use App\Support\ChequePayment;
@@ -48,6 +49,8 @@ class ChequePaymentModeTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => 1]); // the Classic pages, whatever the local setting
+        app(SiteConfig::class)->refresh();
         BalanceCache::flush();
 
         $this->admin = User::where('role', 1)->firstOrFail();
@@ -63,6 +66,7 @@ class ChequePaymentModeTest extends TestCase
     protected function tearDown(): void
     {
         DB::rollBack();
+        app(SiteConfig::class)->refresh();
         BalanceCache::flush();
 
         parent::tearDown();
@@ -73,7 +77,7 @@ class ChequePaymentModeTest extends TestCase
     public function test_a_classic_buy_and_pay_cheque_is_paid_from_the_bank(): void
     {
         $this->get('/enterexpense?branch='.$this->branch)->assertOk()
-            ->assertSee('name="payment_mode"', false)->assertSee('Buy and Pay')->assertSee('Credit Party');
+            ->assertSee('name="payment_mode"', false)->assertSeeInOrder(['Payment terms', '>Cheque</option>', '>Cash</option>', '>Bank Wire</option>', '>Credit/Debit Card</option>', '>Zelle</option>', '>Credit</option>'], false);
 
         $id = $this->postClassic(['payment_mode' => ChequePayment::BUY_AND_PAY]);
 
@@ -109,7 +113,7 @@ class ChequePaymentModeTest extends TestCase
         // the statements and lists show it as a credit of the party, never a bank payment
         $this->get('/partystatement?id='.$this->supplier)->assertOk()->assertSee('Cheque (Credit Party)');
         $this->get('/accountstatement?id='.$this->bank)->assertOk()->assertDontSee('CPM Test cheque');
-        $this->get('/viewexpenses')->assertOk()->assertSee('Credit Party');
+        $this->get('/viewexpenses')->assertOk()->assertSee('<span class="badge badge-info">Credit</span>', false);
         $this->get('/dailyreport?branch='.$this->branch)->assertOk()->assertSee('Credit Party: CPM Supplier');
         $this->get('/viewexpense?id='.$id)->assertOk()->assertSee('cheque-bank', false);
         $this->get('/editexpense?id='.$id)->assertOk();
@@ -158,8 +162,8 @@ class ChequePaymentModeTest extends TestCase
 
         $edit = DB::table('tbl_cheque_audit')->where('cheque_id', $id)->where('action', 'Edited')->latest('id')->first();
         $this->assertNotNull($edit);
-        $this->assertSame('Credit Party', json_decode($edit->snapshot_json, true)['payment']);
-        $this->assertContains('Payment', array_column(ChequeAuditService::headerFields(), 'label'));
+        $this->assertSame('Credit', json_decode($edit->snapshot_json, true)['payment']);
+        $this->assertContains('Payment terms', array_column(ChequeAuditService::headerFields(), 'label'));
     }
 
     // ------------------------------------------------------------------ panel
@@ -194,7 +198,7 @@ class ChequePaymentModeTest extends TestCase
         $this->assertEqualsWithDelta(-400, $this->supplierBalance(), 0.001);
         $this->assertTrialBalanceBalanced();
 
-        Livewire::test(ViewExpense::class, ['record' => $id])->assertOk()->assertSee('Credit Party');
+        Livewire::test(ViewExpense::class, ['record' => $id])->assertOk()->assertSee('Payment terms')->assertSee('Credit');
 
         // back to Buy and Pay on the edit page: the bank is asked for again and pays it
         Livewire::test(EditExpense::class, ['record' => $id])
@@ -209,6 +213,44 @@ class ChequePaymentModeTest extends TestCase
 
         $this->assertSame([ChequePayment::BUY_AND_PAY, $this->bank], [(int) DB::table('tbl_expense_main')->where('id', $id)->value('payment_mode'), (int) DB::table('tbl_expense_main')->where('id', $id)->value('expense_account')]);
         $this->assertEqualsWithDelta(-400, $this->bankBalance(), 0.001);
+        $this->assertEqualsWithDelta(0, $this->supplierBalance(), 0.001);
+        $this->assertTrialBalanceBalanced();
+    }
+
+    public function test_every_other_payment_term_is_kept_and_paid_from_the_bank_in_both_uis(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $terms = [ChequePayment::CASH => 'Cash', ChequePayment::BANK_WIRE => 'Bank Wire', ChequePayment::CARD => 'Credit/Debit Card', ChequePayment::ZELLE => 'Zelle'];
+
+        $paid = 0;
+        foreach ($terms as $mode => $label) {
+            $id = $this->postClassic(['payment_mode' => $mode]);
+            $paid += 1000;
+
+            $main = DB::table('tbl_expense_main')->where('id', $id)->first();
+            $this->assertSame([$mode, $this->bank], [(int) $main->payment_mode, (int) $main->expense_account]);
+            $this->assertSame([$mode], DB::table('tbl_expense')->where('expense_id', $id)->pluck('payment_mode')->map(fn ($m) => (int) $m)->all());
+            $this->assertSame([['Cash Disbursement', 'ACC-'.$this->bank, '', 1000.0]], $this->ledgerCreditsOf($id));
+            $this->get('/viewexpenses')->assertOk()->assertSee('<span class="badge badge-success">'.$label.'</span>', false);
+            $this->get('/chequeprint?id='.$id)->assertOk()->assertSeeInOrder(['Payment terms', $label]);
+
+            // both edit pages open with the term it was saved with, and saving keeps it
+            Livewire::test(EditExpense::class, ['record' => $id])->assertFormSet(['payment_mode' => $mode]);
+            $this->get('/editexpense?id='.$id)->assertOk()->assertSee('<option value="'.$mode.'" selected>', false);
+            $this->post('/editexpense?id='.$id, $this->classicFields(['saveeditexpense' => 1, 'payment_mode' => $mode, 'exchangerateeditexpense' => 1]))->assertRedirect('/viewexpenses');
+            $this->assertSame($mode, (int) DB::table('tbl_expense_main')->where('id', $id)->value('payment_mode'));
+
+            Livewire::test(CreateExpense::class, ['branch' => $this->branch])
+                ->set('data.branch', $this->branch)->set('data.taxtype', 2)->set('data.payment_mode', $mode)
+                ->assertFormFieldVisible('expense_account')
+                ->set('data.expense_account', $this->bank)->set('data.memo', 'CPM panel '.$label)
+                ->set('data.lines', ['l1' => ['bank_account' => $this->expense, 'memo' => 'rent', 'subtotal' => 400]])
+                ->call('create')->assertHasNoErrors();
+            $paid += 400;
+            $this->assertSame($mode, (int) DB::table('tbl_expense_main')->where('memo', 'CPM panel '.$label)->value('payment_mode'));
+        }
+
+        $this->assertEqualsWithDelta(-$paid, $this->bankBalance(), 0.001);
         $this->assertEqualsWithDelta(0, $this->supplierBalance(), 0.001);
         $this->assertTrialBalanceBalanced();
     }

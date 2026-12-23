@@ -123,7 +123,7 @@ class ViewExpense extends ViewRecord
                         TextEntry::make('currency')->label('Currency')
                             ->state(fn (ExpenseMain $record) => fetchcurrencyabb($record->currency)),
 
-                        TextEntry::make('payment_mode')->label('Payment')->badge()
+                        TextEntry::make('payment_mode')->label('Payment terms')->badge()
                             ->formatStateUsing(fn ($state) => ChequePayment::label($state))
                             ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
 

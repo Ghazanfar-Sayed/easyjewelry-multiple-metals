@@ -42,7 +42,7 @@ class ViewexpensesController extends PageController
 
             // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
             if (ChequePayment::isCredit($rowexpense->payment_mode ?? null)) {
-                $expense_account = '<span class="badge badge-info">'.e(ChequePayment::label(ChequePayment::CREDIT_PARTY)).'</span>';
+                $expense_account = '-';
             }
 
             $editorhtml = '-';
@@ -61,6 +61,8 @@ class ViewexpensesController extends PageController
                 'attachmentcount' => $attachmentcount,
                 'attachmentbtncolor' => $attachmentbtncolor,
                 'expense_account' => $expense_account,
+                'paymentterms' => ChequePayment::label($rowexpense->payment_mode ?? null),
+                'oncredit' => ChequePayment::isCredit($rowexpense->payment_mode ?? null),
                 'editorhtml' => $editorhtml,
                 'createdhtml' => $createdhtml,
                 'datesort' => strtotime((string) $rowexpense->date) ?: 0,

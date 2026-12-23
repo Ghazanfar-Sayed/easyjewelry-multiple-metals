@@ -57,6 +57,8 @@ class FtaExpenseVatRecoverableTest extends TestCase
         parent::setUp();
 
         DB::beginTransaction();
+        DB::table('tbl_config')->where('id', 1)->update(['classic_ui' => 1]); // the Classic pages, whatever the local setting
+        app(SiteConfig::class)->refresh();
         BalanceCache::flush();
         $this->withoutMiddleware(VerifyCsrfToken::class);
         $this->admin = User::where('role', 1)->firstOrFail();
@@ -76,6 +78,7 @@ class FtaExpenseVatRecoverableTest extends TestCase
     protected function tearDown(): void
     {
         DB::rollBack();
+        app(SiteConfig::class)->refresh();
         app(SiteConfig::class)->refresh();
         BalanceCache::flush();
 

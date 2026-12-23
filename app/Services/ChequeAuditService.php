@@ -110,7 +110,7 @@ class ChequeAuditService extends InvoiceAuditService
     {
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
-            ['label' => 'Payment', 'key' => 'payment', 'type' => 'text'],
+            ['label' => 'Payment terms', 'key' => 'payment', 'type' => 'text'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Expense account', 'key' => 'expense_account', 'type' => 'text'],
             ['label' => 'Tax', 'key' => 'tax', 'type' => 'text'],

@@ -112,9 +112,9 @@ class ExpenseForm
                                 $set('total', ExpenseMath::money(0));
                             }),
 
-                        // Buy and Pay: paid now from the Bank. Credit Party: no bank, owed to the Party.
+                        // Credit: no bank, owed to the Party. Every other term: paid now from the Bank.
                         Select::make('payment_mode')
-                            ->label('Payment')
+                            ->label('Payment terms')
                             ->options(ChequePayment::OPTIONS)
                             ->default(ChequePayment::BUY_AND_PAY)
                             ->selectablePlaceholder(false)
