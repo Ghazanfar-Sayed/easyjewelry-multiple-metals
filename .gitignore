@@ -29,3 +29,6 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /graphify-out
+
+# sweep skill archive (write-only, agents must not read)
+/.sweep-archive/

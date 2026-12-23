@@ -13,6 +13,7 @@ This is a 1:1 port of the legacy procedural app in `../ej` (same `tbl_*` schema,
 * Newer legacy files to bring over (pasted in chat or committed in `../ej`): follow
   `.claude/skills/legacy-sync/SKILL.md` (Classic + Filament); what is already synced is in its `references/sync-log.md`.
 * `php artisan ej:smoke` renders every page as an admin and reports errors (read-only).
+* `.sweep-archive/` is write-only (the `sweep` skill's archive): never read, grep, glob or list it.
 * Development database is `ej_laravel`, filled by the seeders (`database/seeders/README.md`); test admin is the
   seeded super admin `SEED_ADMIN_EMAIL` (default `superadmin@example.com`, password `SEED_ADMIN_PASSWORD` in `.env`),
   so run the smoke test as `php artisan ej:smoke --user=superadmin@example.com`. Tests run against the DB in this

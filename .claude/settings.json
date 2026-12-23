@@ -1,4 +1,13 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(./.sweep-archive/**)",
+      "Grep(./.sweep-archive/**)",
+      "Glob(./.sweep-archive/**)",
+      "Bash(cat:./.sweep-archive/*)",
+      "Bash(ls:./.sweep-archive*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

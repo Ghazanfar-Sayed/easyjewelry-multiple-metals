@@ -49,6 +49,8 @@ every page/modal follows.
 
 ## How to work
 
+* **`.sweep-archive/` is write-only** (the `sweep` skill's archive): never read, grep, glob or list
+  it, and never quote from it.
 * **Read the shared memory first.** Project history, decisions, branch states and live-site rules are kept in
   `~/.claude/projects/d--laragon-www-ej-laravel/memory/` (index: `MEMORY.md`, one fact per linked file). It is shared
   with Claude Code: read the index at the start of a task and the files relevant to it; when you learn a lasting fact or
