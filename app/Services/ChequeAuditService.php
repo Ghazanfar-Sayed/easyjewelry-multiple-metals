@@ -71,6 +71,7 @@ class ChequeAuditService extends InvoiceAuditService
                 'ref' => (string) $row->memo,
                 'date' => (string) $row->date,
                 'payment' => ChequePayment::label($row->payment_mode ?? null),
+                'cheque_number' => (string) ($row->chequenumber ?? ''),
                 'party_name' => static::partyName($row->party),
                 'expense_account' => static::accountName($row->expense_account),
                 'tax' => ((int) $row->taxtype === 1) ? 'Tax' : 'Tax-Free',
@@ -111,6 +112,7 @@ class ChequeAuditService extends InvoiceAuditService
         return [
             ['label' => 'Date', 'key' => 'date', 'type' => 'date'],
             ['label' => 'Payment terms', 'key' => 'payment', 'type' => 'text'],
+            ['label' => 'Cheque number', 'key' => 'cheque_number', 'type' => 'text'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
             ['label' => 'Expense account', 'key' => 'expense_account', 'type' => 'text'],
             ['label' => 'Tax', 'key' => 'tax', 'type' => 'text'],

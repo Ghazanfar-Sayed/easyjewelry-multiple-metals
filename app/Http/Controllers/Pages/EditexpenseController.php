@@ -51,6 +51,7 @@ class EditexpenseController extends PageController
                     'date' => $date,
                     'taxtype' => (int) $request->input('taxtype'),
                     'payment_mode' => $mode,
+                    'chequenumber' => ChequePayment::number($mode, $request->input('chequenumber')),
                     'expense_account' => $bank,
                     'party' => $party,
                     'currency' => (int) $request->input('currency'),

@@ -71,8 +71,8 @@
 
         <div class="row">
 
-          <div class="col-md-6">
-            <label>Cheque #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
+          <div class="col-md-4">
+            <label>Voucher #</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                     <div class="input-group">
                       <input type="text" class="form-control" name="expensenumber" id="expensenumber"  value="{{ $nextexpenseid }}" autocomplete="off" readonly>
                         <div class="input-group-append">
@@ -81,7 +81,7 @@
               </div>
           </div>
 
-          <div class="col-md-6">
+          <div class="col-md-4">
           <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">
                   <input type="text" class="form-control" name="date" id="date"  autocomplete="off" placeholder="dd/mm/yyyy" required>
@@ -90,6 +90,8 @@
                   </div>
           </div>
           </div>
+
+          @include('partials.cheque-number')
 
 
 

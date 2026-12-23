@@ -56,6 +56,7 @@ class ExpensesTable
                 TextColumn::make('payment_mode')->label('Payment terms')->badge()
                     ->formatStateUsing(fn ($state) => ChequePayment::label($state))
                     ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
+                TextColumn::make('chequenumber')->label('Cheque number')->searchable()->placeholder('-'),
                 TextColumn::make('expense_account')->label('Bank')->html()
                     // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
                     ->state(fn (ExpenseMain $record) => ChequePayment::isCredit($record->payment_mode)

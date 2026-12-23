@@ -255,6 +255,40 @@ class ChequePaymentModeTest extends TestCase
         $this->assertTrialBalanceBalanced();
     }
 
+    public function test_the_cheque_number_is_kept_for_a_cheque_only_and_shown_in_both_uis(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $number = fn (int $id): string => (string) DB::table('tbl_expense_main')->where('id', $id)->value('chequenumber');
+
+        $id = $this->postClassic(['payment_mode' => ChequePayment::BUY_AND_PAY, 'chequenumber' => ' 000123 ']);
+        $this->assertSame('000123', $number($id), 'its leading zeros too');
+        $this->get('/viewexpenses')->assertOk()->assertSee('<td>000123</td>', false);
+        foreach (['/viewexpense', '/editexpense'] as $page) {
+            $this->get($page.'?id='.$id)->assertOk()->assertSee('id="chequenumber" value="000123"', false);
+        }
+        $this->get('/chequeprint?id='.$id)->assertOk()->assertSeeInOrder(['Cheque number', '000123']);
+        Livewire::test(ViewExpense::class, ['record' => $id])->assertSee('000123');
+        Livewire::test(EditExpense::class, ['record' => $id])->assertFormSet(['chequenumber' => '000123']);
+
+        // a new number is logged; another payment term has none
+        $edit = fn (array $fields) => $this->post('/editexpense?id='.$id, $this->classicFields(['saveeditexpense' => 1, 'exchangerateeditexpense' => 1] + $fields))->assertRedirect('/viewexpenses');
+        $edit(['payment_mode' => ChequePayment::BUY_AND_PAY, 'chequenumber' => '000124']);
+        $audit = DB::table('tbl_cheque_audit')->where('cheque_id', $id)->where('action', 'Edited')->latest('id')->first();
+        $this->assertSame('000124', json_decode($audit->snapshot_json, true)['cheque_number']);
+        $edit(['payment_mode' => ChequePayment::CASH, 'chequenumber' => '000124']);
+        $this->assertSame('', $number($id));
+
+        Livewire::test(CreateExpense::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)->set('data.taxtype', 2)
+            ->assertFormFieldVisible('chequenumber')
+            ->set('data.payment_mode', ChequePayment::CASH)->assertFormFieldHidden('chequenumber')
+            ->set('data.payment_mode', ChequePayment::BUY_AND_PAY)
+            ->set('data.chequenumber', '000777')->set('data.expense_account', $this->bank)->set('data.memo', 'CPM panel number')
+            ->set('data.lines', ['l1' => ['bank_account' => $this->expense, 'memo' => 'rent', 'subtotal' => 400]])
+            ->call('create')->assertHasNoErrors();
+        $this->assertSame('000777', $number((int) DB::table('tbl_expense_main')->where('memo', 'CPM panel number')->value('id')));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** Post a cheque of one 1,000 Rent line (Tax-Free unless overridden); returns its id, or the response. */

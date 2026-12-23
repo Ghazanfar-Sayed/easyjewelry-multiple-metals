@@ -61,6 +61,18 @@ class ChequePayment
         return self::OPTIONS[self::mode($value)];
     }
 
+    /** Whether the document is paid with a bank cheque, so it has a cheque number. */
+    public static function isCheque(mixed $value): bool
+    {
+        return self::mode($value) === self::BUY_AND_PAY;
+    }
+
+    /** The cheque number to store (tbl_expense_main.chequenumber): what was typed, '' for any other payment term. */
+    public static function number(mixed $mode, mixed $number): string
+    {
+        return self::isCheque($mode) ? mb_substr(trim((string) $number), 0, 200) : '';
+    }
+
     /**
      * The bank and party to store: a Credit cheque keeps no bank.
      *

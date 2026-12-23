@@ -50,7 +50,7 @@ class ExpenseForm
                     ->columns(4)
                     ->components([
                         Placeholder::make('expensenumber')
-                            ->label('Cheque #')
+                            ->label('Voucher #')
                             ->content(fn (?ExpenseMain $record) => (string) ($record?->id ?? ExpenseResource::nextId('tbl_expense_main'))),
 
                         Select::make('taxtype')
@@ -147,10 +147,17 @@ class ExpenseForm
                             ->default(fn () => ExpenseResource::exchangeRate(1))
                             ->dehydrated(),
 
+                        // the number printed on the bank's cheque; the document's own number is the Voucher #
+                        TextInput::make('chequenumber')
+                            ->label('Cheque number')
+                            ->maxLength(200)
+                            ->autocomplete(false)
+                            ->visible(fn (Get $get) => ChequePayment::isCheque($get('payment_mode'))),
+
                         TextInput::make('memo')
                             ->label('Memo')
                             ->maxLength(500)
-                            ->columnSpanFull(),
+                            ->columnSpan(fn (Get $get): int|string => ChequePayment::isCheque($get('payment_mode')) ? 3 : 'full'),
                     ]),
 
                 Repeater::make('lines')

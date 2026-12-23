@@ -89,6 +89,7 @@ class CreateExpense extends CreateRecord
         $data['taxtype'] = (int) ($data['taxtype'] ?? ExpenseMath::TAX);
         // Buy and Pay keeps its bank; Credit Party has none (App\Support\ChequePayment)
         $data['payment_mode'] = ChequePayment::mode($data['payment_mode'] ?? null);
+        $data['chequenumber'] = ChequePayment::number($data['payment_mode'], $data['chequenumber'] ?? '');
         [$data['expense_account'], $data['party']] = ChequePayment::accounts($data['payment_mode'], $data['expense_account'] ?? 0, $data['party'] ?? 0);
         $data['currency'] = (int) ($data['currency'] ?? 0);
         $data['exchangerate'] = ExpenseMath::toFloat($data['exchangerate'] ?? 0);
@@ -124,6 +125,7 @@ class CreateExpense extends CreateRecord
                 'date' => $date,
                 'taxtype' => $data['taxtype'],
                 'payment_mode' => $data['payment_mode'],
+                'chequenumber' => $data['chequenumber'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],

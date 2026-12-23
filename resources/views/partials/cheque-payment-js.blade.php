@@ -12,6 +12,7 @@
     var credit = cpIsCredit();
     $('.cheque-bank').toggle(!credit);
     $('.cheque-party-required').toggle(credit);
+    $('.cheque-number').toggle($('#payment_mode').val() == '{{ \App\Support\ChequePayment::BUY_AND_PAY }}');
     $('#expense_account').prop('required', !credit);
     if (credit) {
       cpBank.clear(true);

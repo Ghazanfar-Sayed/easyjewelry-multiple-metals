@@ -111,7 +111,7 @@ class ViewExpense extends ViewRecord
                 Section::make('Cheque')
                     ->columns(['md' => 2, 'xl' => 3])
                     ->components([
-                        TextEntry::make('id')->label('Cheque #')->weight('bold'),
+                        TextEntry::make('id')->label('Voucher #')->weight('bold'),
 
                         TextEntry::make('taxtype')->label('Taxation')->badge()
                             ->formatStateUsing(fn ($state) => self::TAXTYPES[(int) $state] ?? '')
@@ -126,6 +126,9 @@ class ViewExpense extends ViewRecord
                         TextEntry::make('payment_mode')->label('Payment terms')->badge()
                             ->formatStateUsing(fn ($state) => ChequePayment::label($state))
                             ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
+
+                        TextEntry::make('chequenumber')->label('Cheque number')->placeholder('-')
+                            ->visible(fn (ExpenseMain $record) => ChequePayment::isCheque($record->payment_mode)),
 
                         // a Credit Party cheque has no bank: it is owed to the party
                         TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)

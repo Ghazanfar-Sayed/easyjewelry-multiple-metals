@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\DB;
  */
 class EditExpense extends EditRecord
 {
-    use GuardsEditConflict;
     use GuardsClosingDateOnEdit;
+    use GuardsEditConflict;
     use RefusesVoidedEdit;
 
     /** Closing date: the document kind of App\Support\ClosingDate::DOCUMENTS. */
@@ -109,6 +109,7 @@ class EditExpense extends EditRecord
                 'date' => $date,
                 'taxtype' => $data['taxtype'],
                 'payment_mode' => $data['payment_mode'],
+                'chequenumber' => $data['chequenumber'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],
