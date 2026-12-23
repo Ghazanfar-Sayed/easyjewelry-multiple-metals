@@ -34,6 +34,7 @@ final class MoneyVoucher
                 + ((int) $cheque->currency !== 1 ? ['Exchange Rate' => self::rate($cheque->exchangerate)] : []),
             'right' => ['Payment terms' => (string) ChequePayment::label($cheque->payment_mode ?? null)]
                 + (($number = trim((string) ($cheque->chequenumber ?? ''))) !== '' ? ['Cheque number' => $number] : [])
+                + (($chequedate = (string) ($cheque->chequedate ?? '')) !== '' ? ['Cheque date' => (string) pdate($chequedate, 'd/M/Y')] : [])
                 // a Credit Party cheque was not paid from a bank: it is owed to the party
                 + ($credit ? [] : ['Paid From' => self::account($cheque->expense_account)])
                 + ((int) $cheque->party > 0 ? ['Party' => (string) fetchpartyname($cheque->party)] : [])

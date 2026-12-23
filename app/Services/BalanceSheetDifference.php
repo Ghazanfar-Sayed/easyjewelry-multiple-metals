@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  * Selling gold does not leave the Difference at the amount received: the sheet keeps gold in grams, so
  * the grams go down and the money goes up, the VAT in that money is owed (the VAT Liability row), and the
  * making of the pieces sold has left Metal Stock Making. Expenses leave the bank for an account that
- * is not on the sheet, and an Income Debit / Credit charges a party for income that is not on it either. Everything else that moves the Difference (gold bought for money, returns,
+ * is not on the sheet (a post dated cheque: owed on the sheet until the bank pays it, the same amount), and an Income Debit / Credit charges a party for income that is not on it either. Everything else that moves the Difference (gold bought for money, returns,
  * fixings, exchanges, an opening that does not balance, rounding) is the last line, worked out as what is left, so
  * the lines always add up to the Difference.
  */

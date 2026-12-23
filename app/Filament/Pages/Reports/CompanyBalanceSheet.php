@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\PostDatedTransactions;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\LegacyMetalRates;
@@ -14,6 +15,7 @@ use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
 use App\Support\MetalTabs;
+use App\Support\PostDatedCheque;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Support\Icons\Heroicon;
@@ -225,6 +227,13 @@ class CompanyBalanceSheet extends ReportPage
         $totalcurrencyamount += $currencyamount;
 
         $rows[] = self::row('Account Balance', 0, $currencyamount, AccountBalances::getUrl(), $weight_accuracy, $amount_accuracy, $base, $unit);
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date
+        $postdated = -1 * PostDatedCheque::balance($getfromdate, $gettodate, $branch);
+        if (round($postdated, (int) cfg('amount_accuracy')) != 0) {
+            $totalcurrencyamount += $postdated;
+            $rows[] = self::row(PostDatedCheque::label(false), 0, $postdated, PostDatedTransactions::getUrl(), $weight_accuracy, $amount_accuracy, $base, $unit);
+        }
 
         return [
             'rows' => $rows,

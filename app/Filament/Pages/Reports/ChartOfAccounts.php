@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\Reports;
 
+use App\Filament\Pages\PostDatedTransactions;
 use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\TrialBalanceService;
@@ -10,6 +11,7 @@ use App\Support\AccountCodes;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
 use App\Support\LegacyAccess;
+use App\Support\PostDatedCheque;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Toggle;
@@ -296,6 +298,23 @@ class ChartOfAccounts extends ReportPage
                 'balance_negative' => $vatbalance < 0,
             ];
             $rows[] = self::subtotalRow('Federal Tax Authority', 'Total '.TrialBalanceService::SYSTEM['vat'][0], $vatbalance, $amountAccuracy, $baseAbb);
+        }
+
+        // ---------------- Post dated cheques issued ----------------
+        // owed until the bank pays them on their cheque date (App\Support\PostDatedCheque)
+        $postdated = $filtered ? 0.0 : -1 * PostDatedCheque::balance($fromdate, $todate);
+        if (round($postdated, $amountAccuracy) != 0) {
+            $grandtotal += $postdated;
+            $rows[] = [
+                '_url' => PostDatedTransactions::getUrl(),
+                'type' => self::bold(e(PostDatedCheque::label(false))),
+                'subtype' => '-',
+                'account' => self::bold('-'),
+                'name' => e(PostDatedCheque::label()),
+                'last_movement' => '-',
+                'balance' => self::amount($postdated, $amountAccuracy, $this->cachedCurrencyAbb(1)),
+                'balance_negative' => $postdated < 0,
+            ];
         }
 
         // ---------------- Grand total ----------------

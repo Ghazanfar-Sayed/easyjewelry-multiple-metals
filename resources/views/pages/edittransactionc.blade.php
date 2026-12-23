@@ -188,6 +188,8 @@
                         <input type="text" class="form-control chequedate" id="chequedate" name="chequedate" aria-label="Cheque Date" autocomplete="off" readonly>
 
                         </div>
+            {{-- App\Support\PostDatedCheque --}}
+            <small class="form-text text-muted" style="margin-top:-12px">Pay by cheque with a later cheque date: post dated, the bank goes down on the cheque date.</small>
 
             </div>
             <div class="col-md-6">

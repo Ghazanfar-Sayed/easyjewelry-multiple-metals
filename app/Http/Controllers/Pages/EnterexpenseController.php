@@ -9,6 +9,7 @@ use App\Support\EInvoiceReceivedUi;
 use App\Support\ExpenseVat;
 use App\Support\FormOnce;
 use App\Support\Legacy;
+use App\Support\PostDatedCheque;
 use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,13 @@ class EnterexpenseController extends PageController
             }
             [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
 
+            $chequedate = PostDatedCheque::date($mode, $request->input('chequedate'));
+            if (($error = PostDatedCheque::error($chequedate, $date)) !== null) {
+                FormOnce::release();
+
+                return swal_redirect('Please try again !', $error)->withInput();
+            }
+
             // the number is already used on the bank: the form asks before it posts, this is for a post that was not asked
             if ($request->input(ChequeNumberCheck::FIELD) !== ChequeNumberCheck::key($bank, $request->input('chequenumber'))
                 && ($warning = ChequeNumberCheck::warning($mode, $bank, $request->input('chequenumber'))) !== null) {
@@ -67,12 +75,13 @@ class EnterexpenseController extends PageController
                 return swal_redirect('Cheque number already used', $warning, 'warning')->withInput();
             }
 
-            $expense_id = DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party) {
+            $expense_id = DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party, $chequedate) {
                 $expense_id = DB::table('tbl_expense_main')->insertGetId([
                     'date' => $date,
                     'taxtype' => (int) $request->input('taxtype'),
                     'payment_mode' => $mode,
                     'chequenumber' => ChequePayment::number($mode, $request->input('chequenumber')),
+                    'chequedate' => $chequedate,
                     'expense_account' => $bank,
                     'party' => $party,
                     'currency' => (int) $request->input('currency'),
@@ -106,6 +115,7 @@ class EnterexpenseController extends PageController
                         'memo' => (string) ($memos[$i] ?? ''),
                         'taxtype' => (int) $request->input('taxtype'),
                         'payment_mode' => $mode,
+                        'chequedate' => $chequedate,
                         'expense_account' => $bank,
                         'party' => $party,
                         'currency' => (int) $request->input('currency'),

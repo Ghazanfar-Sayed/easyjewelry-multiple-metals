@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\MetalRevaluation;
 use App\Models\PurchaseFixing;
+use App\Support\ChequePayment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * today, the soonest first, in both UIs (Classic /postdatedtransactions, Filament
  * Pages\PostDatedTransactions).
  *
- * Due = the document's own date; for a payment or receipt by cheque, the cheque date when that is the
+ * Due = the document's own date; for Enter Cheque and a payment or receipt by cheque, the cheque date when that is the
  * later one (a post dated cheque recorded today). A payment term (an invoice's or a voucher's "due
  * date") does not make a document post dated: it is already dated and in force.
  *
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * several rows is listed once (a journal entry with many lines, a Fixing & Premium voucher instead of
  * the fixing and the premium journal it raises), and voided documents are left out.
  *
- * A list only: it holds nothing back from the books and posts nothing.
+ * A list only: what a post dated cheque does to the books is App\Support\PostDatedCheque.
  */
 class PostDatedTransactions extends TransactionSearch
 {
@@ -44,6 +45,11 @@ class PostDatedTransactions extends TransactionSearch
             ...parent::SOURCES['currency_txn'],
             // a payment without a cheque date is stored with 1970-01-01
             'date' => 'IF(h.method = '.self::CHEQUE.' AND h.chequedate > h.date, h.chequedate, h.date)',
+        ],
+        // Enter Cheque with a later cheque date
+        'cheque' => [
+            ...parent::SOURCES['cheque'],
+            'date' => 'IF(h.payment_mode = 1 AND h.chequedate > h.date, h.chequedate, h.date)',
         ],
         'fixing' => [...parent::SOURCES['fixing'], 'where' => 'h.purchase_fixing_id = 0'],
         'journal' => [
@@ -96,19 +102,21 @@ class PostDatedTransactions extends TransactionSearch
      */
     public function present(array $rows): array
     {
-        $payments = [];
+        $ids = [];
         foreach ($rows as $row) {
-            if ($row->src === 'currency_txn') {
-                $payments[] = (int) $row->doc_id;
-            }
+            $ids[$row->src][] = (int) $row->doc_id;
         }
-        $cheques = DB::table('tbl_transaction_currency')->whereIn('id', $payments)->where('method', self::CHEQUE)
-            ->get(['id', 'date', 'chequenumber'])->keyBy('id');
+        $cheques = [
+            'currency_txn' => DB::table('tbl_transaction_currency')->whereIn('id', $ids['currency_txn'] ?? [])->where('method', self::CHEQUE)
+                ->get(['id', 'date', 'chequenumber'])->keyBy('id'),
+            'cheque' => DB::table('tbl_expense_main')->whereIn('id', $ids['cheque'] ?? [])->where('payment_mode', ChequePayment::BUY_AND_PAY)
+                ->get(['id', 'date', 'chequenumber'])->keyBy('id'),
+        ];
 
         $today = Carbon::today();
         $out = parent::present($rows);
         foreach ($out as $key => $row) {
-            $cheque = $row['src'] === 'currency_txn' ? $cheques->get($row['doc_id']) : null;
+            $cheque = ($cheques[$row['src']] ?? null)?->get($row['doc_id']);
             $entered = $cheque !== null ? $this->dbDate($cheque->date) : $row['date'];
             $days = (int) $today->diffInDays(Carbon::parse($row['date']));
 

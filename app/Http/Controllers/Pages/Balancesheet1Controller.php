@@ -11,6 +11,7 @@ use App\Services\VatLedger;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\PostDatedCheque;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -161,6 +162,10 @@ class Balancesheet1Controller extends PageController
 
         $ttotalcurrencybalance += $vatbalance;
 
+        // post dated cheques issued: owed until the bank pays them on their cheque date (App\Support\PostDatedCheque)
+        $postdated = -1 * PostDatedCheque::balance(null, $gettodate);
+        $ttotalcurrencybalance += $postdated;
+
         $differencelines = app(BalanceSheetDifference::class)->lines($ttotalcurrencybalance + $tttcurrencybalance, $vatbalance, $gettodate);
 
         // the Difference per metal: that metal's grams only (the balances behind capital are the ledger's)
@@ -171,7 +176,7 @@ class Balancesheet1Controller extends PageController
             'partyrows', 'pemetals', 'pecurrencybalance',
             'stockgrams', 'tmakingcost',
             'partymetals', 'partycurrencybalance',
-            'accountgroups', 'vatbalance',
+            'accountgroups', 'vatbalance', 'postdated',
             'ttotalmetalbalance', 'ttotalcurrencybalance',
             'tttmetalbalance', 'tttcurrencybalance',
             'differencemetals', 'differencelines'

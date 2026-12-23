@@ -7,6 +7,7 @@ use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\MetalTabs;
+use App\Support\PostDatedCheque;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -101,6 +102,13 @@ class CompanybalancesheetController extends PageController
         $totalcurrencyamount = $totalcurrencyamount + $currencyamount;
 
         $rows[] = ['type' => 'Account Balance', 'metalamount' => 0, 'currencyamount' => $currencyamount, 'href' => url('/accountbalances')];
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date
+        $postdated = -1 * PostDatedCheque::balance($getfromdate, $gettodate, $branch);
+        if (round($postdated, (int) cfg('amount_accuracy')) != 0) {
+            $totalcurrencyamount += $postdated;
+            $rows[] = ['type' => PostDatedCheque::label(false), 'metalamount' => 0, 'currencyamount' => $postdated, 'href' => url('/postdatedtransactions')];
+        }
 
         $colormetal = 'green';
         $colorcurrency = 'green';

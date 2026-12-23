@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Openings\AccountOpenings;
 use App\Filament\Pages\Openings\PartyOpenings;
+use App\Filament\Pages\PostDatedTransactions;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\HasMetalTabs;
 use App\Filament\Pages\Reports\Support\PrintsReport;
@@ -16,6 +17,7 @@ use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\Metal;
+use App\Support\PostDatedCheque;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Support\Icons\Heroicon;
@@ -256,6 +258,13 @@ class ProfitAndLossSheet extends ReportPage
         $totalcurrencyamount += $currencyamount;
 
         $rows[] = $row('Account Balance', 0, $currencyamount, AccountBalances::getUrl());
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date
+        $postdated = -1 * PostDatedCheque::balance($getfromdate, $gettodate, $branch);
+        if (round($postdated, (int) cfg('amount_accuracy')) != 0) {
+            $totalcurrencyamount += $postdated;
+            $rows[] = $row(PostDatedCheque::label(false), 0, $postdated, PostDatedTransactions::getUrl());
+        }
 
         return [
             'rows' => $rows,

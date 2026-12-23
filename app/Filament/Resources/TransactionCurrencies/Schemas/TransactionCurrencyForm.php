@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\TransactionCurrencies\Schemas;
 
-use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Resources\Parties\Support\AddPartyOption;
+use App\Filament\Resources\TransactionCurrencies\Tables\TransactionCurrenciesTable;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\EditGuardField;
 use App\Filament\Support\InvoiceMath;
@@ -280,6 +280,8 @@ class TransactionCurrencyForm
 
                         DatePicker::make('chequedate')
                             ->label('Cheque Date')
+                            ->helperText(fn (Get $get): ?string => (int) $get('method') === self::METHOD_CHEQUE && (int) $get('type') === 1
+                                ? 'After the transaction date: post dated, the bank goes down on the cheque date.' : null)
                             ->native(false)
                             ->displayFormat('d/m/Y')
                             ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)

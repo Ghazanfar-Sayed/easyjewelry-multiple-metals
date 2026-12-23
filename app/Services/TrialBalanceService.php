@@ -10,6 +10,7 @@ use App\Support\IncomeDocument;
 use App\Support\Metal;
 use App\Support\OpeningPricing;
 use App\Support\PaymentRate;
+use App\Support\PostDatedCheque;
 use App\Support\Stones;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,8 @@ use Illuminate\Support\Facades\DB;
  *                                                         not status 1 yet: Cr Scheme Deposits)
  *   Cheque / expense   Dr expense account  Dr VAT       Cr bank   (VAT marked "not recoverable": all on
  *                                                                    the expense account, FTA plan R1.2)
+ *   Post dated cheque  the two above, Cr Post Dated Cheques Issued on the document's date; on the cheque date
+ *   issued             Dr Post Dated Cheques Issued   Cr bank   (App\Support\PostDatedCheque)
  *   Income Debit       Dr party            Cr each line's income account (its subtotal), VAT Payable
  *   Income Credit      Cr party            Dr each line's income account (its subtotal), VAT Payable
  *                      (App\Support\IncomeDocument: income charged to / given back to a party)
@@ -130,6 +133,7 @@ class TrialBalanceService
         'stock_metal' => ['Metal Stock (Fix Metal Openings)', 33, false],
         'vat' => ['VAT Payable', 51, false],
         'scheme_deposits' => ['Scheme Deposits', 52, false],
+        'pdc_issued' => ['Post Dated Cheques Issued', 53, false],
         'opening_equity' => ['Opening Balance Equity', 72, false],
         'retained_earnings' => ['Retained Earnings', 73, false],
         'sales_gold' => ['Sales — Metal', 80, true],
@@ -631,6 +635,8 @@ class TrialBalanceService
             'tc.date',
             [
                 'pay' => '(case when tc.type = 1 then coalesce(tc.amount, 0) else 0 end)',
+                // the post dated cheques of pay: the bank pays them on their cheque date (postDatedCheques())
+                'postdated' => '(case when '.PostDatedCheque::paymentSql('tc').' then coalesce(tc.amount, 0) else 0 end)',
                 'receive' => '(case when tc.type = 2 then coalesce(tc.amount, 0) else 0 end)',
                 'receive_party' => '(case when tc.type = 2 and (tc.schemedetailsidpaid = 0 or sd.status = 1) then coalesce(tc.amount, 0) else 0 end)',
             ],
@@ -648,8 +654,10 @@ class TrialBalanceService
             $v = $row['v'];
 
             $this->post($this->accountKey($row['bank']), $v['receive'], 1, $rate);
-            $this->post($this->accountKey($row['bank']), $v['pay'], -1, $rate);
-            $this->foreign($row['bank'], self::minus($v['receive'], $v['pay']));
+            $paid = self::minus($v['pay'], $v['postdated']);
+            $this->post($this->accountKey($row['bank']), $paid, -1, $rate);
+            $this->foreign($row['bank'], self::minus($v['receive'], $paid));
+            $this->postIfAny('pdc_issued', $v['postdated'], -1, $rate);
 
             if ((int) $row['party'] === 0) {
                 $vatRate = PaymentRate::of($row['payrate'], $rate);
@@ -682,7 +690,40 @@ class TrialBalanceService
             }
         }
 
+        $cleared = $this->split(
+            branch_scope(DB::table('tbl_transaction_currency as tc')->whereRaw(PostDatedCheque::paymentSql('tc')), 'tc.branch', $this->branch),
+            'tc.chequedate',
+            ['amount' => 'coalesce(tc.amount, 0)'],
+            ['bank' => 'tc.bank_account', 'currency' => 'tc.currency'],
+            ['Cash Book', 'Post Dated Payment', 'tc.id'],
+        );
+        foreach ($cleared as $row) {
+            $this->clearPostDated($row['bank'], $row['v']['amount'], $row['v']['amount'], $this->rate($row['currency']));
+        }
+
         $this->p2pCurrencyTransactions();
+    }
+
+    /**
+     * The cheque date of a post dated cheque (App\Support\PostDatedCheque): what was owed since the document's date
+     * now leaves the bank, at the rate it was owed at.
+     *
+     * @param  array{0: float, 1: float}  $amount  at $rate, in the base currency
+     * @param  array{0: float, 1: float}  $raw  in the bank's own currency
+     */
+    private function clearPostDated(mixed $bank, array $amount, array $raw, float $rate = 1): void
+    {
+        $this->post('pdc_issued', $amount, 1, $rate);
+        $this->post($this->accountKey($bank), $amount, -1, $rate);
+        $this->foreign($bank, $raw, -1);
+    }
+
+    /** post(), without a zero line in the report when there is nothing to post. */
+    private function postIfAny(string $key, array $amount, float $sign = 1, float $rate = 1): void
+    {
+        if ($amount[0] != 0.0 || $amount[1] != 0.0) {
+            $this->post($key, $amount, $sign, $rate);
+        }
     }
 
     /**
@@ -728,7 +769,7 @@ class TrialBalanceService
      * hold: `expense_account` is the BANK the cheque is drawn on, `bank_account` the expense
      * account charged (see TradingProfitService::accountMovement()).
      *
-     * A Buy and Pay cheque is paid from that bank; a Credit Party one (App\Support\ChequePayment)
+     * A Buy and Pay cheque is paid from that bank, a post dated one on its cheque date (App\Support\PostDatedCheque); a Credit Party one (App\Support\ChequePayment)
      * has no bank and is owed to its party instead, as a bill is (accounts payable).
      */
     private function expenses(): void
@@ -743,20 +784,36 @@ class TrialBalanceService
             'raw_vat' => 'case when coalesce(e.vat_recoverable, 1) = 0 then 0 else coalesce(e.vat, 0) end',
         ];
 
+        $postdated = PostDatedCheque::expenseSql('e');
         $paid = $this->split(
             $lines()->where('e.payment_mode', '<>', ChequePayment::CREDIT_PARTY),
             'e.date',
-            $exprs,
+            $exprs + [
+                'postdated' => "case when {$postdated} then coalesce(e.total, 0) * coalesce(e.exchangerate, 1) else 0 end",
+                'raw_postdated' => "case when {$postdated} then coalesce(e.total, 0) else 0 end",
+            ],
             ['bank' => 'e.expense_account', 'account' => 'e.bank_account'],
             ['Cash Disbursement', 'Cheque', 'e.expense_id'],
         );
 
         foreach ($paid as $row) {
-            $this->post($this->accountKey($row['bank']), $row['v']['total'], -1);
+            $this->post($this->accountKey($row['bank']), self::minus($row['v']['total'], $row['v']['postdated']), -1);
+            $this->postIfAny('pdc_issued', $row['v']['postdated'], -1);
             $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
-            $this->foreign($row['bank'], $row['v']['raw_total'], -1);
+            $this->foreign($row['bank'], self::minus($row['v']['raw_total'], $row['v']['raw_postdated']), -1);
             $this->foreign($row['account'], self::minus($row['v']['raw_total'], $row['v']['raw_vat']));
+        }
+
+        $cleared = $this->split(
+            $lines()->whereRaw($postdated),
+            'e.chequedate',
+            ['total' => $exprs['total'], 'raw_total' => $exprs['raw_total']],
+            ['bank' => 'e.expense_account'],
+            ['Cash Disbursement', 'Post Dated Cheque', 'e.expense_id'],
+        );
+        foreach ($cleared as $row) {
+            $this->clearPostDated($row['bank'], $row['v']['total'], $row['v']['raw_total']);
         }
 
         $credited = $this->split(

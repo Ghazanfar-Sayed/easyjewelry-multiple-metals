@@ -10,6 +10,7 @@ use App\Services\Deletion\LegacyDeleter;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\MoneyVoucher;
+use App\Support\PostDatedCheque;
 use App\Support\PostedDocument;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -57,6 +58,8 @@ class ExpensesTable
                     ->formatStateUsing(fn ($state) => ChequePayment::label($state))
                     ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
                 TextColumn::make('chequenumber')->label('Cheque number')->searchable()->placeholder('-'),
+                TextColumn::make('chequedate')->label('Cheque date')->date('d/m/Y')->sortable()->placeholder('-')
+                    ->description(fn (ExpenseMain $record) => PostDatedCheque::is($record->chequedate, date('Y-m-d')) ? 'Post dated' : null),
                 TextColumn::make('expense_account')->label('Bank')->html()
                     // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
                     ->state(fn (ExpenseMain $record) => ChequePayment::isCredit($record->payment_mode)

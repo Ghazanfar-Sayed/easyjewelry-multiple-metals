@@ -13,6 +13,7 @@ use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\ExpenseVat;
 use App\Support\Legacy;
+use App\Support\PostDatedCheque;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
@@ -94,6 +95,7 @@ class CreateExpense extends CreateRecord
         // Buy and Pay keeps its bank; Credit Party has none (App\Support\ChequePayment)
         $data['payment_mode'] = ChequePayment::mode($data['payment_mode'] ?? null);
         $data['chequenumber'] = ChequePayment::number($data['payment_mode'], $data['chequenumber'] ?? '');
+        $data['chequedate'] = PostDatedCheque::date($data['payment_mode'], $data['chequedate'] ?? null);
         [$data['expense_account'], $data['party']] = ChequePayment::accounts($data['payment_mode'], $data['expense_account'] ?? 0, $data['party'] ?? 0);
         $data['currency'] = (int) ($data['currency'] ?? 0);
         $data['exchangerate'] = ExpenseMath::toFloat($data['exchangerate'] ?? 0);
@@ -114,7 +116,8 @@ class CreateExpense extends CreateRecord
     /** The form asks for it already; the save checks it again: Buy and Pay needs a bank, Credit Party a party. */
     public static function paymentError(array $data): ?string
     {
-        return ChequePayment::error($data['payment_mode'], $data['expense_account'], $data['party']);
+        return ChequePayment::error($data['payment_mode'], $data['expense_account'], $data['party'])
+            ?? PostDatedCheque::error($data['chequedate'], todbdate($data['date'] ?? null));
     }
 
     /** Copy of EnterexpenseController::store(): tbl_expense_main header + one tbl_expense row per line. */
@@ -130,6 +133,7 @@ class CreateExpense extends CreateRecord
                 'taxtype' => $data['taxtype'],
                 'payment_mode' => $data['payment_mode'],
                 'chequenumber' => $data['chequenumber'],
+                'chequedate' => $data['chequedate'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],
@@ -165,6 +169,7 @@ class CreateExpense extends CreateRecord
                 'memo' => $line['memo'],
                 'taxtype' => $data['taxtype'],
                 'payment_mode' => $data['payment_mode'],
+                'chequedate' => $data['chequedate'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],

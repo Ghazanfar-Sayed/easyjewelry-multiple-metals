@@ -4,6 +4,7 @@ namespace App\Filament\Pages\Reports;
 
 use App\Filament\Pages\Openings\AccountOpenings;
 use App\Filament\Pages\Openings\PartyOpenings;
+use App\Filament\Pages\PostDatedTransactions;
 use App\Filament\Pages\Reports\Support\CachesBalances;
 use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Pages\Reports\Support\PrintsReport;
@@ -13,6 +14,7 @@ use App\Services\VatLedger;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\PostDatedCheque;
 use BackedEnum;
 use Filament\Forms\Components\DatePicker;
 use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
@@ -323,6 +325,13 @@ class AssetsAndLiabilities extends Page
         $liabilityrows[] = ['Federal Tax Authority', '-', AccountCodes::vatPayableLabel(true, true), $money((float) $vatbalance), VatReport::getUrl()];
 
         $totalliabilities += $vatbalance;
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date
+        $postdated = PostDatedCheque::balance($fromdate, $todate, $this->branch);
+        if (round($postdated, (int) cfg('amount_accuracy')) != 0) {
+            $liabilityrows[] = [PostDatedCheque::label(false), '-', PostDatedCheque::label(), $money($postdated), PostDatedTransactions::getUrl()];
+            $totalliabilities += $postdated;
+        }
 
         // ---------------- Capital ----------------
         $capitalrows = [];

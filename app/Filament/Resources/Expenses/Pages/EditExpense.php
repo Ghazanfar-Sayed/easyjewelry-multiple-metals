@@ -113,6 +113,7 @@ class EditExpense extends EditRecord
                 'taxtype' => $data['taxtype'],
                 'payment_mode' => $data['payment_mode'],
                 'chequenumber' => $data['chequenumber'],
+                'chequedate' => $data['chequedate'],
                 'expense_account' => $data['expense_account'],
                 'party' => $data['party'],
                 'currency' => $data['currency'],

@@ -389,7 +389,7 @@ class FinancialStatementsService
             };
         }
 
-        // parties:TYPE, loans, stock_making, stock_metal, vat, scheme_deposits, suspense
+        // parties:TYPE, loans, stock_making, stock_metal, vat, scheme_deposits, pdc_issued, suspense
         return 'operating';
     }
 

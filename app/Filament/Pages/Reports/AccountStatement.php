@@ -9,11 +9,13 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\Account;
 use App\Services\Reports\ReportCell;
 use App\Support\AccountCodes;
+use App\Support\ChequePayment;
 use App\Support\IncomeDocument;
 use App\Support\IncomeLedger;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PanelLink;
+use App\Support\PostDatedCheque;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -411,11 +413,12 @@ class AccountStatement extends Page implements HasTable
             ]);
         }
 
-        // Cheque (From): expense booked to this expense account
-        foreach (DB::table('tbl_expense')->whereBetween('date', $range)->where('expense_account', $id)->get() as $rowexpense) {
+        // Cheque (From): paid from this account; a post dated one on its cheque date, as in the balance (App\Support\PostDatedCheque)
+        foreach (DB::table('tbl_expense')->whereBetween(DB::raw(PostDatedCheque::expenseBankDate()), $range)->where('expense_account', $id)->get() as $rowexpense) {
+            $postdated = ChequePayment::isCheque($rowexpense->payment_mode) && PostDatedCheque::is($rowexpense->chequedate, $rowexpense->date);
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
-                'date' => $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)', 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,
+                'date' => $postdated ? $rowexpense->chequedate : $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)'.($postdated ? PostDatedCheque::statementNote($rowexpense->date) : ''), 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,
                 'name' => self::counterparty($rowexpense->party, $rowexpense->bank_account),
                 'currency_debit' => (float) $rowexpense->total,
                 'edit_url' => $editUrl('editexpense', $rowexpensemain->id ?? ''),
@@ -437,8 +440,9 @@ class AccountStatement extends Page implements HasTable
         }
 
         // Currency Transaction
-        foreach (DB::table('tbl_transaction_currency')->whereBetween('date', $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
-            $r = ['date' => $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id),
+        foreach (DB::table('tbl_transaction_currency')->whereBetween(DB::raw(PostDatedCheque::paymentBankDate()), $range)->where('bank_account', $id)->get() as $rowcurrencytransaction) {
+            $postdated = PostDatedCheque::isPayment($rowcurrencytransaction);
+            $r = ['date' => $postdated ? $rowcurrencytransaction->chequedate : $rowcurrencytransaction->date, 'time' => $rowcurrencytransaction->created_at, 'doc_id' => $rowcurrencytransaction->id, 'memo' => $rowcurrencytransaction->memo, 'edit_url' => $editUrl('edittransactionc', $rowcurrencytransaction->id),
                 'name' => self::counterparty($rowcurrencytransaction->party, 0)];
             $type = '';
             if ((int) $rowcurrencytransaction->type == 1) {
@@ -448,7 +452,7 @@ class AccountStatement extends Page implements HasTable
                 $r['currency_credit'] = (float) $rowcurrencytransaction->amount;
                 $type = 'Receive';
             }
-            $r['type'] = 'Currency Transaction ('.$type.')';
+            $r['type'] = 'Currency Transaction ('.$type.')'.($postdated ? PostDatedCheque::statementNote($rowcurrencytransaction->date) : '');
             $add($r);
         }
 

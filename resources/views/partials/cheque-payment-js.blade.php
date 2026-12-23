@@ -24,6 +24,24 @@
 
   $('#payment_mode').on('change', cpApply);
 
+  /* Cheque date: later than the voucher's date is a post dated cheque (App\Support\PostDatedCheque) */
+  function cpDay(selector) {
+    var d = $.trim($(selector).val()).split('/');
+    return d.length === 3 ? d[2] + d[1] + d[0] : '';
+  }
+
+  function cpDateHint() {
+    $('#chequedatehint').text(cpDay('#chequedate') > cpDay('#date')
+      ? 'Post dated: the bank goes down on this date.'
+      : 'Leave empty if the cheque has the date of the voucher.');
+  }
+
+  if (!$('#chequedate').prop('readonly') && !$('#chequedate').prop('disabled')) {
+    $('#chequedate').datepicker({ todayBtn: "linked", autoclose: true, todayHighlight: true, format: 'dd/mm/yyyy' });
+  }
+  $('#chequedate,#date').on('change changeDate', cpDateHint);
+  setTimeout(cpDateHint, 0); // the page fills #date below
+
   $('#payment_mode').closest('form').on('submit', function (e) {
     var party = $('#party').val();
     var bank = $('#expense_account').val();
@@ -32,6 +50,8 @@
       error = 'Select the party to credit (Payment terms: Credit).';
     } else if (!cpIsCredit() && (bank === null || bank === '' || bank == '0')) {
       error = 'Select the bank or cash account it is paid from.';
+    } else if ($('#payment_mode').val() == '{{ \App\Support\ChequePayment::BUY_AND_PAY }}' && cpDay('#chequedate') !== '' && cpDay('#chequedate') < cpDay('#date')) {
+      error = 'The cheque date cannot be before the date of the voucher.';
     }
     if (error !== '') {
       e.preventDefault();

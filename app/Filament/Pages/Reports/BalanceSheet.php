@@ -16,6 +16,7 @@ use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\Metal;
+use App\Support\PostDatedCheque;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -291,6 +292,13 @@ class BalanceSheet extends Page implements HasTable
 
         // named and signed as on the Chart of Accounts (it said "VAT Liability")
         $rows[] = $this->figureRow(AccountCodes::vatPayableLabel(), $weight($zero), $money($vatbalance), ChartOfAccounts::getUrl());
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date (App\Support\PostDatedCheque)
+        $postdated = -1 * PostDatedCheque::balance(null, $gettodate);
+        $ttotalcurrencybalance += $postdated;
+        if (round($postdated, $amount_accuracy) != 0) {
+            $rows[] = $this->figureRow(PostDatedCheque::label(), $weight($zero), $money($postdated), ChartOfAccounts::getUrl());
+        }
 
         $rows[] = $this->totalRow($weight($ttotalmetalbalance), $money($ttotalcurrencybalance));
 

@@ -8,6 +8,7 @@ use App\Services\VatLedger;
 use App\Support\AccountCodes;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
+use App\Support\PostDatedCheque;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -245,6 +246,19 @@ class AssetsandliabilitiesController extends PageController
         ];
 
         $totalliabilities += $vatbalance;
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date
+        $postdated = PostDatedCheque::balance($fromdate, $todate, $branch);
+        if (round($postdated, $amount_accuracy) != 0) {
+            $liabilityrows[] = [
+                'type' => PostDatedCheque::label(false),
+                'id' => '-',
+                'name' => PostDatedCheque::label(),
+                'balance' => number_format($postdated, $amount_accuracy).' <b>'.fetchcurrencyabb(1).'</b>',
+                'view' => '<a type="button" class="btn btn-primary" href="'.url('/postdatedtransactions').'"><i class="fas fa-eye"></i></a>',
+            ];
+            $totalliabilities += $postdated;
+        }
 
         // ---------------- Capital ----------------
         $capitalrows = [];

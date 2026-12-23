@@ -9,6 +9,7 @@ use App\Services\VatLedger;
 use App\Support\AccountCodes;
 use App\Support\AccountTree;
 use App\Support\BalanceCache;
+use App\Support\PostDatedCheque;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -346,6 +347,21 @@ class ChartofaccountsController extends PageController
                     <td>-</td>
                     <td class="subtotal-balance '.$vat_red.'">'.number_format($vatbalance, $amount_accuracy).' '.$base_curr_abb.'</td>
                     <td></td>
+                  </tr>';
+        }
+
+        // post dated cheques issued: owed until the bank pays them on their cheque date (App\Support\PostDatedCheque)
+        $postdated = $filtered ? 0.0 : -1 * PostDatedCheque::balance($fromdate, $todate);
+        if (round($postdated, $amount_accuracy) != 0) {
+            $grandtotal += $postdated;
+            $rows[] = '<tr>
+                    <td><b>'.e(PostDatedCheque::label(false)).'</b></td>
+                    <td>-</td>
+                    <td><b>-</b></td>
+                    <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.e(PostDatedCheque::label()).'</td>
+                    <td>-</td>
+                    <td class="'.($postdated < 0 ? 'text-red' : '').'">'.number_format($postdated, $amount_accuracy).' <b>'.$this->getCachedCurrencyAbb(1).'</b></td>
+                    <td align="center"><a type="button" class="btn btn-primary btn-sm" href="'.url('/postdatedtransactions').'"><i class="fas fa-eye"></i></a></td>
                   </tr>';
         }
 

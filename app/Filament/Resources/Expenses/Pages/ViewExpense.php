@@ -13,6 +13,7 @@ use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PostDatedCheque;
 use App\Support\PostedDocument;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
@@ -129,6 +130,11 @@ class ViewExpense extends ViewRecord
 
                         TextEntry::make('chequenumber')->label('Cheque number')->placeholder('-')
                             ->visible(fn (ExpenseMain $record) => ChequePayment::isCheque($record->payment_mode)),
+
+                        TextEntry::make('chequedate')->label('Cheque date')->placeholder('-')
+                            ->visible(fn (ExpenseMain $record) => ChequePayment::isCheque($record->payment_mode))
+                            ->state(fn (ExpenseMain $record) => $record->chequedate ? DocumentViewActions::date($record->chequedate) : null)
+                            ->helperText(fn (ExpenseMain $record) => PostDatedCheque::is($record->chequedate, $record->date) ? 'Post dated: the bank goes down on this date' : null),
 
                         // a Credit Party cheque has no bank: it is owed to the party
                         TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)

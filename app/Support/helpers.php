@@ -41,6 +41,7 @@ use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\PanelLink;
+use App\Support\PostDatedCheque;
 use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
@@ -801,13 +802,13 @@ if (! function_exists('fetchaccountbals')) {
 
         // per-account sums: [account id => [alias => float]]
         $sums = [];
-        $collect = function (string $table, string $accountColumn, array $exprs, ?callable $extra = null) use (&$sums, $ids, $range) {
+        $collect = function (string $table, string $accountColumn, array $exprs, ?callable $extra = null, string $date = 'date') use (&$sums, $ids, $range) {
             $select = [$accountColumn.' as aid'];
             foreach ($exprs as $alias => $expr) {
                 $select[] = 'sum('.$expr.') as '.$alias;
             }
             foreach (array_chunk($ids, 1000) as $chunk) {
-                $q = DB::table($table)->whereBetween('date', $range)->whereIn($accountColumn, $chunk);
+                $q = DB::table($table)->whereBetween(DB::raw($date), $range)->whereIn($accountColumn, $chunk);
                 if ($extra) {
                     $extra($q);
                 }
@@ -819,12 +820,13 @@ if (! function_exists('fetchaccountbals')) {
             }
         };
 
-        $collect('tbl_expense', 'expense_account', ['expense' => 'total']);
+        // a post dated cheque leaves its bank on the cheque date (App\Support\PostDatedCheque)
+        $collect('tbl_expense', 'expense_account', ['expense' => 'total'], null, PostDatedCheque::expenseBankDate());
         $collect('tbl_expense', 'bank_account', ['expenseout' => 'total']);
         $collect('tbl_transaction_currency', 'bank_account', [
             'pay' => 'case when type = 1 then amount end',
             'receive' => 'case when type = 2 then amount end',
-        ]);
+        ], null, PostDatedCheque::paymentBankDate());
         $collect('tbl_bank_transfer', 'from_bank_account', ['transferfrom' => 'amount']);
         $collect('tbl_bank_transfer', 'to_bank_account', ['transferto' => 'to_amount']);
         $collect('tbl_loan', 'bank', ['loan' => 'amount']);
@@ -893,21 +895,26 @@ if (! function_exists('fetchaccountsbylastmovement')) {
 
         $sameday = "concat(date, ' ', ifnull(if(date(created_at) = date, time(created_at), null), ''))";
         $dateonly = "concat(date, ' ')";
+        // a post dated cheque moves its bank on the cheque date
+        $chequeday = PostDatedCheque::expenseBankDate();
+        $paymentday = PostDatedCheque::paymentBankDate();
 
         $latest = [];
         foreach ([
-            ['tbl_expense', 'expense_account', $dateonly, null],
+            ['tbl_expense', 'expense_account', "concat({$chequeday}, ' ')", null, $chequeday],
             ['tbl_expense', 'bank_account', $dateonly, null],
-            ['tbl_transaction_currency', 'bank_account', $sameday, null],
+            ['tbl_transaction_currency', 'bank_account', "concat({$paymentday}, ' ', ifnull(if(date(created_at) = {$paymentday}, time(created_at), null), ''))", null, $paymentday],
             ['tbl_bank_transfer', 'from_bank_account', $sameday, null],
             ['tbl_bank_transfer', 'to_bank_account', $sameday, null],
             ['tbl_loan', 'bank', $dateonly, null],
             ['tbl_loan_repayment', 'bank', $dateonly, null],
             ['tbl_journal', 'to_account', $sameday, 'to_party'],
             ['tbl_journal', 'from_account', $sameday, 'from_party'],
-        ] as [$table, $column, $moment, $noparty]) {
+        ] as $source) {
+            [$table, $column, $moment, $noparty] = $source;
+            $day = $source[4] ?? 'date';
             foreach (array_chunk($ids, 1000) as $chunk) {
-                $rows = DB::table($table)->whereBetween('date', $range)->whereIn($column, $chunk)
+                $rows = DB::table($table)->whereBetween(DB::raw($day), $range)->whereIn($column, $chunk)
                     ->when($noparty, fn ($q) => $q->where($noparty, 0))
                     ->selectRaw($column.' as aid, max('.$moment.') as moment')->groupBy($column)->get();
 

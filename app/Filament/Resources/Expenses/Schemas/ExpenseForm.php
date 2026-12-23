@@ -8,6 +8,7 @@ use App\Filament\Support\ExpenseMath;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
 use App\Support\Legacy;
+use App\Support\PostDatedCheque;
 use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
@@ -154,10 +155,23 @@ class ExpenseForm
                             ->autocomplete(false)
                             ->visible(fn (Get $get) => ChequePayment::isCheque($get('payment_mode'))),
 
+                        // later than the voucher's date: a post dated cheque, the bank goes down on that day
+                        DatePicker::make('chequedate')
+                            ->label('Cheque date')
+                            ->native(false)
+                            ->displayFormat('d/m/Y')
+                            ->live()
+                            ->afterOrEqual('date')
+                            ->validationMessages(['after_or_equal' => 'The cheque date cannot be before the date of the voucher.'])
+                            ->visible(fn (Get $get) => ChequePayment::isCheque($get('payment_mode')))
+                            ->helperText(fn (Get $get) => PostDatedCheque::is($get('chequedate'), $get('date'))
+                                ? 'Post dated: the bank goes down on this date.'
+                                : 'Leave empty if the cheque has the date above.'),
+
                         TextInput::make('memo')
                             ->label('Memo')
                             ->maxLength(500)
-                            ->columnSpan(fn (Get $get): int|string => ChequePayment::isCheque($get('payment_mode')) ? 3 : 'full'),
+                            ->columnSpan(fn (Get $get): int|string => ChequePayment::isCheque($get('payment_mode')) ? 2 : 'full'),
                     ]),
 
                 Repeater::make('lines')

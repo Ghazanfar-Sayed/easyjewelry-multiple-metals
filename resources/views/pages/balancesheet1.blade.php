@@ -147,6 +147,16 @@
                                           <td>{{ number_format((float) $vatbalance, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
                                              <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/chartofaccounts') }}"><i class="fas fa-eye"></i></a></td>
               </tr>
+              @if (round((float) $postdated, $amount_accuracy) != 0)
+                            <tr>
+                                        <td><b>{{ \App\Support\PostDatedCheque::label() }}</b></td>
+                  @foreach ($metals as $id => $name)
+                  <td>{!! $gramcell($zero[$id]) !!}</td>
+                  @endforeach
+                                          <td>{{ number_format((float) $postdated, $amount_accuracy) }} <b>{{ fetchcurrencyabb(1) }}</b></td>
+                                             <td align="center"><a type="button" class="btn btn-primary" href="{{ url('/chartofaccounts') }}"><i class="fas fa-eye"></i></a></td>
+              </tr>
+              @endif
 
                     <tr>
                     <td colspan="1"></td>
