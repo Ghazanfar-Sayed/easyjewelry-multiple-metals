@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\CurrencyTransactionKind;
+use App\Support\PostDatedCheque;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -77,7 +78,7 @@ class TransactionCurrencyAuditService extends InvoiceAuditService
                 }
             }
 
-            $isCheque = (int) $row->method === 4;
+            $isCheque = PostDatedCheque::isChequeMethod($row->method);
             $isP2p = CurrencyTransactionKind::isP2p($row);
             $account = (string) (DB::table('tbl_account')->where('id', $row->bank_account)->value('name') ?? '');
 

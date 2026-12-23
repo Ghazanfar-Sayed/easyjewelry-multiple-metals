@@ -108,6 +108,7 @@
                         <option value="3">Zelle</option>
                         <option value="4">Cheque</option>
                         <option value="5">Bank Wire</option>
+                        <option value="6">PDC</option>
 
                         </select>
                         <div class="input-group-append">
@@ -189,7 +190,7 @@
 
                         </div>
             {{-- App\Support\PostDatedCheque --}}
-            <small class="form-text text-muted" style="margin-top:-12px">Pay by cheque with a later cheque date: post dated, the bank goes down on the cheque date.</small>
+            <small class="form-text text-muted" style="margin-top:-12px">PDC: enter the cheque date. On a payment the bank goes down on that date.</small>
 
             </div>
             <div class="col-md-6">
@@ -411,7 +412,7 @@ $('.bank_account').data('selectize').setValue('',true);
 
 
   $('#method').on('change click', function() {
-        if($(this).val() == 2){
+        if($(this).val() == 4 || $(this).val() == 6){
             $('#chequedate,#chequenumber').attr("readonly",false);
         }else{
             $('#chequedate,#chequenumber').attr("readonly","readonly");
@@ -435,7 +436,7 @@ $('.bank_account').data('selectize').setValue('',true);
   @endif
   $('#memo').val({!! json_encode((string) $rowedittransactionc->memo) !!});
 
-  if($('#method').val() == 2){
+  if($('#method').val() == 4 || $('#method').val() == 6){
     $('#chequedate,#chequenumber').attr("readonly",false);
   }else{
     $('#chequedate,#chequenumber').attr("readonly",true);

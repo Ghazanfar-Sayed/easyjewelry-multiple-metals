@@ -98,7 +98,7 @@ class ListRecords extends Tool
             'joins' => [['tbl_party as p', 'p.id', 'd.party'], ['tbl_branch as b', 'b.id', 'd.branch'], ['tbl_currency as c', 'c.id', 'd.currency'], ['tbl_account as a', 'a.id', 'd.bank_account']],
             'columns' => [
                 'id' => ['d.id', null], 'ref' => ['d.transactionrefnumber', null], 'date' => ['d.date', null], 'party' => ['p.party_name', 'tbl_party.party_name'],
-                'method' => ["CASE d.method WHEN 1 THEN 'Cash' WHEN 2 THEN 'Card' WHEN 3 THEN 'Zelle' WHEN 4 THEN 'Cheque' WHEN 5 THEN 'Bank Wire' ELSE '' END", null],
+                'method' => ["CASE d.method WHEN 1 THEN 'Cash' WHEN 2 THEN 'Card' WHEN 3 THEN 'Zelle' WHEN 4 THEN 'Cheque' WHEN 5 THEN 'Bank Wire' WHEN 6 THEN 'PDC' ELSE '' END", null],
                 'account' => ['a.name', null], 'amount' => ['d.amount', null], 'currency' => ['c.currency_abbreviation', null], 'memo' => ['d.memo', 'tbl_transaction_currency.memo'], 'branch' => ['b.name', null],
             ],
             'date' => 'd.date', 'branch' => 'd.branch', 'creator' => 'd.creator', 'party' => 'p.party_name', 'text' => ['d.transactionrefnumber', 'd.memo'], 'amount' => 'd.amount',
@@ -111,7 +111,7 @@ class ListRecords extends Tool
             'joins' => [['tbl_party as p', 'p.id', 'd.party'], ['tbl_branch as b', 'b.id', 'd.branch'], ['tbl_currency as c', 'c.id', 'd.currency'], ['tbl_account as a', 'a.id', 'd.bank_account']],
             'columns' => [
                 'id' => ['d.id', null], 'ref' => ['d.transactionrefnumber', null], 'date' => ['d.date', null], 'party' => ['p.party_name', 'tbl_party.party_name'],
-                'method' => ["CASE d.method WHEN 1 THEN 'Cash' WHEN 2 THEN 'Card' WHEN 3 THEN 'Zelle' WHEN 4 THEN 'Cheque' WHEN 5 THEN 'Bank Wire' ELSE '' END", null],
+                'method' => ["CASE d.method WHEN 1 THEN 'Cash' WHEN 2 THEN 'Card' WHEN 3 THEN 'Zelle' WHEN 4 THEN 'Cheque' WHEN 5 THEN 'Bank Wire' WHEN 6 THEN 'PDC' ELSE '' END", null],
                 'account' => ['a.name', null], 'amount' => ['d.amount', null], 'currency' => ['c.currency_abbreviation', null], 'memo' => ['d.memo', 'tbl_transaction_currency.memo'], 'branch' => ['b.name', null],
             ],
             'date' => 'd.date', 'branch' => 'd.branch', 'creator' => 'd.creator', 'party' => 'p.party_name', 'text' => ['d.transactionrefnumber', 'd.memo'], 'amount' => 'd.amount',

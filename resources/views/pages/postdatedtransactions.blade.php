@@ -20,7 +20,7 @@
     <section class="content">
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Every document dated after today, and every cheque whose cheque date is after today. The soonest first.</h3>
+          <h3 class="card-title">Every PDC whose cheque date is after today, and every other document dated after today. An ordinary cheque is not listed. The soonest first.</h3>
         </div>
         <div class="card-body">
           <form method="get" action="{{ url('/postdatedtransactions') }}" autocomplete="off">

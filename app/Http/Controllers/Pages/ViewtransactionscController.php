@@ -61,6 +61,8 @@ class ViewtransactionscController extends PageController
                 $method = 'Cheque';
             } elseif ((int) $rowtransaction->method == 5) {
                 $method = 'Bank Wire';
+            } elseif ((int) $rowtransaction->method == 6) {
+                $method = 'PDC';
             }
 
             if ((int) $rowtransaction->party == 0) {

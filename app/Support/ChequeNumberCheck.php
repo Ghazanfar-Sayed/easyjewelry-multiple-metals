@@ -17,10 +17,8 @@ final class ChequeNumberCheck
     /** The Classic form's "use it anyway": the key() it was answered for, so a changed number or bank is asked again. */
     public const FIELD = 'chequenumber_anyway';
 
-    /** tbl_transaction_currency: money paid out (type 1) by cheque (method 4). */
+    /** tbl_transaction_currency.type of money paid out. */
     private const PAID = 1;
-
-    private const CHEQUE = 4;
 
     /** What an answer is for: this number on this bank. */
     public static function key(mixed $bank, mixed $number): string
@@ -57,12 +55,12 @@ final class ChequeNumberCheck
         $same = fn ($query) => $query->where('chequenumber', '<>', '')
             ->whereRaw("trim(leading '0' from trim(chequenumber)) = ?", [ltrim($number, '0')])->orderByDesc('id');
 
-        $row = $same(DB::table('tbl_expense_main')->where('expense_account', $bank)->where('payment_mode', ChequePayment::BUY_AND_PAY))
+        $row = $same(DB::table('tbl_expense_main')->where('expense_account', $bank)->whereIn('payment_mode', [ChequePayment::BUY_AND_PAY, ChequePayment::PDC]))
             ->when($id !== null, fn ($query) => $query->where('id', '<>', $id))->first(['id', 'date', 'party', 'total as amount', 'currency']);
         $name = 'Voucher';
 
         if ($row === null) {
-            $row = $same(DB::table('tbl_transaction_currency')->where('bank_account', $bank)->where('type', self::PAID)->where('method', self::CHEQUE))
+            $row = $same(DB::table('tbl_transaction_currency')->where('bank_account', $bank)->where('type', self::PAID)->whereIn('method', [PostDatedCheque::METHOD_CHEQUE, PostDatedCheque::METHOD_PDC]))
                 ->first(['id', 'date', 'party', 'amount', 'currency']);
             $name = 'Currency Transaction';
         }

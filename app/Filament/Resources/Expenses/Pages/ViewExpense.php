@@ -132,9 +132,9 @@ class ViewExpense extends ViewRecord
                             ->visible(fn (ExpenseMain $record) => ChequePayment::isCheque($record->payment_mode)),
 
                         TextEntry::make('chequedate')->label('Cheque date')->placeholder('-')
-                            ->visible(fn (ExpenseMain $record) => ChequePayment::isCheque($record->payment_mode))
+                            ->visible(fn (ExpenseMain $record) => ChequePayment::isPdc($record->payment_mode) || filled($record->chequedate))
                             ->state(fn (ExpenseMain $record) => $record->chequedate ? DocumentViewActions::date($record->chequedate) : null)
-                            ->helperText(fn (ExpenseMain $record) => PostDatedCheque::is($record->chequedate, $record->date) ? 'Post dated: the bank goes down on this date' : null),
+                            ->helperText(fn (ExpenseMain $record) => PostDatedCheque::isExpense($record) ? 'Post dated: the bank goes down on this date' : null),
 
                         // a Credit Party cheque has no bank: it is owed to the party
                         TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)

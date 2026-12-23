@@ -9,7 +9,6 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Models\Account;
 use App\Services\Reports\ReportCell;
 use App\Support\AccountCodes;
-use App\Support\ChequePayment;
 use App\Support\IncomeDocument;
 use App\Support\IncomeLedger;
 use App\Support\Legacy;
@@ -415,7 +414,7 @@ class AccountStatement extends Page implements HasTable
 
         // Cheque (From): paid from this account; a post dated one on its cheque date, as in the balance (App\Support\PostDatedCheque)
         foreach (DB::table('tbl_expense')->whereBetween(DB::raw(PostDatedCheque::expenseBankDate()), $range)->where('expense_account', $id)->get() as $rowexpense) {
-            $postdated = ChequePayment::isCheque($rowexpense->payment_mode) && PostDatedCheque::is($rowexpense->chequedate, $rowexpense->date);
+            $postdated = PostDatedCheque::isExpense($rowexpense);
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $postdated ? $rowexpense->chequedate : $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)'.($postdated ? PostDatedCheque::statementNote($rowexpense->date) : ''), 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,

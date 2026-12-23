@@ -4,11 +4,13 @@ namespace App\Filament\Resources\TransactionCurrencies\Tables;
 
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Resources\TransactionCurrencies\Actions\TransactionCurrencyActions;
+use App\Filament\Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource;
 use App\Models\TransactionCurrency;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -31,7 +33,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class TransactionCurrenciesTable
 {
-    public const METHODS = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire'];
+    public const METHODS = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire', 6 => 'PDC'];
 
     /** Columns that link a transaction to the document that created it. */
     public const LINKED = ['invoiceidpaidvat', 'billidpaidvat', 'billidpaid', 'invoiceidpaid', 'schemedetailsidpaid', 'closeschemedetailsidpaid', 'layawayidpaid', 'orderidpaid', 'salesreturnidpaid'];
@@ -94,8 +96,12 @@ class TransactionCurrenciesTable
                 TextColumn::make('transactionrefnumber')->label('Transaction Ref')->searchable(),
                 TextColumn::make('type')->label('Type')->badge()
                     ->state(fn (TransactionCurrency $record) => CurrencyTransactionKind::isP2p($record)
-                        ? 'P2P' : match ((int) $record->type) { 1 => 'Pay', 2 => 'Receive', default => '' })
-                    ->color(fn ($state) => match ($state) { 'P2P' => 'info', 'Pay' => 'danger', default => 'success' }),
+                        ? 'P2P' : match ((int) $record->type) {
+                            1 => 'Pay', 2 => 'Receive', default => ''
+                        })
+                    ->color(fn ($state) => match ($state) {
+                        'P2P' => 'info', 'Pay' => 'danger', default => 'success'
+                    }),
                 TextColumn::make('method')->label('Method')
                     ->formatStateUsing(fn ($state) => self::METHODS[(int) $state] ?? ''),
                 TextColumn::make('party')->label('Party Name')
@@ -125,7 +131,7 @@ class TransactionCurrenciesTable
                 SelectFilter::make('method')->label('Method')->options(self::METHODS),
             ])
             ->recordActions([
-                LegacyList::link('log', 'Log', fn (TransactionCurrency $record) => \App\Filament\Resources\TransactionCurrencyAudits\TransactionCurrencyAuditResource::urlForDocument((int) $record->id), 'info', \Filament\Support\Icons\Heroicon::OutlinedClock)
+                LegacyList::link('log', 'Log', fn (TransactionCurrency $record) => TransactionCurrencyAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
                 LegacyList::printLink(fn (TransactionCurrency $record) => url('/admin/print/voucher-currency/'.$record->id))
                     ->disabled(fn (TransactionCurrency $record) => self::linked($record))

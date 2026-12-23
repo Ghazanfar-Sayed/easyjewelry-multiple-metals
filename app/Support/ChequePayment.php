@@ -7,13 +7,15 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The Payment terms of an Enter Cheque document (tbl_expense_main.payment_mode, copied onto every
- * tbl_expense line): Cheque, Cash, Bank Wire, Credit/Debit Card, Zelle or Credit. They post in two ways, the
+ * tbl_expense line): Bank, Cheque, Credit Card, PDC (post dated cheque) or Credit (user decision 2026-12-23; Cash and
+ * Zelle are no longer offered, a document saved with one keeps it). They post in two ways, the
  * QuickBooks split between "Write Checks / Expense" and "Enter Bill":
  *
  *  - every term but Credit (BUY_AND_PAY = Cheque = 1, every cheque saved before this column): paid now from the bank in
  *    `expense_account` (the columns of tbl_expense are named backwards: `expense_account` is the
  *    bank, `bank_account` the expense account charged). fetchaccountbals() takes the total out of
- *    that bank; the party, if any, is only a name on the cheque.
+ *    that bank; the party, if any, is only a name on the cheque. A PDC is paid from the bank too, but on its cheque
+ *    date (App\Support\PostDatedCheque).
  *  - CREDIT_PARTY (2, Credit): bought on credit from `party` (accounts payable): no bank, so
  *    `expense_account` is 0 and no bank moves; fetchpartbals() credits the party with the total
  *    (the same side as a Fix purchase bill), the party statement shows it as "Cheque (Credit)",
@@ -36,19 +38,35 @@ class ChequePayment
 
     public const ZELLE = 6;
 
+    /** Post dated cheque: the bank pays on the cheque date. */
+    public const PDC = 7;
+
+    /** The terms to choose from, in this order. */
     public const OPTIONS = [
+        self::BANK_WIRE => 'Bank',
         self::BUY_AND_PAY => 'Cheque',
-        self::CASH => 'Cash',
-        self::BANK_WIRE => 'Bank Wire',
-        self::CARD => 'Credit/Debit Card',
-        self::ZELLE => 'Zelle',
+        self::CARD => 'Credit Card',
+        self::PDC => 'PDC',
         self::CREDIT_PARTY => 'Credit',
     ];
+
+    /** No longer offered; documents saved with them keep them. */
+    private const OLD = [self::CASH => 'Cash', self::ZELLE => 'Zelle'];
+
+    /**
+     * The terms to choose from, with the document's own when it is one no longer offered.
+     *
+     * @return array<int, string>
+     */
+    public static function options(mixed $stored = null): array
+    {
+        return self::OPTIONS + array_intersect_key(self::OLD, [(int) $stored => true]);
+    }
 
     /** A posted / stored mode; anything unknown (an old row, a missing field) is Cheque. */
     public static function mode(mixed $value): int
     {
-        return isset(self::OPTIONS[(int) $value]) ? (int) $value : self::BUY_AND_PAY;
+        return isset((self::OPTIONS + self::OLD)[(int) $value]) ? (int) $value : self::BUY_AND_PAY;
     }
 
     public static function isCredit(mixed $value): bool
@@ -58,13 +76,19 @@ class ChequePayment
 
     public static function label(mixed $value): string
     {
-        return self::OPTIONS[self::mode($value)];
+        return (self::OPTIONS + self::OLD)[self::mode($value)];
     }
 
-    /** Whether the document is paid with a bank cheque, so it has a cheque number. */
+    /** Whether the document is paid with a bank cheque (Cheque or PDC), so it has a cheque number. */
     public static function isCheque(mixed $value): bool
     {
-        return self::mode($value) === self::BUY_AND_PAY;
+        return in_array(self::mode($value), [self::BUY_AND_PAY, self::PDC], true);
+    }
+
+    /** Whether the document is a post dated cheque, so it has a cheque date. */
+    public static function isPdc(mixed $value): bool
+    {
+        return self::mode($value) === self::PDC;
     }
 
     /** The cheque number to store (tbl_expense_main.chequenumber): what was typed, '' for any other payment term. */

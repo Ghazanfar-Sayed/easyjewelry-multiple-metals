@@ -116,10 +116,14 @@ class PostDatedTransactionsTest extends TestCase
         $this->assertSame('500.00 AED', $rows['currency_txn-'.$later]['figure']);
     }
 
-    public function test_a_cheque_recorded_earlier_is_listed_by_its_cheque_date(): void
+    public function test_only_a_pdc_is_listed_by_its_cheque_date(): void
     {
-        $cheque = $this->payment('2031-03-01', ['method' => 4, 'chequedate' => '2031-05-01', 'chequenumber' => '000123']);
-        $this->payment('2031-03-01', ['method' => 4, 'chequedate' => '2031-03-05']);
+        $cheque = $this->payment('2031-03-01', ['method' => 6, 'chequedate' => '2031-05-01', 'chequenumber' => '000123']);
+        $this->payment('2031-03-01', ['method' => 6, 'chequedate' => '2031-03-05']);
+        // an ordinary cheque is never listed, whatever its dates
+        $this->payment('2031-03-01', ['method' => 4, 'chequedate' => '2031-05-01']);
+        $this->payment('2031-05-01', ['method' => 4]);
+        $this->document('tbl_expense_main', ['date' => '2031-05-01', 'payment_mode' => 1, 'party' => $this->party, 'currency' => 1, 'total' => 20]);
         // a date left on a payment that is not a cheque means nothing
         $this->payment('2031-03-01', ['method' => 1, 'chequedate' => '2031-05-01']);
 
@@ -178,7 +182,7 @@ class PostDatedTransactionsTest extends TestCase
         $other = $this->partyIn($this->branch, 'PD Other Party', '0502');
         $soon = $this->payment('2031-03-17');
         $late = $this->payment('2031-03-18', ['party' => $other]);
-        $expense = $this->document('tbl_expense_main', ['date' => '2031-06-20', 'party' => $this->party, 'currency' => 1, 'total' => 20]);
+        $expense = $this->document('tbl_expense_main', ['date' => '2031-06-20', 'payment_mode' => 4, 'party' => $this->party, 'currency' => 1, 'total' => 20]);
 
         $this->assertSame(['currency_txn-'.$soon], array_keys($this->listed(['within' => '7'])));
         $this->assertSame(['currency_txn-'.$late], array_keys($this->listed(['party' => $other])));

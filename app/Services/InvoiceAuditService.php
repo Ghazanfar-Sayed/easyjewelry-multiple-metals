@@ -122,7 +122,7 @@ class InvoiceAuditService
 
     public static function paymentMethodName($method): string
     {
-        $methods = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire'];
+        $methods = [1 => 'Cash', 2 => 'Credit/Debit Card', 3 => 'Zelle', 4 => 'Cheque', 5 => 'Bank Wire', 6 => 'PDC'];
 
         return $methods[(int) $method] ?? 'Method #'.(int) $method;
     }

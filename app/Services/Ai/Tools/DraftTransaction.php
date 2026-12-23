@@ -6,6 +6,7 @@ use App\Filament\Support\ItemPicker;
 use App\Filament\Support\LegacyOptions;
 use App\Models\Account;
 use App\Services\Ai\AiDrafts;
+use App\Support\PostDatedCheque;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -19,7 +20,7 @@ use RuntimeException;
  */
 class DraftTransaction extends Tool
 {
-    private const METHODS = ['cash' => 1, 'card' => 2, 'credit' => 2, 'debit' => 2, 'zelle' => 3, 'cheque' => 4, 'check' => 4, 'wire' => 5, 'bank' => 5, 'transfer' => 5];
+    private const METHODS = ['pdc' => 6, 'post dated' => 6, 'postdated' => 6, 'post-dated' => 6, 'cash' => 1, 'card' => 2, 'credit' => 2, 'debit' => 2, 'zelle' => 3, 'cheque' => 4, 'check' => 4, 'wire' => 5, 'bank' => 5, 'transfer' => 5];
 
     public function name(): string
     {
@@ -44,7 +45,7 @@ class DraftTransaction extends Tool
             'memo' => ['type' => 'string'],
             'reference' => ['type' => 'string', 'description' => 'reference / receipt number; "" = none'],
             'amount' => ['type' => 'number', 'description' => 'receive_money / pay_money: the amount in the party\'s currency; 0 for invoices'],
-            'method' => ['type' => 'string', 'description' => 'receive / pay: cash | card | zelle | cheque | bank wire; "" = let the user choose'],
+            'method' => ['type' => 'string', 'description' => 'receive / pay: cash | card | zelle | cheque | pdc (post dated cheque) | bank wire; "" = let the user choose'],
             'account' => ['type' => 'string', 'description' => 'receive / pay: the bank or cash account name; "" = let the user choose'],
             'cheque_number' => ['type' => 'string'],
             'cheque_date' => ['type' => 'string', 'description' => 'YYYY-MM-DD or ""'],
@@ -133,6 +134,9 @@ class DraftTransaction extends Tool
         if ($method === null) {
             $notes[] = 'the payment method';
         }
+        if ($method === PostDatedCheque::METHOD_PDC && blank($input['cheque_date'] ?? '')) {
+            $notes[] = 'the cheque date';
+        }
 
         $account = null;
         $accountName = trim((string) ($input['account'] ?? ''));
@@ -167,14 +171,14 @@ class DraftTransaction extends Tool
             'amount' => $amount > 0 ? $amount : null,
             'memo' => mb_substr((string) ($input['memo'] ?? ''), 0, 500),
             'transactionrefnumber' => mb_substr((string) ($input['reference'] ?? ''), 0, 200),
-            'chequenumber' => $method === 4 ? mb_substr((string) ($input['cheque_number'] ?? ''), 0, 200) : '',
-            'chequedate' => $method === 4 && filled($input['cheque_date'] ?? '') ? (string) $input['cheque_date'] : null,
+            'chequenumber' => PostDatedCheque::isChequeMethod($method) ? mb_substr((string) ($input['cheque_number'] ?? ''), 0, 200) : '',
+            'chequedate' => PostDatedCheque::isChequeMethod($method) && filled($input['cheque_date'] ?? '') ? (string) $input['cheque_date'] : null,
         ];
 
         $summary = ($kind === 'receive_money' ? 'Receive ' : 'Pay ')
             .($amount > 0 ? number_format($amount, 2).' '.fetchcurrencyabb($currency) : '(amount to enter)')
             .($kind === 'receive_money' ? ' from ' : ' to ').$party->party_name
-            .($method !== null ? ' by '.(LegacyOptions::METHODS[$method] ?? '') : '')
+            .($method !== null ? ' by '.LegacyOptions::methodName($method) : '')
             .($account !== null ? ' into / from '.DB::table('tbl_account')->where('id', $account)->value('name') : '')
             .', '.date('d/m/Y', strtotime($date));
 

@@ -112,6 +112,7 @@
                         <option value="3">Zelle</option>
                         <option value="4">Cheque</option>
                         <option value="5">Bank Wire</option>
+                        <option value="6">PDC</option>
 
                         </select>
                         <div class="input-group-append">
@@ -391,7 +392,7 @@ $('.bank_account').data('selectize').setValue('',true);
 
 
   $('#method').on('change click', function() {
-        if($(this).val() == 2){
+        if($(this).val() == 4 || $(this).val() == 6){
             $('#chequedate,#chequenumber').attr("readonly",false);
         }else{
             $('#chequedate,#chequenumber').attr("readonly","readonly");
@@ -415,7 +416,7 @@ $('.bank_account').data('selectize').setValue('',true);
   @endif
   $('#memo').val({!! json_encode((string) $rowedittransactionc->memo) !!});
 
-  if($('#method').val() == 2){
+  if($('#method').val() == 4 || $('#method').val() == 6){
     $('#chequedate,#chequenumber').attr("readonly",false);
   }else{
     $('#chequedate,#chequenumber').attr("readonly",true);

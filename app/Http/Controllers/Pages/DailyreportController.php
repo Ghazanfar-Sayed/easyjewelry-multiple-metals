@@ -482,6 +482,8 @@ class DailyreportController extends PageController
             } elseif ((int) $rowpayment->method == 5) {
                 $method = 'Bank Wire';
                 $method5 += ((float) $rowpayment->amount * $rate);
+            } elseif ((int) $rowpayment->method == 6) {
+                $method = 'PDC';
             }
 
             $totalamount += ((float) $rowpayment->amount * $rate);

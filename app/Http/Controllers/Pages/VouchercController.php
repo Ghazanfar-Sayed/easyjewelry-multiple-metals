@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
+use App\Support\PrintLocale;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,12 +59,14 @@ class VouchercController extends PageController
             $method = e(pt('Cheque'));
         } elseif ((int) $rowtransaction->method == 5) {
             $method = e(pt('Bank Wire'));
+        } elseif ((int) $rowtransaction->method == 6) {
+            $method = e(pt('PDC'));
         }
 
         $rowparty = DB::table('tbl_party')->where('id', $rowtransaction->party)->first();
         $rowbranch = DB::table('tbl_branch')->where('id', $rowtransaction->branch)->first();
 
-        $number_formatter = \App\Support\PrintLocale::spellout();
+        $number_formatter = PrintLocale::spellout();
 
         $stamppath = '';
         if ($branch == 1) {

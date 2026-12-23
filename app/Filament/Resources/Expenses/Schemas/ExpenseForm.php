@@ -116,7 +116,7 @@ class ExpenseForm
                         // Credit: no bank, owed to the Party. Every other term: paid now from the Bank.
                         Select::make('payment_mode')
                             ->label('Payment terms')
-                            ->options(ChequePayment::OPTIONS)
+                            ->options(fn (?ExpenseMain $record) => ChequePayment::options($record?->payment_mode))
                             ->default(ChequePayment::BUY_AND_PAY)
                             ->selectablePlaceholder(false)
                             ->required()
@@ -155,23 +155,21 @@ class ExpenseForm
                             ->autocomplete(false)
                             ->visible(fn (Get $get) => ChequePayment::isCheque($get('payment_mode'))),
 
-                        // later than the voucher's date: a post dated cheque, the bank goes down on that day
+                        // a PDC (post dated cheque): the bank goes down on this day
                         DatePicker::make('chequedate')
                             ->label('Cheque date')
                             ->native(false)
                             ->displayFormat('d/m/Y')
-                            ->live()
-                            ->afterOrEqual('date')
-                            ->validationMessages(['after_or_equal' => 'The cheque date cannot be before the date of the voucher.'])
-                            ->visible(fn (Get $get) => ChequePayment::isCheque($get('payment_mode')))
-                            ->helperText(fn (Get $get) => PostDatedCheque::is($get('chequedate'), $get('date'))
-                                ? 'Post dated: the bank goes down on this date.'
-                                : 'Leave empty if the cheque has the date above.'),
+                            ->required()
+                            ->after('date')
+                            ->validationMessages(['after' => PostDatedCheque::DATE_ERROR])
+                            ->visible(fn (Get $get) => ChequePayment::isPdc($get('payment_mode')))
+                            ->helperText('Post dated: the bank goes down on this date.'),
 
                         TextInput::make('memo')
                             ->label('Memo')
                             ->maxLength(500)
-                            ->columnSpan(fn (Get $get): int|string => ChequePayment::isCheque($get('payment_mode')) ? 2 : 'full'),
+                            ->columnSpan(fn (Get $get): int|string => ChequePayment::isPdc($get('payment_mode')) ? 2 : (ChequePayment::isCheque($get('payment_mode')) ? 3 : 'full')),
                     ]),
 
                 Repeater::make('lines')

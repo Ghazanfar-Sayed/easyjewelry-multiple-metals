@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MetalRevaluation;
 use App\Models\PurchaseFixing;
 use App\Support\ChequePayment;
+use App\Support\PostDatedCheque;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -13,8 +14,8 @@ use Illuminate\Support\Facades\DB;
  * today, the soonest first, in both UIs (Classic /postdatedtransactions, Filament
  * Pages\PostDatedTransactions).
  *
- * Due = the document's own date; for Enter Cheque and a payment or receipt by cheque, the cheque date when that is the
- * later one (a post dated cheque recorded today). A payment term (an invoice's or a voucher's "due
+ * Due = the document's own date; for a PDC (Enter Cheque with the term PDC, a payment or receipt of the method PDC), its
+ * cheque date. An ordinary cheque is never listed (user decision 2026-12-23). A payment term (an invoice's or a voucher's "due
  * date") does not make a document post dated: it is already dated and in force.
  *
  * It is the Transaction Search over the dates from tomorrow on, so the document types, permissions,
@@ -32,9 +33,6 @@ class PostDatedTransactions extends TransactionSearch
     /** The "Due" filter: within so many days from today. */
     public const WITHIN = [7 => 'Next 7 days', 30 => 'Next 30 days', 90 => 'Next 90 days'];
 
-    /** tbl_transaction_currency.method of a cheque. */
-    protected const CHEQUE = 4;
-
     public const SOURCES = [
         ...parent::SOURCES,
         'invoice' => [...parent::SOURCES['invoice'], 'where' => 'h.voided_at IS NULL'],
@@ -43,13 +41,13 @@ class PostDatedTransactions extends TransactionSearch
         'purchase_return' => [...parent::SOURCES['purchase_return'], 'where' => 'h.voided_at IS NULL'],
         'currency_txn' => [
             ...parent::SOURCES['currency_txn'],
-            // a payment without a cheque date is stored with 1970-01-01
-            'date' => 'IF(h.method = '.self::CHEQUE.' AND h.chequedate > h.date, h.chequedate, h.date)',
+            'where' => 'h.method <> '.PostDatedCheque::METHOD_CHEQUE,
+            'date' => 'IF(h.method = '.PostDatedCheque::METHOD_PDC.' AND h.chequedate > h.date, h.chequedate, h.date)',
         ],
-        // Enter Cheque with a later cheque date
         'cheque' => [
             ...parent::SOURCES['cheque'],
-            'date' => 'IF(h.payment_mode = 1 AND h.chequedate > h.date, h.chequedate, h.date)',
+            'where' => 'h.payment_mode <> '.ChequePayment::BUY_AND_PAY,
+            'date' => 'IF(h.payment_mode = '.ChequePayment::PDC.' AND h.chequedate > h.date, h.chequedate, h.date)',
         ],
         'fixing' => [...parent::SOURCES['fixing'], 'where' => 'h.purchase_fixing_id = 0'],
         'journal' => [
@@ -108,9 +106,9 @@ class PostDatedTransactions extends TransactionSearch
             $ids[$row->src][] = (int) $row->doc_id;
         }
         $cheques = [
-            'currency_txn' => DB::table('tbl_transaction_currency')->whereIn('id', $ids['currency_txn'] ?? [])->where('method', self::CHEQUE)
+            'currency_txn' => DB::table('tbl_transaction_currency')->whereIn('id', $ids['currency_txn'] ?? [])->where('method', PostDatedCheque::METHOD_PDC)
                 ->get(['id', 'date', 'chequenumber'])->keyBy('id'),
-            'cheque' => DB::table('tbl_expense_main')->whereIn('id', $ids['cheque'] ?? [])->where('payment_mode', ChequePayment::BUY_AND_PAY)
+            'cheque' => DB::table('tbl_expense_main')->whereIn('id', $ids['cheque'] ?? [])->where('payment_mode', ChequePayment::PDC)
                 ->get(['id', 'date', 'chequenumber'])->keyBy('id'),
         ];
 

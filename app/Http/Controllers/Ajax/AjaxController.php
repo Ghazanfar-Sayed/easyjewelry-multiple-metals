@@ -1192,7 +1192,7 @@ class AjaxController extends Controller
             }
 
             $type = (int) $t->type === 1 ? "<font color='red'>Pay</font>" : "<font color='green'>Receive</font>";
-            $method = ['Cash', 'Credit/Debit Card', 'Zelle', 'Cheque', 'Bank Wire'][(int) $t->method - 1] ?? '';
+            $method = ['Cash', 'Credit/Debit Card', 'Zelle', 'Cheque', 'Bank Wire', 'PDC'][(int) $t->method - 1] ?? '';
 
             $data[] = [
                 'date' => date('d/M/Y', strtotime($t->date)),

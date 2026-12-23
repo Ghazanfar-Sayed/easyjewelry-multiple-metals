@@ -61,7 +61,7 @@ class EnterexpenseController extends PageController
             [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
 
             $chequedate = PostDatedCheque::date($mode, $request->input('chequedate'));
-            if (($error = PostDatedCheque::error($chequedate, $date)) !== null) {
+            if (($error = PostDatedCheque::error(ChequePayment::isPdc($mode), $chequedate, $date)) !== null) {
                 FormOnce::release();
 
                 return swal_redirect('Please try again !', $error)->withInput();

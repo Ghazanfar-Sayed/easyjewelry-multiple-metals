@@ -110,7 +110,7 @@ class PostDatedTransactions extends ReportPage
             ->paginated(self::PAGE_OPTIONS)
             ->defaultPaginationPageOption(self::DEFAULT_PAGE_OPTION)
             ->striped()
-            ->description('Every document dated after today, and every cheque whose cheque date is after today. The soonest first.')
+            ->description('Every PDC whose cheque date is after today, and every other document dated after today. An ordinary cheque is not listed. The soonest first.')
             ->emptyStateHeading('No post dated transactions')
             ->emptyStateDescription(null)
             ->columns([

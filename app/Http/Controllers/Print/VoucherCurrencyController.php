@@ -35,6 +35,7 @@ class VoucherCurrencyController extends PrintController
             3 => e(pt('Zelle')),
             4 => e(pt('Cheque')),
             5 => e(pt('Bank Wire')),
+            6 => e(pt('PDC')),
             default => '',
         };
 

@@ -15,27 +15,37 @@ use Illuminate\Support\Facades\DB;
  *   on the cheque date       Dr Post Dated Cheques Issued      Cr bank
  *
  * Nothing is posted or run on the day: every balance is added up from the documents by date, so the bank takes the
- * cheque by itself once the report's date reaches it. The cheques issued are Enter Cheque with the term Cheque
- * (tbl_expense.payment_mode 1) and money paid out by cheque with a currency transaction (type 1, method 4). A cheque
- * date that is empty or not after the document's date is no post dated cheque. Cheques received are not held back.
+ * cheque by itself once the report's date reaches it. Only what the user marks as PDC is one (user decision
+ * 2026-12-23): Enter Cheque with the term PDC (tbl_expense.payment_mode 7) and money paid out with a currency
+ * transaction of the method PDC (type 1, method 6); an ordinary cheque is paid at once, whatever its cheque date. A PDC
+ * received (type 2) is only listed (App\Services\PostDatedTransactions): its bank is not held back.
  */
 final class PostDatedCheque
 {
-    /** tbl_transaction_currency: money paid out (type 1) by cheque (method 4). */
+    /** tbl_transaction_currency.method: an ordinary cheque, a post dated one. */
+    public const METHOD_CHEQUE = 4;
+
+    public const METHOD_PDC = 6;
+
+    /** tbl_transaction_currency.type of money paid out. */
     private const PAID = 1;
 
-    private const CHEQUE = 4;
+    /** Whether a currency transaction of this method has a cheque number and date. */
+    public static function isChequeMethod(mixed $method): bool
+    {
+        return in_array((int) $method, [self::METHOD_CHEQUE, self::METHOD_PDC], true);
+    }
 
     /** SQL condition: this tbl_expense line is a post dated cheque ($t: its table or alias). */
     public static function expenseSql(string $t = 'tbl_expense'): string
     {
-        return "({$t}.payment_mode = ".ChequePayment::BUY_AND_PAY." and {$t}.chequedate > {$t}.date)";
+        return "({$t}.payment_mode = ".ChequePayment::PDC." and {$t}.chequedate > {$t}.date)";
     }
 
     /** SQL condition: this tbl_transaction_currency row is a post dated cheque paid out. */
     public static function paymentSql(string $t = 'tbl_transaction_currency'): string
     {
-        return "({$t}.type = ".self::PAID." and {$t}.method = ".self::CHEQUE." and {$t}.to_party = 0 and {$t}.chequedate > {$t}.date)";
+        return "({$t}.type = ".self::PAID." and {$t}.method = ".self::METHOD_PDC." and {$t}.to_party = 0 and {$t}.chequedate > {$t}.date)";
     }
 
     /** SQL: the day the bank pays a tbl_expense line. */
@@ -50,17 +60,24 @@ final class PostDatedCheque
         return 'case when '.self::paymentSql($t)." then {$t}.chequedate else {$t}.date end";
     }
 
-    /** The cheque date to store (tbl_expense_main.chequedate, copied onto every line): null when none, or for any other payment term. */
+    /** The cheque date to store (tbl_expense_main.chequedate, copied onto every line): null for any payment term but PDC. */
     public static function date(mixed $mode, mixed $chequedate): ?string
     {
-        return ChequePayment::isCheque($mode) && trim((string) $chequedate) !== '' ? todbdate((string) $chequedate, null) : null;
+        return ChequePayment::isPdc($mode) && trim((string) $chequedate) !== '' ? todbdate((string) $chequedate, null) : null;
     }
 
-    /** Why the cheque date cannot be saved, or null. */
-    public static function error(?string $chequedate, ?string $date): ?string
+    /** Why a PDC cannot be saved, or null: it needs a cheque date after the document's date ($pdc: whether it is one). */
+    public static function error(bool $pdc, ?string $chequedate, ?string $date): ?string
     {
-        return $chequedate !== null && $date !== null && substr($chequedate, 0, 10) < substr($date, 0, 10)
-            ? 'The cheque date cannot be before the date of the voucher.' : null;
+        return $pdc && ! self::is($chequedate, $date) ? self::DATE_ERROR : null;
+    }
+
+    public const DATE_ERROR = 'A PDC needs a cheque date after the date of the document. For a cheque of the same day choose Cheque.';
+
+    /** Whether a tbl_expense line is a post dated cheque (expenseSql() for a loaded row). */
+    public static function isExpense(object $row): bool
+    {
+        return ChequePayment::isPdc($row->payment_mode) && self::is($row->chequedate, $row->date);
     }
 
     /** Whether the cheque date is after the document's date. */
@@ -72,7 +89,7 @@ final class PostDatedCheque
     /** Whether a tbl_transaction_currency row is a post dated cheque paid out (paymentSql() for a loaded row). */
     public static function isPayment(object $row): bool
     {
-        return (int) $row->type === self::PAID && (int) $row->method === self::CHEQUE && (int) $row->to_party === 0
+        return (int) $row->type === self::PAID && (int) $row->method === self::METHOD_PDC && (int) $row->to_party === 0
             && self::is($row->chequedate, $row->date);
     }
 

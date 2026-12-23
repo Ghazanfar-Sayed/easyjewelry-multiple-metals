@@ -8,10 +8,12 @@ use App\Filament\Pages\Reports\ChartOfAccounts;
 use App\Filament\Resources\Expenses\Pages\CreateExpense;
 use App\Filament\Resources\Expenses\Pages\EditExpense;
 use App\Filament\Resources\Expenses\Pages\ViewExpense;
+use App\Filament\Resources\TransactionCurrencies\Pages\ListTransactionCurrencies;
 use App\Models\User;
 use App\Services\ChequeAuditService;
 use App\Services\PostDatedTransactions;
 use App\Services\SiteConfig;
+use App\Services\TransactionCurrencyAuditService;
 use App\Services\TrialBalanceService;
 use App\Support\BalanceCache;
 use App\Support\ChequePayment;
@@ -106,28 +108,70 @@ class PostDatedChequeTest extends TestCase
         $this->assertSame([['2400', 1000.0, 0.0], ['ACC-'.$this->bank, 0.0, 1000.0]], $lines['POSTDATEDCHEQUE-'.$id]);
     }
 
-    public function test_without_a_later_cheque_date_the_bank_pays_at_once(): void
+    public function test_every_term_but_pdc_is_paid_by_the_bank_at_once(): void
     {
-        $this->postClassic(['chequedate' => '']);
-        $this->postClassic(['chequedate' => date('d/m/Y')]);
-        // Cash has no cheque date, whatever is posted
-        $cash = $this->postClassic(['payment_mode' => ChequePayment::CASH, 'chequedate' => date('d/m/Y', strtotime($this->due))]);
-
-        $this->assertNull(DB::table('tbl_expense_main')->where('id', $cash)->value('chequedate'));
+        // only a PDC has a cheque date, whatever is posted
+        foreach ([ChequePayment::BUY_AND_PAY, ChequePayment::BANK_WIRE, ChequePayment::CARD] as $mode) {
+            $id = $this->postClassic(['payment_mode' => $mode, 'chequedate' => date('d/m/Y', strtotime($this->due))]);
+            $this->assertNull(DB::table('tbl_expense_main')->where('id', $id)->value('chequedate'));
+        }
         $this->assertEqualsWithDelta(-3000, $this->balance($this->bank, $this->today), 0.001);
         $this->assertEqualsWithDelta(0, $this->trialBalance($this->today)['pdc_issued'] ?? 0, 0.001);
     }
 
-    public function test_a_cheque_date_before_the_voucher_is_refused_in_both_uis(): void
+    public function test_a_pdc_needs_a_cheque_date_after_the_voucher_in_both_uis(): void
     {
-        $count = DB::table('tbl_expense_main')->count();
-        $yesterday = strtotime('-1 day');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $count = fn (): array => [DB::table('tbl_expense_main')->count(), DB::table('tbl_transaction_currency')->count()];
+        $before = $count();
 
-        $this->from('/enterexpense')->post('/enterexpense?branch='.$this->branch, $this->fields(['chequedate' => date('d/m/Y', $yesterday)]))
-            ->assertSessionHas('swal', fn (array $swal) => str_contains($swal['text'], 'cannot be before'));
-        $this->panelForm(date('Y-m-d', $yesterday))->call('create')->assertHasFormErrors(['chequedate']);
+        foreach (['', $this->today, date('Y-m-d', strtotime('-1 day'))] as $day) {
+            $typed = $day === '' ? '' : date('d/m/Y', strtotime($day));
+            $this->from('/enterexpense')->post('/enterexpense?branch='.$this->branch, $this->fields(['chequedate' => $typed]))
+                ->assertSessionHas('swal', fn (array $swal) => str_contains($swal['text'], 'A PDC needs a cheque date'));
+            $this->panelForm($day)->call('create')->assertHasFormErrors(['chequedate']);
 
-        $this->assertSame($count, DB::table('tbl_expense_main')->count());
+            $this->from('/entertransactionc')->post('/entertransactionc?branch='.$this->branch, $this->paymentFields(['chequedate' => $typed]))
+                ->assertSessionHas('swal', fn (array $swal) => str_contains($swal['text'], 'A PDC needs a cheque date'));
+            Livewire::test(ListTransactionCurrencies::class)
+                ->callAction('create', ['chequedate' => $day ?: null] + $this->panelPayment(), ['branch' => $this->branch])->assertHasActionErrors(['chequedate']);
+        }
+
+        $this->assertSame($before, $count(), 'nothing was saved');
+    }
+
+    public function test_a_pdc_payment_is_saved_in_both_uis_and_named_pdc(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->post('/entertransactionc?branch='.$this->branch, $this->paymentFields(['chequedate' => date('d/m/Y', strtotime($this->due))]))->assertRedirect();
+        Livewire::test(ListTransactionCurrencies::class)->callAction('create', ['chequedate' => $this->due] + $this->panelPayment(), ['branch' => $this->branch])->assertHasNoActionErrors();
+
+        $rows = DB::table('tbl_transaction_currency')->where('bank_account', $this->bank)->get();
+        $this->assertSame([[6, $this->due], [6, $this->due]], $rows->map(fn ($r) => [(int) $r->method, substr((string) $r->chequedate, 0, 10)])->all());
+        $this->assertEqualsWithDelta(0, $this->balance($this->bank, $this->today), 0.001);
+        $this->assertEqualsWithDelta(-100, $this->balance($this->bank, $this->due), 0.001);
+
+        $id = $rows[0]->id;
+        $this->get('/viewtransactionsc')->assertOk()->assertSee('PDC');
+        $this->get('/voucherc?id='.$id)->assertOk()->assertSee('PDC');
+        $this->get('/dailyreport?branch='.$this->branch)->assertOk()->assertSee('PDC');
+        $this->assertSame('PDC', TransactionCurrencyAuditService::captureState($id)['method'] ?? null);
+    }
+
+    public function test_the_migration_turns_cheques_post_dated_by_their_date_into_pdc(): void
+    {
+        $id = $this->postClassic(['payment_mode' => ChequePayment::BUY_AND_PAY]);
+        $plain = $this->postClassic(['payment_mode' => ChequePayment::BUY_AND_PAY]);
+        DB::table('tbl_expense_main')->where('id', $id)->update(['chequedate' => $this->due]);
+        DB::table('tbl_expense')->where('expense_id', $id)->update(['chequedate' => $this->due]);
+        $received = $this->payment(['type' => 2, 'method' => 4, 'amount' => 5]);
+        $cheque = $this->payment(['type' => 1, 'method' => 4, 'amount' => 5, 'chequedate' => '1970-01-01']);
+
+        (require database_path('migrations/2026_12_23_170000_mark_post_dated_cheques_as_pdc.php'))->up();
+
+        $this->assertSame([7, 1], [(int) DB::table('tbl_expense_main')->where('id', $id)->value('payment_mode'), (int) DB::table('tbl_expense_main')->where('id', $plain)->value('payment_mode')]);
+        $this->assertSame(7, (int) DB::table('tbl_expense')->where('expense_id', $id)->value('payment_mode'));
+        $this->assertSame([6, 4], [(int) DB::table('tbl_transaction_currency')->where('id', $received)->value('method'), (int) DB::table('tbl_transaction_currency')->where('id', $cheque)->value('method')]);
     }
 
     public function test_the_panel_saves_shows_and_edits_the_cheque_date(): void
@@ -142,12 +186,12 @@ class PostDatedChequeTest extends TestCase
         Livewire::test(EditExpense::class, ['record' => $id])->assertOk()->assertFormSet(fn (array $state) => $this->assertStringStartsWith($this->due, (string) $state['chequedate']));
         $this->assertSame($this->due, ChequeAuditService::captureState($id)['cheque_date']);
 
-        // Classic edit: the cheque date is taken away, the bank has paid today
+        // Classic edit: made an ordinary cheque, the bank has paid today
         $this->get('/editexpense?id='.$id)->assertOk()->assertSee('value="'.date('d/m/Y', strtotime($this->due)).'"', false);
         $this->get('/viewexpense?id='.$id)->assertOk()->assertSee('value="'.date('d/m/Y', strtotime($this->due)).'"', false);
         $this->get('/viewexpenses')->assertOk()->assertSee('Post dated</span>', false);
         $this->get('/chequeprint?id='.$id)->assertOk()->assertSee('Cheque date');
-        $this->post('/editexpense?id='.$id, $this->fields(['saveeditexpense' => 1, 'exchangerateeditexpense' => 1, 'chequedate' => '']))->assertRedirect('/viewexpenses');
+        $this->post('/editexpense?id='.$id, $this->fields(['saveeditexpense' => 1, 'exchangerateeditexpense' => 1, 'payment_mode' => ChequePayment::BUY_AND_PAY]))->assertRedirect('/viewexpenses');
         $this->assertEqualsWithDelta(-1000, $this->balance($this->bank, $this->today), 0.001);
     }
 
@@ -158,7 +202,9 @@ class PostDatedChequeTest extends TestCase
         $paid = $this->payment(['type' => 1, 'amount' => 400]);
         $this->payment(['type' => 2, 'amount' => 90]);
         // a date left on a payment that is not a cheque means nothing
-        $this->payment(['type' => 1, 'method' => 1, 'amount' => 10]);
+        $this->payment(['type' => 1, 'method' => 1, 'amount' => 6]);
+        // nor does a later date on an ordinary cheque
+        $this->payment(['type' => 1, 'method' => 4, 'amount' => 4]);
 
         BalanceCache::flush();
         $this->assertEqualsWithDelta(400 - 90 + 10, (float) fetchpartbal($this->supplier, $this->today)[2], 0.001, 'the party is settled on the payment date');
@@ -169,8 +215,8 @@ class PostDatedChequeTest extends TestCase
         $this->assertEqualsWithDelta(0, $this->trialBalance($this->due)['pdc_issued'], 0.001);
         $this->assertSame([['2400', 400.0, 0.0], ['ACC-'.$this->bank, 0.0, 400.0]], $this->ledger($this->due, $this->due)['POSTDATEDPAYMENT-'.$paid]);
 
-        $this->get('/entertransactionc?branch='.$this->branch)->assertOk()->assertSee('the bank goes down on the cheque date');
-        $this->get('/edittransactionc?id='.$paid)->assertOk()->assertSee('the bank goes down on the cheque date');
+        $this->get('/entertransactionc?branch='.$this->branch)->assertOk()->assertSee('>PDC</option>', false);
+        $this->get('/edittransactionc?id='.$paid)->assertOk()->assertSee('>PDC</option>', false);
     }
 
     public function test_foreign_currency_cheques_balance_on_every_day(): void
@@ -245,7 +291,7 @@ class PostDatedChequeTest extends TestCase
     public function test_the_post_dated_tab_lists_the_cheque_by_its_cheque_date(): void
     {
         $id = $this->postClassic(['chequedate' => date('d/m/Y', strtotime($this->due)), 'chequenumber' => '000777']);
-        $this->postClassic([]);
+        $this->postClassic(['payment_mode' => ChequePayment::BUY_AND_PAY]);
 
         $listed = function (array $input): array {
             $service = app(PostDatedTransactions::class);
@@ -279,8 +325,22 @@ class PostDatedChequeTest extends TestCase
 
     private function payment(array $values): int
     {
-        return $this->row('tbl_transaction_currency', $values + ['method' => 4, 'date' => $this->today, 'chequedate' => $this->due, 'party' => $this->supplier,
+        return $this->row('tbl_transaction_currency', $values + ['method' => PostDatedCheque::METHOD_PDC, 'date' => $this->today, 'chequedate' => $this->due, 'party' => $this->supplier,
             'currency' => 1, 'exchangerate' => 1, 'bank_account' => $this->bank, 'memo' => 'PDC payment', 'branch' => $this->branch, 'creator' => (int) $this->admin->userid]);
+    }
+
+    /** The Classic Enter Currency Transaction form: a PDC of 50 paid to the supplier. */
+    private function paymentFields(array $extra): array
+    {
+        return $extra + ['saveentertransaction' => 1, 'entertransactioncbranch' => $this->branch, 'type' => 1, 'method' => PostDatedCheque::METHOD_PDC, 'date' => date('d/m/Y'),
+            'party' => $this->supplier, 'currency' => 1, 'exchangerate' => 1, 'bank_account' => $this->bank, 'amount' => 50, 'chequenumber' => '000321'];
+    }
+
+    /** The same in the panel's form. */
+    private function panelPayment(): array
+    {
+        return ['branch' => $this->branch, 'type' => 1, 'method' => PostDatedCheque::METHOD_PDC, 'date' => $this->today, 'party' => $this->supplier,
+            'currency' => 1, 'exchangerate' => 1, 'bank_account' => $this->bank, 'amount' => 50, 'chequenumber' => '000321'];
     }
 
     private function postClassic(array $extra): int
@@ -292,7 +352,7 @@ class PostDatedChequeTest extends TestCase
 
     private function fields(array $extra): array
     {
-        return $extra + ['saveenterexpense' => 1, 'enterexpensebranch' => $this->branch, 'exchangerateenterexpense' => 1, 'payment_mode' => ChequePayment::BUY_AND_PAY,
+        return $extra + ['saveenterexpense' => 1, 'enterexpensebranch' => $this->branch, 'exchangerateenterexpense' => 1, 'payment_mode' => ChequePayment::PDC,
             'date' => date('d/m/Y'), 'taxtype' => 2, 'expense_account' => $this->bank, 'party' => $this->supplier, 'currency' => 1, 'memo' => 'PDC Test cheque',
             'subtotal' => 1000, 'vat' => 0, 'total' => 1000, 'bank_account' => [$this->expense], 'memoi' => ['PDC Test cheque'], 'amount' => [1000]];
     }
@@ -302,7 +362,7 @@ class PostDatedChequeTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         return Livewire::test(CreateExpense::class)
-            ->fillForm(['branch' => $this->branch, 'taxtype' => 2, 'date' => $this->today, 'currency' => 1, 'payment_mode' => ChequePayment::BUY_AND_PAY])
+            ->fillForm(['branch' => $this->branch, 'taxtype' => 2, 'date' => $this->today, 'currency' => 1, 'payment_mode' => ChequePayment::PDC])
             ->fillForm(['expense_account' => $this->bank, 'party' => $this->supplier, 'chequedate' => $chequedate,
                 'lines' => [['bank_account' => $this->expense, 'memo' => '', 'subtotal' => 1000, 'vat_recoverable' => true]]]);
     }

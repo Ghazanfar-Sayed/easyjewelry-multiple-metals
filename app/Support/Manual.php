@@ -212,7 +212,7 @@ class Manual
             ['AR', 'Invoice', 'INVOICE-n'], ['AR - Cancel', 'Credit note (sales return)', 'CREDITNOTE-n'],
             ['AP', 'Bill', 'BILL-n'], ['AP - Cancel', 'Debit note (purchase return)', 'DEBITNOTE-n'],
             ['Cash Book', 'Payment / receipt', 'PAYMENTRECEIPT-n'], ['Cash Disbursement', 'Cheque (expense), paid (every Payment term but Credit)', 'CHEQUE-n'],
-            ['Cash Book / Cash Disbursement', 'Post dated cheque issued, on its cheque date: the bank pays it', 'POSTDATEDPAYMENT-n, POSTDATEDCHEQUE-n'],
+            ['Cash Book / Cash Disbursement', 'Post dated cheque issued (Payment terms / Method PDC), on its cheque date: the bank pays it', 'POSTDATEDPAYMENT-n, POSTDATEDCHEQUE-n'],
             ['AP', 'Cheque (expense), Payment terms Credit', 'CHEQUE-n'],
             ['General Journal', 'Journal', 'JOURNAL-n'], ['Bank Transfer', 'Bank transfer', 'BANKTRANSFER-n'],
             ['Metal Fixing', 'Fixing', 'FIXING-n'], ['Position / Position Close', 'Metal position opened / closed', 'POSITION-n'],

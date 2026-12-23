@@ -117,7 +117,7 @@ class CreateExpense extends CreateRecord
     public static function paymentError(array $data): ?string
     {
         return ChequePayment::error($data['payment_mode'], $data['expense_account'], $data['party'])
-            ?? PostDatedCheque::error($data['chequedate'], todbdate($data['date'] ?? null));
+            ?? PostDatedCheque::error(ChequePayment::isPdc($data['payment_mode']), $data['chequedate'], todbdate($data['date'] ?? null));
     }
 
     /** Copy of EnterexpenseController::store(): tbl_expense_main header + one tbl_expense row per line. */

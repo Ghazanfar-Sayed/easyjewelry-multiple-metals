@@ -7,6 +7,7 @@ use App\Services\Ai\AiDrafts;
 use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
+use App\Support\PostDatedCheque;
 use App\Support\SaveAndNew;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +67,10 @@ class EntertransactioncController extends PageController
         // only checked it in the browser); for the Federal Tax Authority (party 0) the posted currency is the one picked
         if (($bankError = TransactionMath::bankCurrencyError($request->input('bank_account'), $request->input('currency'))) !== null) {
             return swal_redirect('Please try again !', $bankError)->withInput();
+        }
+        // PORT-ERA ADDITION: a PDC needs its cheque date (App\Support\PostDatedCheque)
+        if (($dateError = PostDatedCheque::error((int) $request->input('method') === PostDatedCheque::METHOD_PDC, todbdate($request->input('chequedate'), null), todbdate($request->input('date'), null))) !== null) {
+            return swal_redirect('Please try again !', $dateError)->withInput();
         }
 
         $id = DB::table('tbl_transaction_currency')->insertGetId([

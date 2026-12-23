@@ -25,9 +25,10 @@ class LegacyOptions
         5 => 'Bank Wire',
     ];
 
+    /** The name of a stored method; PDC (6) is a currency transaction's only (App\Support\PostDatedCheque). */
     public static function methodName(int|string|null $method): string
     {
-        return self::METHODS[(int) $method] ?? '';
+        return (self::METHODS + [6 => 'PDC'])[(int) $method] ?? '';
     }
 
     /**

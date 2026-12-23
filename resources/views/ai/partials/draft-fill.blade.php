@@ -27,7 +27,7 @@
       if (d.date) { $('#date').datepicker('setDate', ymdToDmy(d.date)); }
       $('#transactionrefnumber').val(d.transactionrefnumber || '');
       $('#memo').val(d.memo || '');
-      if (d.method === 4) {
+      if (d.method === 4 || d.method === 6) {
         $('#chequenumber').prop('readonly', false).val(d.chequenumber || '');
         if (d.chequedate) { $('#chequedate').prop('readonly', false).val(ymdToDmy(d.chequedate)); }
       }

@@ -82,7 +82,8 @@ class ChequePaymentModeTest extends TestCase
     public function test_a_classic_buy_and_pay_cheque_is_paid_from_the_bank(): void
     {
         $this->get('/enterexpense?branch='.$this->branch)->assertOk()
-            ->assertSee('name="payment_mode"', false)->assertSeeInOrder(['Payment terms', '>Cheque</option>', '>Cash</option>', '>Bank Wire</option>', '>Credit/Debit Card</option>', '>Zelle</option>', '>Credit</option>'], false);
+            ->assertSee('name="payment_mode"', false)->assertSeeInOrder(['Payment terms', '>Bank</option>', '>Cheque</option>', '>Credit Card</option>', '>PDC</option>', '>Credit</option>'], false)
+            ->assertDontSee('<option value="3" >Cash</option>', false)->assertDontSee('<option value="6" >Zelle</option>', false);
 
         $id = $this->postClassic(['payment_mode' => ChequePayment::BUY_AND_PAY]);
 
@@ -225,7 +226,7 @@ class ChequePaymentModeTest extends TestCase
     public function test_every_other_payment_term_is_kept_and_paid_from_the_bank_in_both_uis(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $terms = [ChequePayment::CASH => 'Cash', ChequePayment::BANK_WIRE => 'Bank Wire', ChequePayment::CARD => 'Credit/Debit Card', ChequePayment::ZELLE => 'Zelle'];
+        $terms = [ChequePayment::BANK_WIRE => 'Bank', ChequePayment::CARD => 'Credit Card'];
 
         $paid = 0;
         foreach ($terms as $mode => $label) {
@@ -260,6 +261,25 @@ class ChequePaymentModeTest extends TestCase
         $this->assertTrialBalanceBalanced();
     }
 
+    public function test_a_document_saved_with_a_term_no_longer_offered_keeps_it(): void
+    {
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $id = $this->postClassic([]);
+        foreach (['tbl_expense_main' => 'id', 'tbl_expense' => 'expense_id'] as $table => $key) {
+            DB::table($table)->where($key, $id)->update(['payment_mode' => ChequePayment::CASH]);
+        }
+
+        $this->get('/viewexpenses')->assertOk()->assertSee('<span class="badge badge-success">Cash</span>', false);
+        $this->get('/editexpense?id='.$id)->assertOk()->assertSee('<option value="3" selected>Cash</option>', false)->assertDontSee('<option value="6" >Zelle</option>', false);
+        Livewire::test(EditExpense::class, ['record' => $id])->assertFormSet(['payment_mode' => ChequePayment::CASH])->call('save')->assertHasNoErrors(['data.payment_mode']);
+        $this->post('/editexpense?id='.$id, $this->classicFields(['saveeditexpense' => 1, 'payment_mode' => ChequePayment::CASH, 'exchangerateeditexpense' => 1]))->assertRedirect('/viewexpenses');
+        $this->assertSame(ChequePayment::CASH, (int) DB::table('tbl_expense_main')->where('id', $id)->value('payment_mode'));
+
+        Livewire::test(CreateExpense::class, ['branch' => $this->branch])
+            ->set('data.branch', $this->branch)->set('data.payment_mode', ChequePayment::CASH)
+            ->call('create')->assertHasErrors(['data.payment_mode']);
+    }
+
     public function test_the_cheque_number_is_kept_for_a_cheque_only_and_shown_in_both_uis(): void
     {
         Filament::setCurrentPanel(Filament::getPanel('admin'));
@@ -280,13 +300,13 @@ class ChequePaymentModeTest extends TestCase
         $edit(['payment_mode' => ChequePayment::BUY_AND_PAY, 'chequenumber' => '000124']);
         $audit = DB::table('tbl_cheque_audit')->where('cheque_id', $id)->where('action', 'Edited')->latest('id')->first();
         $this->assertSame('000124', json_decode($audit->snapshot_json, true)['cheque_number']);
-        $edit(['payment_mode' => ChequePayment::CASH, 'chequenumber' => '000124']);
+        $edit(['payment_mode' => ChequePayment::BANK_WIRE, 'chequenumber' => '000124']);
         $this->assertSame('', $number($id));
 
         Livewire::test(CreateExpense::class, ['branch' => $this->branch])
             ->set('data.branch', $this->branch)->set('data.taxtype', 2)
             ->assertFormFieldVisible('chequenumber')
-            ->set('data.payment_mode', ChequePayment::CASH)->assertFormFieldHidden('chequenumber')
+            ->set('data.payment_mode', ChequePayment::BANK_WIRE)->assertFormFieldHidden('chequenumber')
             ->set('data.payment_mode', ChequePayment::BUY_AND_PAY)
             ->set('data.chequenumber', '000777')->set('data.expense_account', $this->bank)->set('data.memo', 'CPM panel number')
             ->set('data.lines', ['l1' => ['bank_account' => $this->expense, 'memo' => 'rent', 'subtotal' => 400]])

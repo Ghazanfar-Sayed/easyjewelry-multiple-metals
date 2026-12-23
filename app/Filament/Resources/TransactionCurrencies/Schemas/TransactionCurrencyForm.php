@@ -11,6 +11,7 @@ use App\Filament\Support\TransactionMath;
 use App\Support\CurrencyTransactionKind;
 use App\Support\Legacy;
 use App\Support\PaymentRate;
+use App\Support\PostDatedCheque;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -58,8 +59,6 @@ class TransactionCurrencyForm
 {
     public const TYPES = [1 => 'Pay', 2 => 'Receive'];
 
-    public const METHOD_CHEQUE = 4;
-
     /** Form-only P2P fields: the To party's currency and the From -> To rate (to_amount / amount). */
     public const TO_CURRENCY = 'to_currency';
 
@@ -68,6 +67,12 @@ class TransactionCurrencyForm
     private static function isP2p(Get $get): bool
     {
         return $get('kind') === CurrencyTransactionKind::P2P;
+    }
+
+    /** The Method is PDC (App\Support\PostDatedCheque). */
+    private static function isPdc(Get $get): bool
+    {
+        return (int) $get('method') === PostDatedCheque::METHOD_PDC;
     }
 
     /** Both P2P parties chosen and in different currencies: the Rate / To Amount are asked. */
@@ -170,6 +175,7 @@ class TransactionCurrencyForm
                             ->options(self::TYPES)
                             ->placeholder('Select Type')
                             ->required()
+                            ->live()
                             ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
 
@@ -181,7 +187,7 @@ class TransactionCurrencyForm
                             ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->live()
                             ->afterStateUpdated(function ($state, Set $set) {
-                                if ((int) $state !== self::METHOD_CHEQUE) {
+                                if (! PostDatedCheque::isChequeMethod($state)) {
                                     $set('chequedate', null);
                                     $set('chequenumber', null);
                                 }
@@ -280,11 +286,17 @@ class TransactionCurrencyForm
 
                         DatePicker::make('chequedate')
                             ->label('Cheque Date')
-                            ->helperText(fn (Get $get): ?string => (int) $get('method') === self::METHOD_CHEQUE && (int) $get('type') === 1
-                                ? 'After the transaction date: post dated, the bank goes down on the cheque date.' : null)
+                            ->helperText(fn (Get $get): ?string => ! self::isPdc($get) ? null : ((int) $get('type') === 1
+                                ? 'Post dated: the bank goes down on this date.' : 'The day the cheque can be cashed; the bank counts it from the transaction date.'))
+                            ->required(fn (Get $get): bool => self::isPdc($get))
+                            ->rule(fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get) {
+                                if (($error = PostDatedCheque::error(self::isPdc($get), todbdate((string) $value, null), todbdate((string) $get('date'), null))) !== null) {
+                                    $fail($error);
+                                }
+                            })
                             ->native(false)
                             ->displayFormat('d/m/Y')
-                            ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)
+                            ->disabled(fn (Get $get): bool => ! PostDatedCheque::isChequeMethod($get('method')))
                             ->dehydrated()
                             ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
@@ -292,7 +304,7 @@ class TransactionCurrencyForm
                         TextInput::make('chequenumber')
                             ->label('Cheque #')
                             ->maxLength(200)
-                            ->disabled(fn (Get $get): bool => (int) $get('method') !== self::METHOD_CHEQUE)
+                            ->disabled(fn (Get $get): bool => ! PostDatedCheque::isChequeMethod($get('method')))
                             ->dehydrated()
                             ->visible(fn (Get $get): bool => ! self::isP2p($get))
                             ->columnSpan(3),
