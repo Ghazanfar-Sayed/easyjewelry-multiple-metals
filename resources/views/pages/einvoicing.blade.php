@@ -244,11 +244,17 @@
                         </details>
                       @endif
                     </td>
-                    <td {{ $col('fta_status') }}>{{ $row->fta_status ? (\App\Support\EInvoiceUi::FTA_LABELS[$row->fta_status] ?? $row->fta_status) : '' }}</td>
+                    <td {{ $col('fta_status') }}>{{ $row->fta_status ? (\App\Support\EInvoiceUi::FTA_LABELS[$row->fta_status] ?? $row->fta_status) : '' }}@if (($row->asp_error ?? '') !== '')<div class="text-danger small text-wrap">{{ $row->asp_error }}</div>@endif</td>
                     <td class="text-right">
                       <a href="{{ \App\Support\EInvoiceUi::viewUrl($row->doc_type, (int) $row->doc_id) }}" class="btn btn-sm btn-primary" title="View"><i class="fas fa-eye"></i></a>
                       @if ($edit)<a href="{{ $edit }}" class="btn btn-sm btn-warning" title="Edit (drafts only)"><i class="fas fa-edit" style="color:#fff"></i></a>@endif
                       @if ($doc)<button type="button" class="btn btn-sm btn-danger ejei-post" data-einvoice-docs='@json([$doc])'><i class="fas fa-lock"></i> Post</button>@endif
+                      @if ($canPost && ($aspStep = \App\Services\EInvoice\DocumentSender::nextStep($row)) !== null)
+                        <form method="post" action="{{ url('/einvoicesend') }}" class="d-inline ejei-asp">@csrf
+                          <input type="hidden" name="doc" value="{{ $row->doc_type }}:{{ (int) $row->doc_id }}">
+                          <button type="submit" class="btn btn-sm btn-success"><i class="fas {{ $aspStep === 'send' ? 'fa-paper-plane' : 'fa-sync' }}"></i> {{ \App\Support\EInvoiceUi::ASP_STEPS[$aspStep] }}</button>
+                        </form>
+                      @endif
                     </td>
                   </tr>
                 @empty
@@ -279,6 +285,7 @@ $(function () {
     $('#ejeiSelectedCount').text(n);
     $('#ejeiPostSelected').prop('disabled', n === 0);
   }
+  $('.ejei-asp').on('submit', function () { $(this).find('button').prop('disabled', true); });
   $(document).on('change', '.ejei-check', refresh);
   $('#ejeiAll').on('change', function () { $('.ejei-check').prop('checked', this.checked); refresh(); });
   $('#ejeiPostSelected').on('click', function () {

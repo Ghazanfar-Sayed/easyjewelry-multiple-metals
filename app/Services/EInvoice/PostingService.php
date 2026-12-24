@@ -187,7 +187,10 @@ class PostingService
      * late reason serves every late one. $documents: [['type' => 'invoice', 'id' => 12], ...] or
      * ["invoice:12", ...].
      *
-     * @return array{posted: array<string, object>, failed: array<string, string>} keyed "type:id"
+     * With an ASP connected that takes documents, each posted one is sent to it at once (DocumentSender); 'asp' has
+     * what happened. A document that did not get through stays posted and is sent again from the register.
+     *
+     * @return array{posted: array<string, object>, failed: array<string, string>, asp?: list<array{ok: bool, message: string}>} keyed "type:id"
      */
     public function postMany(array $documents, int $userId, ?string $lateReason = null, ?string $closingPassword = null): array
     {
@@ -201,6 +204,17 @@ class PostingService
                 $result['posted'][$key] = $this->post((string) $type, (int) $id, $userId, $lateReason, $closingPassword);
             } catch (PostedDocumentException|ClosedPeriodException|\InvalidArgumentException $e) {
                 $result['failed'][$key] = $e->getMessage();
+            }
+        }
+        foreach ($result['posted'] as $einvoice) {
+            $header = PostedDocument::row($einvoice->doc_type, $einvoice->doc_id);
+            if ($header === null || ! DocumentSender::sends($einvoice->doc_type, $header)) {
+                continue;
+            }
+            $sent = app(DocumentSender::class)->send((int) $einvoice->id, $userId);
+            $result['asp'][] = ['ok' => $sent['ok'], 'message' => $sent['message']];
+            if ($sent['stop']) {
+                break; // the ASP is not answering: the rest is sent from the register later
             }
         }
 
@@ -225,6 +239,10 @@ class PostingService
             return ClosingDate::ymd($row->date ?? null) < PostedDocument::startDate()
                 ? $number.' is dated before the e-invoicing start date ('.date('d/m/Y', strtotime(PostedDocument::startDate())).'): it is not in the register.'
                 : $number.' carries no VAT (no standard- or zero-rated line): it is not in the e-invoicing register.';
+        }
+        // posting is final, so what the ASP would refuse is said while the document can still be corrected
+        if (DocumentSender::sends($type, $row) && ($missing = Readiness::check($type, (int) $row->id)) !== []) {
+            return $number.' is not ready to be sent to the ASP: '.implode(' ', $missing);
         }
 
         return null;
@@ -263,7 +281,7 @@ class PostingService
      * (negative = overdue), party_id, party_name, party_trn, branch, currency, net, vat, total, making (base
      * currency at the document's rate; making = the part of net that is making charges, null on an expense),
      * vat_base (what the VAT is charged on: 'making' / 'amount', null without VAT), status, posted_at, posted_by, posted_by_name, late_days,
-     * late_reason, fta_status, uuid, einvoice_id, created_at.
+     * late_reason, fta_status, asp_error, uuid, einvoice_id, created_at.
      */
     public static function registerQuery(array $filters = []): Builder
     {
@@ -296,7 +314,7 @@ class PostingService
             ->selectRaw("coalesce(e.party_trn, p.trn, '') as party_trn")
             ->selectRaw('coalesce(e.net, r.net) as net, coalesce(e.vat, r.vat) as vat, coalesce(e.total, r.total) as total')
             ->selectRaw('r.making, case when abs(coalesce(e.vat, r.vat)) < 0.005 then null when r.on_amount = 1 then ? else ? end as vat_base', [self::VAT_ON_AMOUNT, self::VAT_ON_MAKING])
-            ->addSelect(['u.username as posted_by_name', 'e.late_days', 'e.late_reason', 'e.fta_status', 'e.uuid', 'e.id as einvoice_id'])
+            ->addSelect(['u.username as posted_by_name', 'e.late_days', 'e.late_reason', 'e.fta_status', 'e.uuid', 'e.id as einvoice_id', 'e.asp_error'])
             ->selectRaw(
                 'case when r.posted_at is not null and (coalesce(e.late_days, 0) > 0 or date(r.posted_at) > date_add(r.issue_date, interval '.$days.' day)) then ?'
                 .' when r.posted_at is not null then ?'

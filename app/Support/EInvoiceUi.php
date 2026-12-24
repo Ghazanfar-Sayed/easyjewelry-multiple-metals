@@ -7,6 +7,7 @@ use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Filament\Resources\PurchaseReturns\PurchaseReturnResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
+use App\Services\EInvoice\DocumentSender;
 use App\Services\EInvoice\PostingService;
 use App\Services\EInvoice\Readiness;
 use ArrayObject;
@@ -78,7 +79,15 @@ class EInvoiceUi
     /** The FTA status of a posted document as shown. */
     public const FTA_LABELS = [
         PostingService::FTA_READY => 'Ready to send',
+        DocumentSender::SENDING => 'Sending',
+        DocumentSender::SENT => 'In the ASP - generate it there',
+        DocumentSender::FAILED => 'Not sent',
+        DocumentSender::GENERATED => 'E-invoice generated',
+        DocumentSender::CANCELLED => 'E-invoice cancelled',
     ];
+
+    /** The register's button for a posted row (DocumentSender::nextStep()) => label. */
+    public const ASP_STEPS = ['send' => 'Send to ASP', 'check' => 'Check status'];
 
     // ---- the register's filters ------------------------------------------------------------------
 
@@ -552,6 +561,9 @@ class EInvoiceUi
         }
         foreach ($result['failed'] as $message) {
             $lines[] = $message;
+        }
+        foreach ($result['asp'] ?? [] as $sent) {
+            $lines[] = $sent['message'];
         }
 
         return implode("\n", $lines);

@@ -138,6 +138,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
     Route::post('/generalset/einvoicetest', [Pages\GeneralsetController::class, 'einvoiceTest'])->name('generalset.einvoicetest');
     // E-invoicing register (B2): post tax documents from the register or a document's view page (checks einvoice_post itself)
     Route::post('/einvoicepost', [Pages\EinvoicingController::class, 'post'])->name('einvoicepost');
+    // ... and send a posted one to the ASP, or check it there (checks einvoice_post itself)
+    Route::post('/einvoicesend', [Pages\EinvoicingController::class, 'send'])->name('einvoicesend');
 
     // ---- Modal form handlers (modals/*.php POST blocks) ----
     // Each modal form needs the role permission listed in Permissions::MODALS.

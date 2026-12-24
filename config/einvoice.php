@@ -9,13 +9,15 @@
  */
 return [
     // The connector of the ASP the documents go through and come from, a key of ProviderFactory::PROVIDERS:
-    // 'wafeq' (the only ASP connector so far) or 'sample' (made-up supplier documents to try the screens without a
+    // 'wafeq', 'vyapar' (the one that also sends our posted documents) or 'sample' (made-up supplier documents to try the screens without a
     // key). What only one ASP needs is in its connector (EInvoiceProvider::CHECKS / NOTES).
     'provider' => env('EINVOICE_PROVIDER', 'wafeq'),
 
     // The connection of that ASP, whichever it is.
     'asp' => [
         'api_key' => env('EINVOICE_ASP_API_KEY', ''),
+        // only for an ASP that signs its requests with a secret (vyapar)
+        'api_secret' => env('EINVOICE_ASP_API_SECRET', ''),
         // empty = the connector's own address
         'base_url' => env('EINVOICE_ASP_BASE_URL', ''),
         'timeout' => (int) env('EINVOICE_ASP_TIMEOUT', 30),

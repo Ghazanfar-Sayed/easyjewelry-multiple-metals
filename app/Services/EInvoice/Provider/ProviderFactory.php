@@ -4,8 +4,9 @@ namespace App\Services\EInvoice\Provider;
 
 /**
  * The configured e-invoicing ASP (config('einvoice.provider'), .env EINVOICE_PROVIDER). The ASP can be changed:
- *  1. write its connector (a class implementing EInvoiceProvider: its API, CHECKS and NOTES) and add it to PROVIDERS;
- *  2. in .env set EINVOICE_PROVIDER to its name and EINVOICE_ASP_API_KEY (EINVOICE_ASP_BASE_URL if needed);
+ *  1. write its connector (a class implementing EInvoiceProvider: its API, CHECKS and NOTES; SendsDocuments when it can send) and add it to PROVIDERS;
+ *  2. in .env set EINVOICE_PROVIDER to its name and EINVOICE_ASP_API_KEY (EINVOICE_ASP_API_SECRET and
+ *     EINVOICE_ASP_BASE_URL if needed);
  *  3. enter the shop's new taxpayer ID in Settings › Tax › E-invoicing and empty tbl_config.einvoice_inbound_cursor (the
  *     old ASP's place in its list).
  * Every screen says "ASP", never a company name; documents received keep the connector they came from (their
@@ -19,6 +20,7 @@ class ProviderFactory
     /** connector name => class */
     public const PROVIDERS = [
         'wafeq' => WafeqProvider::class,
+        'vyapar' => VyaparProvider::class,
         'sample' => SampleProvider::class,
     ];
 

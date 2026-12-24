@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Filament\Support\LegacyOptions;
+use App\Services\EInvoice\DocumentSender;
 use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\PostingService;
 use App\Support\EInvoiceUi;
@@ -65,6 +66,20 @@ class EinvoicingController extends PageController
         ]);
     }
 
+    /** POST /einvoicesend: send a posted document to the ASP, or ask the ASP about one that is there (doc = "type:id"). */
+    public function send(Request $request)
+    {
+        if (! PostingService::canPost()) {
+            return swal_redirect('Not allowed', 'You are not allowed to post tax documents.');
+        }
+        if (! preg_match('/^([a-z]+):(\d+)$/', (string) $request->input('doc'), $m) || ! isset(PostedDocument::TYPES[$m[1]])) {
+            return swal_redirect('Not sent', 'Select the document to send.');
+        }
+        $result = app(DocumentSender::class)->run($m[1], (int) $m[2], Legacy::userId());
+
+        return back()->with('swal', ['title' => $result['ok'] ? 'ASP' : 'Not done', 'text' => $result['message'], 'icon' => $result['ok'] ? 'success' : 'error']);
+    }
+
     public function post(Request $request)
     {
         if (! PostingService::canPost()) {
@@ -97,7 +112,8 @@ class EinvoicingController extends PageController
             ->with('swal', [
                 'title' => EInvoiceUi::resultTitle($result),
                 'text' => EInvoiceUi::resultText($result),
-                'icon' => $result['failed'] === [] ? 'success' : ($result['posted'] === [] ? 'error' : 'warning'),
+                'icon' => $result['failed'] !== [] && $result['posted'] === [] ? 'error'
+                    : ($result['failed'] === [] && ! in_array(false, array_column($result['asp'] ?? [], 'ok'), true) ? 'success' : 'warning'),
             ])
             ->with('einvoice_result', [
                 'posted' => array_map(fn ($e) => $e->doc_number, $result['posted']),

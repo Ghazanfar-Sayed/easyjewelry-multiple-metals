@@ -63,7 +63,9 @@ class InboundSync
     public static function shouldSchedule(): bool
     {
         try {
-            return PostedDocument::enabled() && ProviderFactory::make()->isConfigured();
+            $provider = ProviderFactory::make();
+
+            return PostedDocument::enabled() && $provider::RECEIVES && $provider->isConfigured();
         } catch (Throwable) {
             return false;
         }

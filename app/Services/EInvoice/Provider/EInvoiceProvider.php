@@ -10,8 +10,7 @@ use App\Services\EInvoice\Inbound\InboundDocument;
  * API. Credentials are in .env (EINVOICE_ASP_*); the shop's taxpayer id / grant id are tbl_config.einvoice_taxpayer_id /
  * einvoice_grant_id (App\Services\EInvoice\Connection).
  *
- * W3 (received documents) uses the methods below. W1 adds sending — submit / validate a document, its status
- * (delivery + FTA report), void, webhook verification — which is not part of this interface yet.
+ * W3 (received documents) uses the methods below. A connector that can send our documents also implements SendsDocuments.
  *
  * Every method that calls the provider may throw:
  *  - ProviderNotConfigured  no key / no taxpayer id
@@ -36,6 +35,9 @@ interface EInvoiceProvider
      * @var array<string, string>
      */
     public const NOTES = [];
+
+    /** Whether the ASP's API gives received documents (false: no scheduled fetch, only the XML upload). */
+    public const RECEIVES = true;
 
     /** The connector's short id, a key of ProviderFactory::PROVIDERS (stored as tbl_einvoice_inbound.provider). */
     public function name(): string;

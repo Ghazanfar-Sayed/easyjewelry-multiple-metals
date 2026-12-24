@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\ExportsReport;
 use App\Filament\Support\EInvoiceActions;
 use App\Filament\Support\LegacyOptions;
 use App\Models\EInvoiceRegisterRow;
+use App\Services\EInvoice\DocumentSender;
 use App\Services\EInvoice\EInvoiceExport;
 use App\Services\EInvoice\PostingService;
 use App\Support\EInvoiceReceivedUi;
@@ -285,7 +286,13 @@ class EInvoicing extends Page implements HasTable
                     ->tooltip(fn (Model $record): ?string => self::notReady($record) === [] ? null : implode("\n", self::notReady($record))),
                 TextColumn::make('fta_status')->label('FTA')->toggleable()
                     ->formatStateUsing(fn (?string $state) => $state ? (EInvoiceUi::FTA_LABELS[$state] ?? $state) : '')
-                    ->badge()->color('info'),
+                    ->badge()->color(fn (?string $state): string => match ($state) {
+                        DocumentSender::FAILED, DocumentSender::CANCELLED => 'danger',
+                        DocumentSender::GENERATED => 'success',
+                        default => 'info',
+                    })
+                    // why the last try to send it failed
+                    ->wrap()->description(fn (Model $record): ?string => ($record->asp_error ?? '') !== '' ? (string) $record->asp_error : null),
             ])
             ->recordActions([
                 Action::make('view')->label('View')->icon(Heroicon::OutlinedEye)->color('gray')
@@ -295,6 +302,7 @@ class EInvoicing extends Page implements HasTable
                     ->visible(fn (Model $record) => EInvoiceUi::isDraft((object) $record->getAttributes())
                         && EInvoiceUi::editUrl($record->doc_type, (int) $record->doc_id, true) !== null),
                 EInvoiceActions::registerRowAction(),
+                EInvoiceActions::aspAction(),
             ])
             ->toolbarActions([
                 EInvoiceActions::bulkAction(),

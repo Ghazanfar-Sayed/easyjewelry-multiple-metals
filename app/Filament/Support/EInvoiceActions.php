@@ -3,6 +3,7 @@
 namespace App\Filament\Support;
 
 use App\Filament\Resources\Support\DocumentViewActions;
+use App\Services\EInvoice\DocumentSender;
 use App\Services\EInvoice\PostingService;
 use App\Support\EInvoiceReceivedUi;
 use App\Support\EInvoiceUi;
@@ -122,7 +123,7 @@ class EInvoiceActions
 
         $notification = Notification::make()->title(EInvoiceUi::resultTitle($result))->body(nl2br(e(EInvoiceUi::resultText($result))));
         match (true) {
-            $result['failed'] === [] => $notification->success(),
+            $result['failed'] === [] && ! in_array(false, array_column($result['asp'] ?? [], 'ok'), true) => $notification->success(),
             $result['posted'] === [] => $notification->danger()->persistent(),
             default => $notification->warning()->persistent(),
         };
@@ -186,6 +187,23 @@ class EInvoiceActions
             ->modalSubmitAction(fn (Action $action, Model $record, $livewire) => $action->disabled(! self::ready(self::mountedData($livewire), self::confirmationOf([$record]))))
             ->action(function (array $data, Action $action, Model $record): void {
                 self::perform([$record->doc_type.':'.(int) $record->doc_id], $data, $action);
+            });
+    }
+
+    /** "Send to ASP" / "Check status" on a posted row of the register (App\Services\EInvoice\DocumentSender). */
+    public static function aspAction(): Action
+    {
+        $step = fn (Model $record): ?string => DocumentSender::nextStep((object) $record->getAttributes());
+
+        return Action::make('asp')
+            ->label(fn (Model $record): string => EInvoiceUi::ASP_STEPS[$step($record)] ?? '')
+            ->icon(fn (Model $record) => $step($record) === 'check' ? Heroicon::OutlinedArrowPath : Heroicon::OutlinedPaperAirplane)
+            ->color('success')
+            ->visible(fn (Model $record): bool => PostingService::canPost() && $step($record) !== null)
+            ->action(function (Model $record): void {
+                $result = app(DocumentSender::class)->run((string) $record->doc_type, (int) $record->doc_id, Legacy::userId());
+                $notification = Notification::make()->title($result['ok'] ? 'ASP' : 'Not done')->body($result['message']);
+                ($result['ok'] ? $notification->success() : $notification->danger()->persistent())->send();
             });
     }
 
