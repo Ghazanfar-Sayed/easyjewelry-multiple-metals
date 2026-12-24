@@ -40,7 +40,7 @@ class EInvoiceVyaparSendTest extends TestCase
 
     private const SECRET = 'vsk_test_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG';
 
-    private const TRN = '100200300400500';
+    private const TRN = '100200300400503';
 
     private User $admin;
 
@@ -192,7 +192,8 @@ class EInvoiceVyaparSendTest extends TestCase
         $this->assertFalse(InboundSync::shouldSchedule());
 
         config(['einvoice.asp.api_key' => 'vk_live_8f2a91c3d4e5']);
-        $this->assertStringContainsString('EINVOICE_ASP_BASE_URL', (new VyaparProvider)->testConnection()['error']);
+        $this->assertTrue((new VyaparProvider)->testConnection()['ok']);
+        $this->assertStringStartsWith(VyaparProvider::LIVE_URL.'/credentials/me?', Http::recorded()->last()[0]->url());
         config(['einvoice.asp.api_key' => self::KEY, 'einvoice.asp.api_secret' => '']);
         $this->assertStringContainsString('EINVOICE_ASP_API_SECRET', (new VyaparProvider)->testConnection()['error']);
         config(['einvoice.asp.api_secret' => self::SECRET]);
@@ -280,6 +281,24 @@ class EInvoiceVyaparSendTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_a_trn_of_the_wrong_form_is_refused_before_posting(): void
+    {
+        foreach (['200200300400503', '100200300400500'] as $trn) {
+            DB::table('tbl_party')->where('id', $this->customer)->update(['trn' => $trn]);
+            $id = $this->fix();
+            $this->assertStringContainsString('ends in 01 or 03', implode($this->postDoc($id)['failed']));
+            $this->assertNull(DB::table('tbl_invoice')->where('id', $id)->value('posted_at'));
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_a_zero_rated_line_is_sent_with_a_rate_of_zero(): void
+    {
+        $id = $this->invoice(['vat' => 0, 'total' => 1000, 'totalmaking' => 150], ['vat_code' => 'ZR', 'vat_rate' => 0]);
+        $this->assertTrue($this->postDoc($id)['asp'][0]['ok']);
+        $this->assertEquals(['rate' => 0, 'rate_type' => 4, 'amount' => 0], $this->sent()[0]->data()['transactions'][0]['lineitems'][0]['item_tax']);
+    }
+
     public function test_lines_that_do_not_add_up_are_not_sent(): void
     {
         $id = $this->invoice(['vat' => 47.5, 'total' => 1147.5, 'subtotal' => 1100, 'totalmaking' => 155]);
@@ -338,11 +357,12 @@ class EInvoiceVyaparSendTest extends TestCase
         $this->post('/einvoicesend', ['doc' => 'invoice:'.$id])->assertRedirect();
         $this->assertSame(DocumentSender::SENT, $this->einvoice($id)->fta_status);
 
-        $this->aspTransactions = [['id' => 901, 'irn_number' => 'IRN1']];
+        // the ASP does not fill the e-invoice fields for the UAE: whatever they hold is not a status
+        $this->aspTransactions = [['id' => 901, 'irn_number' => 'IRN1', 'einvoice_cancelled_at' => '2026-12-24']];
         Filament::setCurrentPanel(Filament::getPanel('admin'));
         $page = Livewire::test(EInvoicing::class, ['status' => 'posted']);
         $page->set('search', 'MSF-'.$id)->callTableAction('asp', 'invoice-'.$id);
-        $this->assertSame(DocumentSender::GENERATED, $this->einvoice($id)->fta_status);
+        $this->assertSame(DocumentSender::SENT, $this->einvoice($id)->fta_status);
 
         // a sent document is never sent again
         $this->assertFalse(app(DocumentSender::class)->send((int) $this->einvoice($id)->id, 1)['ok']);

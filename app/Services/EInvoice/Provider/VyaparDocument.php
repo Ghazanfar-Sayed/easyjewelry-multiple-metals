@@ -33,6 +33,9 @@ final class VyaparDocument
     /** Tax rate type "Other": a rate that is not Indian GST. */
     private const VAT = 4;
 
+    /** Tax rate type "Exempted" (its rate is 0). */
+    private const EXEMPT = 6;
+
     /** Our currency abbreviation => the API's currency id (its Appendix A). */
     private const CURRENCIES = ['USD' => 1, 'EUR' => 2, 'GBP' => 3, 'INR' => 4, 'CNY' => 6, 'CHF' => 9, 'HKD' => 10, 'SGD' => 11, 'TRY' => 20,
         'PKR' => 35, 'AED' => 41, 'SAR' => 42, 'KWD' => 43, 'QAR' => 44, 'OMR' => 45, 'BHD' => 46];
@@ -111,7 +114,7 @@ final class VyaparDocument
             $code = strtoupper(trim((string) ($row['vat_code'] ?? '')));
             $vatRate = match ($code) {
                 'SR' => (float) $row['vat_rate'],
-                'ZR' => 0.0,
+                'ZR', 'EX' => 0.0,
                 default => null,
             };
             $stones = (float) ($row['stone_value'] ?? 0);
@@ -135,7 +138,7 @@ final class VyaparDocument
                     'description' => self::lineText($row),
                 ];
                 if ($partRate !== null) {
-                    $line['item_tax'] = ['rate' => $partRate, 'rate_type' => self::VAT, 'amount' => round($amount * $partRate / 100, 2)];
+                    $line['item_tax'] = ['rate' => $partRate, 'rate_type' => $code === 'EX' ? self::EXEMPT : self::VAT, 'amount' => round($amount * $partRate / 100, 2)];
                 }
                 $out[] = $line;
             }

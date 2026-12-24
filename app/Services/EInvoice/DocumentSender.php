@@ -136,7 +136,7 @@ class DocumentSender
         return self::result(true, $row->doc_number.' is in the ASP\'s software: generate its e-invoice there.');
     }
 
-    /** Ask the ASP whether the e-invoice of a sent document was generated. @return array{ok: bool, message: string, stop: bool} */
+    /** Ask the ASP about a sent document: still there, and its e-invoice status when the ASP reports one. @return array{ok: bool, message: string, stop: bool} */
     private function check(object $row): array
     {
         try {
@@ -151,7 +151,7 @@ class DocumentSender
         return self::result(true, $row->doc_number.': '.match ($status) {
             self::GENERATED => 'the e-invoice is generated.',
             self::CANCELLED => 'the e-invoice was cancelled in the ASP\'s software.',
-            self::SENT => 'the ASP shows no e-invoice for it yet. Generate it in the ASP\'s software.',
+            self::SENT => 'it is in the ASP\'s software. The ASP does not report whether its e-invoice is generated: check that there.',
             default => 'the ASP gave no status.',
         });
     }

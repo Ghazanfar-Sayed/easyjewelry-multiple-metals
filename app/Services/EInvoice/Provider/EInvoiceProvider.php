@@ -23,7 +23,8 @@ interface EInvoiceProvider
 {
     /**
      * The readiness checks only this ASP needs (PINT-AE does not), done by App\Services\EInvoice\Readiness:
-     * 'due_date_always' = a due date on every invoice, also when nothing is due.
+     * 'due_date_always' = a due date on every invoice, also when nothing is due;
+     * 'trn_form' = the customer's TRN starts with 1 and ends in 01 or 03 (the ASP takes any and does not check it).
      *
      * @var list<string>
      */

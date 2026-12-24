@@ -9,6 +9,7 @@ use App\Support\EInvoiceSettings;
 use App\Support\PartyEInvoice;
 use App\Support\PartyTax;
 use App\Support\PostedDocument;
+use App\Support\TaxProfile;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -316,6 +317,14 @@ class Readiness
             $invoiceBody = in_array($type, [PostedDocument::INVOICE, PostedDocument::DEBIT_NOTE], true) || $target === self::SELF_BILLED_INVOICE;
             if ($check === 'due_date_always' && $invoiceBody && self::dueDate($row) === null) {
                 $messages[] = ProviderFactory::ASP.': the invoice needs a due date.';
+            }
+            if ($check === 'trn_form') {
+                $party = self::party($row, $type);
+                $trn = trim((string) ($party->trn ?? ''));
+                // one that is not 15 digits is named by the standard checks
+                if (preg_match(TaxProfile::TRN_PATTERN, $trn) && ! preg_match('/^1\d{12}0[13]$/', $trn)) {
+                    $messages[] = ProviderFactory::ASP.': the TRN of '.trim((string) $party->party_name).' ('.$trn.') is not valid: a TRN starts with 1 and ends in 01 or 03 (edit the party).';
+                }
             }
         }
 

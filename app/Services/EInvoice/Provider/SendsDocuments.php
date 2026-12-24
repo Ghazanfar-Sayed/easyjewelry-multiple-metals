@@ -20,6 +20,6 @@ interface SendsDocuments
     /** Send a prepared body; the document's id at the ASP. */
     public function submit(string $body, string $key): string;
 
-    /** Has the ASP made the e-invoice of a sent document? A DocumentSender status, or null when nothing changed. */
+    /** The DocumentSender status of a sent document (SENT when the ASP reports no e-invoice status), or null when unknown. */
     public function sentStatus(object $einvoice): ?string;
 }
