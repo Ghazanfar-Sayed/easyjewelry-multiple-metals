@@ -46,6 +46,7 @@ final class Movement
      * @param  float  $revenue  sales: the line amount excl. VAT; sales returns: the amount refunded
      * @param  bool  $revenueIncludesCost  sales / returns of a wholesale document without a metal rate:
      *                                     the metal was not priced, so revenue = $revenue + its FIFO cost
+     * @param  float  $stoneWeight  the grams of stones inside $gweight (App\Support\Stones); never part of the FIFO
      */
     public function __construct(
         public readonly int $itemId,
@@ -61,6 +62,7 @@ final class Movement
         public readonly bool $revenueIncludesCost = false,
         public readonly int $documentId = 0,
         public readonly int $lineId = 0,
+        public readonly float $stoneWeight = 0.0,
     ) {}
 
     public function isIn(): bool

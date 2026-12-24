@@ -142,7 +142,7 @@ class HomeDashboardTest extends TestCase
             $this->assertSame(['opening', 'fixing', 'revaluation'], array_column($centers['metal']['flow'], 'key'), $ui);
             $this->assertSame(['exchange', 'fixings', 'fixingreport', 'metalposition'], array_column($centers['metal']['extras'], 'key'), $ui);
             $this->assertSame(['item', 'transfermetal', 'stocktaking'], array_column($centers['inventory']['flow'], 'key'), $ui);
-            $this->assertSame(['items', 'barcodes', 'branchstock', 'stockledger', 'stockaging', 'stockbypurity', 'makingcost'], array_column($centers['inventory']['extras'], 'key'), $ui);
+            $this->assertSame(['items', 'barcodes', 'branchstock', 'stockledger', 'stockmovement', 'stockaging', 'stockbypurity', 'makingcost'], array_column($centers['inventory']['extras'], 'key'), $ui);
             $this->assertSame(['pnl', 'balancesheet', 'vatreturn'], array_column($centers['company']['flow'], 'key'), $ui);
             $this->assertSame(['trialbalance', 'generalledger', 'transactionsearch', 'reminder', 'settings'], array_column($centers['company']['extras'], 'key'), $ui);
             $this->assertFalse($centers['metal']['arrows'] || $centers['inventory']['arrows'] || $centers['company']['arrows'], $ui);
@@ -161,7 +161,7 @@ class HomeDashboardTest extends TestCase
         $classic = $urls(QuickActions::CLASSIC);
         $branch = (int) Legacy::visibleBranches()->first()->id;
         foreach (['fixings' => '/viewfixings', 'fixingreport' => '/fixingreport', 'metalposition' => '/profitandlosssheet', 'items' => '/viewitems',
-            'barcodes' => '/viewbarcodes', 'branchstock' => '/branch?branch='.$branch, 'stockledger' => '/stockledger', 'stockaging' => '/stockaging',
+            'barcodes' => '/viewbarcodes', 'branchstock' => '/branch?branch='.$branch, 'stockledger' => '/stockledger', 'stockmovement' => '/stockmovement', 'stockaging' => '/stockaging',
             'stockbypurity' => '/nonbarcodestockbypurity', 'makingcost' => '/makingcostreport',
             'stocktaking' => '/newstocktaking?branch=0', 'pnl' => '/tradingprofitandloss', 'balancesheet' => '/balancesheet1', 'vatreturn' => '/vatreturn',
             'trialbalance' => '/trialbalance', 'generalledger' => '/generalledger', 'transactionsearch' => '/transactionsearch', 'settings' => '/generalset'] as $key => $path) {
@@ -280,7 +280,7 @@ class HomeDashboardTest extends TestCase
             $this->assertNull($centers['metal']['url'], $ui); // may not open the fixings list
             $this->assertSame(['item'], array_column($centers['inventory']['flow'], 'key'), $ui);
             // Stock Ledger is allowed by viewitems.php; Branch Stock opens the user's own branch
-            $this->assertSame(['items', 'branchstock', 'stockledger'], array_column($centers['inventory']['extras'], 'key'), $ui);
+            $this->assertSame(['items', 'branchstock', 'stockledger', 'stockmovement'], array_column($centers['inventory']['extras'], 'key'), $ui);
             $this->assertStringContainsString('branch='.$this->branch, $centers['inventory']['extras'][1]['url'], $ui);
             $this->assertNotNull($centers['inventory']['url'], $ui);
             // the Balance Sheet is for a user of every branch only (Classic sidebar) / administrators (panel)
@@ -303,7 +303,7 @@ class HomeDashboardTest extends TestCase
         // without the two report pages (page.nonbarcodestockbypurity / page.makingcostreport): the Inventory Center is there, the two icons are not
         $this->actingAs($this->lowUser('viewitems.php,stockaging.php', []));
         foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
-            $this->assertSame(['items', 'stockledger', 'stockaging'], array_column(QuickActions::centers($ui)['inventory']['extras'], 'key'), $ui);
+            $this->assertSame(['items', 'stockledger', 'stockmovement', 'stockaging'], array_column(QuickActions::centers($ui)['inventory']['extras'], 'key'), $ui);
         }
         $html = (string) $this->get('/home')->assertOk()->getContent();
         $this->assertStringContainsString('Inventory Center', $html);
@@ -320,7 +320,7 @@ class HomeDashboardTest extends TestCase
         $this->actingAs($this->lowUser('viewitems.php,stockaging.php,nonbarcodestockbypurity.php,makingcostreport.php', []));
         foreach ([QuickActions::CLASSIC, QuickActions::FILAMENT] as $ui) {
             $extras = array_column(QuickActions::centers($ui)['inventory']['extras'], null, 'key');
-            $this->assertSame(['items', 'stockledger', 'stockaging', 'stockbypurity', 'makingcost'], array_keys($extras), $ui);
+            $this->assertSame(['items', 'stockledger', 'stockmovement', 'stockaging', 'stockbypurity', 'makingcost'], array_keys($extras), $ui);
             $this->assertSame(['Stock by Purity', 'Making Cost'], [$extras['stockbypurity']['label'], $extras['makingcost']['label']], $ui);
             $this->assertSame($ui === QuickActions::FILAMENT ? ['heroicon-o-square-3-stack-3d', 'heroicon-o-wrench-screwdriver'] : ['fas fa-layer-group', 'fas fa-hammer'],
                 [$extras['stockbypurity']['icon'], $extras['makingcost']['icon']], $ui);

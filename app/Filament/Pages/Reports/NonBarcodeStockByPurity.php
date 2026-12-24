@@ -40,7 +40,7 @@ class NonBarcodeStockByPurity extends ReportPage
 
     protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $slug = 'reports/non-barcode-stock-by-purity';
 

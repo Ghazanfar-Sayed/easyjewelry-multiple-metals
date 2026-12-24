@@ -105,7 +105,7 @@ final class NonBarcodeMovements
             ->where('i.barcodeable', 2)
             ->select('d.id as line_id', 'd.'.$foreign.' as doc_id', 'd.item_id', 'd.branch', 'd.quantity', 'd.gweight', 'd.pweight', 'h.date')
             ->when($document === 'tbl_exchange_metal', fn (Builder $q) => $q->addSelect('d.type'))
-            ->when($hasMoney, fn (Builder $q) => $q->addSelect('d.subtotal', 'h.metalozrate', 'h.exchangerate'))
+            ->when($hasMoney, fn (Builder $q) => $q->addSelect('d.subtotal', 'd.stone_weight', 'h.metalozrate', 'h.exchangerate'))
             ->when($document === 'tbl_opening', fn (Builder $q) => $q->addSelect('d.metalvalue', 'd.totalmaking', 'h.exchangerate'))
             ->when($typeColumn !== null, fn (Builder $q) => $q->addSelect('h.'.$typeColumn.' as doctype'))
             ->get();
@@ -127,6 +127,7 @@ final class NonBarcodeMovements
             revenueIncludesCost: $revenueIncludesCost,
             documentId: (int) $r->doc_id,
             lineId: (int) $r->line_id,
+            stoneWeight: (float) ($r->stone_weight ?? 0),
         );
     }
 

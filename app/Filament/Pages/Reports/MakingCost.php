@@ -32,7 +32,7 @@ class MakingCost extends TabbedReportPage
 
     protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $slug = 'reports/making-cost';
 

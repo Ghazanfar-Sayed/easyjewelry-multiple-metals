@@ -29,6 +29,7 @@ class EnsureAllowedUrl
         'financialstatements' => 'profitandlosssheet',
         'barcodehistory' => 'viewbarcodes',
         'stockledger' => 'viewitems',
+        'stockmovement' => 'viewitems',
         'transactionsearch' => 'viewparties',
         // Party Balances split by the user who created each movement
         'partybalancesbysalesman' => 'partybalances',

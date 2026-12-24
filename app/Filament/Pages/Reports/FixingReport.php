@@ -50,7 +50,7 @@ class FixingReport extends ReportPage
 
     protected static string|UnitEnum|null $navigationGroup = 'Stock & Metal';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $slug = 'reports/fixing-report';
 

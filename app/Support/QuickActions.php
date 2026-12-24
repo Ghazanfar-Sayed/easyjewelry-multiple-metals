@@ -18,6 +18,7 @@ use App\Filament\Pages\Reports\PurchaseReport;
 use App\Filament\Pages\Reports\SalesReport;
 use App\Filament\Pages\Reports\StockAging;
 use App\Filament\Pages\Reports\StockLedger;
+use App\Filament\Pages\Reports\StockMovement;
 use App\Filament\Pages\Reports\TradingProfitAndLoss;
 use App\Filament\Pages\Reports\TrialBalance;
 use App\Filament\Pages\Reports\VatReturn;
@@ -123,7 +124,7 @@ class QuickActions
         'inventory' => [
             'title' => 'Inventory Center', 'header' => 'items', 'arrows' => false,
             'flow' => ['item' => 'Add Item', 'transfermetal' => 'Transfer Metal', 'stocktaking' => 'Stocktaking'],
-            'extras' => ['items' => 'Items', 'barcodes' => 'Barcodes', 'branchstock' => 'Branch Stock', 'stockledger' => 'Stock Ledger', 'stockaging' => 'Stock Aging',
+            'extras' => ['items' => 'Items', 'barcodes' => 'Barcodes', 'branchstock' => 'Branch Stock', 'stockledger' => 'Stock Ledger', 'stockmovement' => 'Stock Movement', 'stockaging' => 'Stock Aging',
                 'stockbypurity' => 'Stock by Purity', 'makingcost' => 'Making Cost'],
         ],
         'company' => [
@@ -267,6 +268,7 @@ class QuickActions
             'barcodes' => self::link('Barcodes', 'fas fa-barcode', 'heroicon-o-qr-code', ['page' => 'viewbarcodes'], [BarcodeResource::class, 'index']),
             ...self::branchStock(),
             'stockledger' => self::link('Stock Ledger', 'fas fa-stream', 'heroicon-o-bars-3-bottom-left', ['page' => 'stockledger'], [StockLedger::class]),
+            'stockmovement' => self::link('Stock Movement', 'fas fa-exchange-alt', 'heroicon-o-arrows-right-left', ['page' => 'stockmovement'], [StockMovement::class]),
             'stockaging' => self::link('Stock Aging', 'fas fa-hourglass-half', 'heroicon-o-clock', ['page' => 'stockaging'], [StockAging::class]),
             'stockbypurity' => self::link('Stock by Purity', 'fas fa-layer-group', 'heroicon-o-square-3-stack-3d',
                 ['page' => 'nonbarcodestockbypurity', 'allow' => 'nonbarcodestockbypurity'], [NonBarcodeStockByPurity::class]),

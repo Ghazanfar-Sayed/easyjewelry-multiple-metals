@@ -247,6 +247,7 @@ return [
     'signout' => '/admin',
     'stockaging' => '/admin/reports/stock-aging',
     'stockledger' => '/admin/reports/stock-ledger',
+    'stockmovement' => '/admin/reports/stock-movement',
     // Non-barcode Stock by Purity (feature/nonbarcode-stock-by-purity)
     'nonbarcodestockbypurity' => '/admin/reports/non-barcode-stock-by-purity',
     // Making Cost report (feature/making-cost-report)

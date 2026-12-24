@@ -1819,6 +1819,13 @@
                       <p>Stock Ledger</p>
                     </a>
                   </li>
+                  {{-- Added after the port: gross, stone, net and pure grams per karat / category / item (StockMovementReport) --}}
+                  <li class="nav-item">
+                    <a href="{{ url('/stockmovement') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Stock Movement</p>
+                    </a>
+                  </li>
                   @endif
                   @if ($page('stockaging'))
                   <li class="nav-item">

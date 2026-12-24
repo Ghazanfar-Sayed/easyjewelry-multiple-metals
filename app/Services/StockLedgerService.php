@@ -121,6 +121,9 @@ class StockLedgerService
 
     public const METRICS = ['qty', 'gweight', 'pweight', 'value'];
 
+    /** What the buckets add up: the figures the ledger shows + the stone grams inside the gross weight (StockMovementReport). */
+    protected const SUMMED = [...self::METRICS, 'sweight'];
+
     protected const EPSILON = 1e-9;
 
     /** @var list<array<string, mixed>>|null every movement of every item, all branches, internal transfers included */
@@ -227,7 +230,7 @@ class StockLedgerService
         $provisional = 0.0;
 
         foreach ($rows as $key => &$row) {
-            foreach (self::METRICS as $metric) {
+            foreach (self::SUMMED as $metric) {
                 $row['closing'][$metric] = $row['opening'][$metric] + $row['in'][$metric] - $row['out'][$metric];
             }
 
@@ -238,7 +241,7 @@ class StockLedgerService
             }
 
             foreach (['opening', 'in', 'out', 'closing'] as $bucket) {
-                foreach (self::METRICS as $metric) {
+                foreach (self::SUMMED as $metric) {
                     $totals[$row['kind']][$bucket][$metric] += $row[$bucket][$metric];
                     $totals['all'][$bucket][$metric] += $row[$bucket][$metric];
                 }
@@ -454,7 +457,7 @@ class StockLedgerService
             ->where('i.barcodeable', 1)
             ->orderBy('b.id')
             ->get(['b.id', 'b.in_type', 'b.in_ref_id', 'b.in_ref_details_id', 'b.out_type', 'b.out_ref_id', 'b.item_id', 'b.barcode',
-                'b.description', 'b.gweight', 'b.pweight', 'b.unitmaking', 'b.branch', 'b.layaway', 'b.available', 'b.soldtoshopify']);
+                'b.description', 'b.gweight', 'b.pweight', 'b.unitmaking', 'b.stone_weight', 'b.branch', 'b.layaway', 'b.available', 'b.soldtoshopify']);
 
         if ($rows->isEmpty()) {
             return [];
@@ -621,6 +624,8 @@ class StockLedgerService
             'um' => (float) $current->unitmaking - $deltas['um'],
         ];
 
+        $stones = (float) $current->stone_weight; // the piece keeps its stones; a revaluation does not touch them
+
         $head = $chain->first();
         [$unit, $fixed, $deemed] = $this->pieceMetalCost($head, $docs, $billLines, $events[0]['date']);
         $value = fn (array $s): float => ($unit !== null ? $unit * $s['p'] : $fixed) + $s['um'] * $s['g'];
@@ -642,7 +647,8 @@ class StockLedgerService
                 $change = ['qty' => 0.0, 'gweight' => $e['delta']['g'], 'pweight' => $e['delta']['p'], 'value' => $value($state) - $before];
             } else {
                 $sign = self::direction($e['kind']) === 'in' ? 1.0 : -1.0;
-                $change = ['qty' => $sign, 'gweight' => $sign * $state['g'], 'pweight' => $sign * $state['p'], 'value' => $sign * $value($state)];
+                $change = ['qty' => $sign, 'gweight' => $sign * $state['g'], 'pweight' => $sign * $state['p'], 'value' => $sign * $value($state),
+                    'sweight' => $sign * $stones];
             }
 
             $movements[] = $this->movement([
@@ -765,6 +771,7 @@ class StockLedgerService
                 'qty' => $sign * $mv->quantity,
                 'gweight' => $sign * $mv->gweight,
                 'pweight' => $sign * $mv->pweight,
+                'sweight' => $sign * $mv->stoneWeight,
                 'value' => $sign * ($in ? (float) $row['value'] : (float) $row['cost']),
                 'deemed' => $in && $mv->value === null,
                 'provisional' => (float) $row['provisional'],
@@ -875,6 +882,7 @@ class StockLedgerService
         return array_merge([
             'deemed' => false,
             'provisional' => 0.0,
+            'sweight' => 0.0,
             'note' => '',
             'seq' => $this->seq++,
         ], $fields);
@@ -1127,7 +1135,7 @@ class StockLedgerService
 
     public static function blankBucket(): array
     {
-        return ['qty' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'value' => 0.0];
+        return ['qty' => 0.0, 'gweight' => 0.0, 'pweight' => 0.0, 'value' => 0.0, 'sweight' => 0.0];
     }
 
     protected static function blankBuckets(): array
@@ -1137,7 +1145,7 @@ class StockLedgerService
 
     protected static function add(array &$bucket, array $m, float $sign = 1.0): void
     {
-        foreach (self::METRICS as $metric) {
+        foreach (self::SUMMED as $metric) {
             $bucket[$metric] += $sign * $m[$metric];
         }
     }

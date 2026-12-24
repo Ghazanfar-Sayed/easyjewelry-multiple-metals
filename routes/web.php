@@ -498,6 +498,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/shopifytobeadded', [Pages\ShopifytobeaddedController::class, 'index'])->name('shopifytobeadded');
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
         Route::get('/stockledger', [Pages\StockledgerController::class, 'index'])->name('stockledger');
+        // Stock Movement: opening, inward, outward and closing grams per karat / category / item (allowed by viewitems, like the Stock Ledger)
+        Route::get('/stockmovement', [Pages\StockmovementController::class, 'index'])->name('stockmovement');
         // --- Non-barcode Stock by Purity (feature/nonbarcode-stock-by-purity): its own page permission, page.nonbarcodestockbypurity ---
         Route::get('/nonbarcodestockbypurity', [Pages\NonbarcodestockbypurityController::class, 'index'])->name('nonbarcodestockbypurity');
         // --- end Non-barcode Stock by Purity ---
