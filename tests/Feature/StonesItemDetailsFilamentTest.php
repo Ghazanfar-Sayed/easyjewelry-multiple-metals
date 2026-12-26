@@ -227,6 +227,31 @@ class StonesItemDetailsFilamentTest extends TestCase
         $this->assertEquals($before, $component->get('data.details.a'));
     }
 
+    public function test_the_pop_up_shows_every_figure_with_the_same_decimals_and_changes_none_of_them(): void
+    {
+        $line = ['purity' => 0.9167, 'stone_weight' => 5, 'stone_rate' => 12.345, 'gweight' => 100] + $this->billLine(20000);
+        $component = $this->bill(CreateBill::class)->set('data.details', ['a' => $line]);
+
+        $component->mountAction($this->itemDetails('details', 'a'));
+        foreach (['gweight' => '100.000', 'stone_weight' => '5.000', 'subtotal' => '20000.00', 'quantity' => '1',
+            // more decimals than the box has: shown as typed, never rounded
+            'purity' => 0.9167, 'stone_rate' => 12.345] as $field => $shown) {
+            $this->assertSame($shown, $component->get(self::MODAL.$field), $field);
+        }
+
+        // a figure typed gets its decimals, a box emptied stays empty
+        $component->set(self::MODAL.'gweight', '88');
+        $this->assertSame('88.000', $component->get(self::MODAL.'gweight'));
+        $component->set(self::MODAL.'gweight', '');
+        $this->assertNull($component->get(self::MODAL.'gweight'));
+        $component->callMountedAction()->assertHasActionErrors(['gweight' => 'required']);
+
+        $component->set(self::MODAL.'gweight', '88')->callMountedAction()->assertHasNoActionErrors();
+        foreach (['gweight' => 88.0, 'purity' => 0.9167, 'stone_rate' => 12.345, 'subtotal' => 20000.0] as $field => $saved) {
+            $this->assertEqualsWithDelta($saved, (float) $component->get('data.details.a.'.$field), 1e-9, $field);
+        }
+    }
+
     public function test_next_saves_the_line_and_opens_the_one_after_it(): void
     {
         $component = $this->bill(CreateBill::class)->set('data.details', ['a' => $this->billLine(20000), 'b' => $this->billLine(10000)]);

@@ -9,6 +9,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
@@ -19,18 +20,24 @@ use Filament\Support\Icons\Heroicon;
 
 /**
  * The "Item Details" pop-up of a bill / invoice line in the panel, laid out like WinGold's (user, 2026-12-19):
- * the line's item, description and purity on top, then four columns whose rows line up —
+ * the line's item, description, purity and net weight on top, then boxes of four columns that line up and have no
+ * gaps (user, 2026-12-26), each row of the first one reading weight × rate = amount —
  *
  *   Weight / Quantity   | Rate              | Amount           | Tax
  *   Gross Weight        | Making Rate       | Making Value     | Tax @ vat% (on the making)
  *   Stone Weight        | Stone Rate        | Stone Value      | Tax on stones (always 0, App\Support\Stones)
- *   Net Weight          |                   |                  |
  *   Pure Weight         | Metal Rate        | Metal Value      | Tax on the metal (a Fix W/O Hedge line's)
- *   No of Pieces        |                   | Total Amount     | Total Tax
- *                       |                   |                  | Net Amount
  *
- * On a bill ($standardPurity given) the top row reads Standard Purity | Actual Purity | Difference and the weights
- * Standard Pure Wt. | Actual Pure Wt. | Purity Diff. (a Fix bill: with its value), App\Support\PurityDifference.
+ *   Totals
+ *   No of Pieces        | Total Amount      | Total Tax        | Net Amount
+ *
+ * On a bill ($standardPurity given) the top row reads Standard Purity | Actual Purity | Difference, the pure weight is
+ * the Actual Pure Wt., and between the two boxes comes App\Support\PurityDifference:
+ *
+ *   Purity
+ *   Net Weight          | Standard Pure Wt. | Purity Diff.     | Purity Diff. Value (a Fix bill)
+ *
+ * What a figure means is said in the tooltip of its label, so that every row is one line high.
  *
  * and a status line (line no | item | description | purity | gross | net amount). Every input is live and runs
  * through the SAME line maths as the line itself (the form passes its own BillMath / InvoiceMath call), so the
@@ -49,6 +56,9 @@ final class ItemDetailsAction
 
     /** The line fields the maths work out, set back on the pop-up after every change and written back on Save. */
     public const COMPUTED_FIELDS = ['pweight', 'stone_value', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total'];
+
+    /** The line fields shown with the weight's decimals; the pieces have none, the others the amount's. */
+    private const WEIGHT_FIELDS = ['purity', 'gweight', 'stone_weight', 'pweight'];
 
     /**
      * The row button and its pop-up.
@@ -271,10 +281,9 @@ final class ItemDetailsAction
                 }
             }
             $line = $compute($line, $context['header'], $trigger, $context['operation']);
-            foreach (self::COMPUTED_FIELDS as $field) {
-                if (array_key_exists($field, $line)) {
-                    $set($field, $line[$field]);
-                }
+            // the field just typed too: it gets its decimals (PaddedNumberCast)
+            foreach (array_intersect_key($line, array_flip(self::COMPUTED_FIELDS)) + [$trigger => $get($trigger)] as $field => $value) {
+                $set($field, $value);
             }
             $derived = self::derived($line, $context['header'], $vatRate($line, $context['header']), $makingInBaseCurrency)
                 + self::purityFigures($line, $context['header'], $standardPurity);
@@ -284,12 +293,18 @@ final class ItemDetailsAction
         };
 
         $input = function (string $name, string $label, ?string $suffix = null) use ($editable, $react): TextInput {
-            $field = TextInput::make($name)->label($label)->suffix($suffix);
+            $decimals = match (true) {
+                $name === 'quantity' => 0,
+                in_array($name, self::WEIGHT_FIELDS, true) => InvoiceMath::weightAccuracy(),
+                default => InvoiceMath::amountAccuracy(),
+            };
+            $field = TextInput::make($name)->label($label)->suffix($suffix)->stateCast(new PaddedNumberCast($decimals));
             if (! in_array($name, $editable, true)) {
                 return $field->readOnly();
             }
 
-            return $field->numeric()->live(onBlur: true)->afterStateUpdated($react($name));
+            return $field->type('number')->step('any')->inputMode('decimal')->rule('numeric')
+                ->live(onBlur: true)->afterStateUpdated($react($name));
         };
 
         // the four columns, rows lined up on a wide screen; on a narrow one each column stays together
@@ -312,46 +327,50 @@ final class ItemDetailsAction
             ->autofocus(! in_array('gweight', $editable, true) && in_array('total', $editable, true))
             ->extraInputAttributes(['class' => 'font-semibold']);
 
-        // a bill has two more rows: the standard pure weight above the actual one, their difference under it
+        // a bill has a box more: the standard pure weight and what is between it and the actual one
         $purities = $standardPurity !== null;
         $fix = (bool) ($context['header']['fix'] ?? false);
-        $pure = $purities ? 5 : 4;
-        $last = $purities ? 7 : 5;
+        $about = fn (TextInput $field, string $meaning): TextInput => $field->hintIcon(Heroicon::OutlinedInformationCircle, $meaning);
+        $net = $about(TextInput::make('net_weight')->label('Net Weight')->suffix('g')->readOnly(), 'Gross weight − stone weight');
 
-        $columns = array_values(array_filter([
+        $columns = [
             $heading('Weight / Quantity', 1),
             $heading('Rate', 2),
             $heading('Amount', 3),
             $heading('Tax', 4),
 
             $cell($gross, 1, 1),
-            $cell($input('unitmaking', 'Making Rate', $makingCurrency.'/g')
-                ->helperText('Per gram of the gross weight, stones included'), 1, 2),
+            $cell($about($input('unitmaking', 'Making Rate', $makingCurrency.'/g'), 'Per gram of the gross weight, stones included'), 1, 2),
             $cell($input('totalmaking', 'Making Value', $makingCurrency), 1, 3),
             $cell(TextInput::make('making_vat')->label('Tax @ '.self::percent($rate).' %')->suffix($currency)->readOnly(), 1, 4),
 
             $cell($stone, 2, 1),
             $cell($input('stone_rate', 'Stone Rate', $base.'/g'), 2, 2),
             $cell($input('stone_value', 'Stone Value', $currency), 2, 3),
-            $cell(TextInput::make('stone_vat')->label('Tax on stones')->suffix($currency)->helperText('No VAT on stones')->readOnly(), 2, 4),
+            $cell($about(TextInput::make('stone_vat')->label('Tax on stones')->suffix($currency)->readOnly(), 'No VAT on stones'), 2, 4),
 
-            $cell(TextInput::make('net_weight')->label('Net Weight')->suffix('g')->helperText('Gross weight − stone weight')->readOnly(), 3, 1),
+            $cell($about($input('pweight', $purities ? 'Actual Pure Wt.' : 'Pure Weight', 'g'), $purities ? 'Net weight × actual purity: what the supplier is owed' : 'Net weight × purity'), 3, 1),
+            $cell($about(TextInput::make('metal_rate')->label('Metal Rate')->suffix($currency.'/g')->readOnly(), 'Metal value ÷ pure weight'), 3, 2),
+            $cell(TextInput::make('metal_value')->label('Metal Value')->suffix($currency)->readOnly(), 3, 3),
+            $cell(TextInput::make('metal_vat')->label('Tax on the metal')->suffix($currency)->readOnly(), 3, 4),
+        ];
 
-            $purities ? $cell(TextInput::make('standard_pweight')->label('Standard Pure Wt.')->suffix('g')->helperText('Net weight × standard purity: what the stock gets')->readOnly(), 4, 1) : null,
-
-            $cell($input('pweight', $purities ? 'Actual Pure Wt.' : 'Pure Weight', 'g'), $pure, 1),
-            $cell(TextInput::make('metal_rate')->label('Metal Rate')->suffix($currency.'/g')->helperText('Metal value ÷ pure weight')->readOnly(), $pure, 2),
-            $cell(TextInput::make('metal_value')->label('Metal Value')->suffix($currency)->readOnly(), $pure, 3),
-            $cell(TextInput::make('metal_vat')->label('Tax on the metal')->suffix($currency)->readOnly(), $pure, 4),
-
-            $purities ? $cell(TextInput::make('purity_diff')->label('Purity Diff.')->suffix('g')->helperText('Actual − standard pure weight: + a loss, − a gain')->readOnly(), 6, 1) : null,
-            $purities && $fix ? $cell(TextInput::make('purity_diff_value')->label('Purity Diff. Value')->suffix($currency)->helperText('Its part of the metal value')->readOnly(), 6, 3) : null,
-
-            in_array('quantity', $hidden, true) ? null : $cell($input('quantity', 'No of Pieces'), $last, 1),
-            $cell($input('subtotal', 'Total Amount', $currency)->extraInputAttributes(['class' => 'font-semibold']), $last, 3),
-            $cell($input('vat', 'Total Tax', $currency), $last, 4),
-            $cell($total, $last + 1, 4),
+        $purity = array_values(array_filter([
+            $net,
+            $about(TextInput::make('standard_pweight')->label('Standard Pure Wt.')->suffix('g')->readOnly(), 'Net weight × standard purity: what the stock gets'),
+            $about(TextInput::make('purity_diff')->label('Purity Diff.')->suffix('g')->readOnly(), 'Actual − standard pure weight: + a loss, − a gain'),
+            $fix ? $about(TextInput::make('purity_diff_value')->label('Purity Diff. Value')->suffix($currency)->readOnly(), 'Its part of the metal value') : null,
         ]));
+
+        // the wholesale invoice has no pieces: the amounts keep their columns
+        $pieces = ! in_array('quantity', $hidden, true);
+        $totals = array_values(array_filter([
+            $pieces ? $input('quantity', 'No of Pieces') : null,
+            $input('subtotal', 'Total Amount', $currency)->extraInputAttributes(['class' => 'font-semibold'])->columnStart(['lg' => 2]),
+            $input('vat', 'Total Tax', $currency),
+            $total,
+        ]));
+        $box = ['default' => 1, 'sm' => 2, 'lg' => 4];
 
         $status = function (Get $get) use ($context, $currency): string {
             return implode('  |  ', [
@@ -365,15 +384,17 @@ final class ItemDetailsAction
         };
 
         return [
-            Grid::make(['default' => 1, 'md' => $purities ? 6 : 4])->components(array_values(array_filter([
+            Grid::make(['default' => 1, 'md' => $purities ? 6 : 5])->components(array_values(array_filter([
                 TextInput::make('item')->label('Item')->readOnly()->dehydrated(false),
                 TextInput::make('description')->label('Description')->required()->maxLength(1000)->columnSpan(['md' => 2])
                     ->readOnly(! in_array('description', $editable, true)),
                 $purities ? TextInput::make('standard_purity')->label('Standard Purity')->readOnly() : null,
                 $input('purity', $purities ? 'Actual Purity' : 'Purity'),
-                $purities ? TextInput::make('purity_difference')->label('Difference')->readOnly() : null,
+                $purities ? TextInput::make('purity_difference')->label('Difference')->readOnly() : $net,
             ]))),
-            Grid::make(['default' => 1, 'lg' => 4])->components($columns),
+            Fieldset::make('Weights and amounts')->columns(['default' => 1, 'lg' => 4])->components($columns),
+            ...($purities ? [Fieldset::make('Purity')->columns($box)->components($purity)] : []),
+            Fieldset::make('Totals')->columns($box)->components($totals),
             Text::make($status)->weight(FontWeight::SemiBold),
         ];
     }

@@ -40,9 +40,10 @@
 @endphp
 <style>
   #ejItemDetailsModal .ej-idm-grid th.ej-idm-head { background: #f4f6f9; border: 1px solid #dee2e6; text-align: center; font-weight: 600; }
-  #ejItemDetailsModal .ej-idm-grid td { vertical-align: middle; padding: .2rem .35rem; }
+  #ejItemDetailsModal .ej-idm-grid th.ej-idm-group { background: #f4f6f9; border: 1px solid #dee2e6; font-weight: 600; padding: .2rem .5rem; }
+  #ejItemDetailsModal .ej-idm-grid td { vertical-align: middle; padding: .2rem .25rem; }
   #ejItemDetailsModal .ej-idm-grid td.ej-idm-label { text-align: right; white-space: nowrap; font-size: .85rem; color: #495057; }
-  #ejItemDetailsModal .ej-idm-grid input { min-width: 7rem; }
+  #ejItemDetailsModal .ej-idm-grid input { min-width: 6.5rem; }
   #ejItemDetailsModal .ej-idm-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 2.5rem; height: 2.5rem; }
   #ejItemDetailsModal .ej-idm-nav.ej-idm-prev { left: .4rem; }
   #ejItemDetailsModal .ej-idm-nav.ej-idm-next { right: .4rem; }
@@ -67,7 +68,7 @@
             <label class="mb-0 small">Item</label>
             <input type="text" class="form-control form-control-sm" data-idm="item" readonly tabindex="-1">
           </div>
-          <div class="{{ $purityDifference ? 'col-md-3' : 'col-md-6' }}">
+          <div class="{{ $purityDifference ? 'col-md-3' : 'col-md-5' }}">
             <label class="mb-0 small">Description</label>
             <input type="text" class="form-control form-control-sm" data-idm="desc" autocomplete="off">
           </div>
@@ -77,7 +78,7 @@
             <input type="text" class="form-control form-control-sm text-right" data-idm="standardpurity" readonly tabindex="-1">
           </div>
           @endif
-          <div class="{{ $purityDifference ? 'col-md-2' : 'col-md-3' }}">
+          <div class="col-md-2">
             <label class="mb-0 small">{{ $purityDifference ? 'Actual Purity' : 'Purity' }}</label>
             <input type="text" class="form-control form-control-sm text-right" data-idm="purity" autocomplete="off" inputmode="decimal">
           </div>
@@ -85,6 +86,11 @@
           <div class="col-md-2">
             <label class="mb-0 small">Difference</label>
             <input type="text" class="form-control form-control-sm text-right" data-idm="puritydifference" readonly tabindex="-1">
+          </div>
+          @else
+          <div class="col-md-2">
+            <label class="mb-0 small">Net Weight (g) <i class="fas fa-info-circle text-muted" title="Gross weight − stone weight"></i></label>
+            <input type="text" class="form-control form-control-sm text-right" data-idm="netweight" readonly tabindex="-1">
           </div>
           @endif
         </div>
@@ -103,7 +109,7 @@
               <tr>
                 <td class="ej-idm-label">Gross Weight (g)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="gweight" autocomplete="off" inputmode="decimal"></td>
-                <td class="ej-idm-label">Making Rate (<span class="ej-idm-making-cur"></span>/g)</td>
+                <td class="ej-idm-label">Making Rate (<span class="ej-idm-making-cur"></span>/g) <i class="fas fa-info-circle text-muted" title="Per gram of the gross weight, stones included"></i></td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="unitmaking" autocomplete="off" inputmode="decimal"></td>
                 <td class="ej-idm-label">Making Value (<span class="ej-idm-making-cur"></span>)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="totalmaking" autocomplete="off" inputmode="decimal"></td>
@@ -117,25 +123,13 @@
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="stonerate" autocomplete="off" inputmode="decimal"></td>
                 <td class="ej-idm-label">Stone Value (<span class="ej-idm-cur"></span>)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="stonevalue" readonly tabindex="-1"></td>
-                <td class="ej-idm-label">Tax on stones</td>
-                <td><input type="text" class="form-control form-control-sm text-right" data-idm="taxstone" readonly tabindex="-1"><small class="text-muted">No VAT on stones</small></td>
+                <td class="ej-idm-label">Tax on stones <i class="fas fa-info-circle text-muted" title="No VAT on stones"></i></td>
+                <td><input type="text" class="form-control form-control-sm text-right" data-idm="taxstone" readonly tabindex="-1"></td>
               </tr>
               <tr>
-                <td class="ej-idm-label">Net Weight (g)</td>
-                <td><input type="text" class="form-control form-control-sm text-right" data-idm="netweight" readonly tabindex="-1"></td>
-                <td colspan="6"></td>
-              </tr>
-              @if ($purityDifference)
-              <tr>
-                <td class="ej-idm-label">Standard Pure Wt. (g)</td>
-                <td><input type="text" class="form-control form-control-sm text-right" data-idm="standardpweight" readonly tabindex="-1"></td>
-                <td colspan="6"></td>
-              </tr>
-              @endif
-              <tr>
-                <td class="ej-idm-label">{{ $purityDifference ? 'Actual Pure Wt.' : 'Pure Weight' }} (g)</td>
+                <td class="ej-idm-label">{{ $purityDifference ? 'Actual Pure Wt.' : 'Pure Weight' }} (g) <i class="fas fa-info-circle text-muted" title="{{ $purityDifference ? 'Net weight × actual purity: what the supplier is owed' : 'Net weight × purity' }}"></i></td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="pweight" readonly tabindex="-1"></td>
-                <td class="ej-idm-label">Metal Rate (<span class="ej-idm-cur"></span>/g)</td>
+                <td class="ej-idm-label">Metal Rate (<span class="ej-idm-cur"></span>/g) <i class="fas fa-info-circle text-muted" title="Metal value ÷ pure weight"></i></td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="metalrate" readonly tabindex="-1"></td>
                 <td class="ej-idm-label">Metal Value (<span class="ej-idm-cur"></span>)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="metalvalue" readonly tabindex="-1"></td>
@@ -143,26 +137,26 @@
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="taxmetal" readonly tabindex="-1"></td>
               </tr>
               @if ($purityDifference)
-              <tr title="Actual − standard pure weight: + a loss, − a gain. The stock gets the standard pure weight, the supplier is owed the actual one.">
-                <td class="ej-idm-label">Purity Diff. (g)</td>
+              <tr><th colspan="8" class="ej-idm-group">Purity</th></tr>
+              <tr>
+                <td class="ej-idm-label">Net Weight (g) <i class="fas fa-info-circle text-muted" title="Gross weight − stone weight"></i></td>
+                <td><input type="text" class="form-control form-control-sm text-right" data-idm="netweight" readonly tabindex="-1"></td>
+                <td class="ej-idm-label">Standard Pure Wt. (g) <i class="fas fa-info-circle text-muted" title="Net weight × standard purity: what the stock gets"></i></td>
+                <td><input type="text" class="form-control form-control-sm text-right" data-idm="standardpweight" readonly tabindex="-1"></td>
+                <td class="ej-idm-label">Purity Diff. (g) <i class="fas fa-info-circle text-muted" title="Actual − standard pure weight: + a loss, − a gain"></i></td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="puritydiff" readonly tabindex="-1"></td>
-                <td colspan="2"></td>
-                <td class="ej-idm-label ej-idm-purity-value">Purity Diff. Value (<span class="ej-idm-cur"></span>)</td>
+                <td class="ej-idm-label ej-idm-purity-value">Purity Diff. Value (<span class="ej-idm-cur"></span>) <i class="fas fa-info-circle text-muted" title="Its part of the metal value"></i></td>
                 <td class="ej-idm-purity-value"><input type="text" class="form-control form-control-sm text-right" data-idm="puritydiffvalue" readonly tabindex="-1"></td>
-                <td colspan="2"></td>
               </tr>
               @endif
+              <tr><th colspan="8" class="ej-idm-group">Totals</th></tr>
               <tr>
                 <td class="ej-idm-label">No of Pieces</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="qty" autocomplete="off" inputmode="numeric"></td>
-                <td colspan="2"></td>
                 <td class="ej-idm-label font-weight-bold">Total Amount (<span class="ej-idm-cur"></span>)</td>
                 <td><input type="text" class="form-control form-control-sm text-right font-weight-bold" data-idm="subtotal" autocomplete="off" inputmode="decimal"></td>
                 <td class="ej-idm-label">Total Tax (<span class="ej-idm-cur"></span>)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="vat" readonly tabindex="-1"></td>
-              </tr>
-              <tr>
-                <td colspan="6"></td>
                 <td class="ej-idm-label font-weight-bold">Net Amount (<span class="ej-idm-cur"></span>)</td>
                 <td><input type="text" class="form-control form-control-sm text-right font-weight-bold" data-idm="total" autocomplete="off" inputmode="decimal"></td>
               </tr>
