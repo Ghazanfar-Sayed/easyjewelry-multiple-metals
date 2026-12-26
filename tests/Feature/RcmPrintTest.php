@@ -205,6 +205,20 @@ class RcmPrintTest extends TestCase
         $this->assertStringContainsString('reverse charge', (string) RcmPrint::problem('invoice', Invoice::find($retail)));
     }
 
+    /** Hedged and taxed, but of an item without VAT (bars): zero rated, so the sheet may not declare a reverse charge. */
+    public function test_a_zero_rated_hedged_document_has_no_rcm_print(): void
+    {
+        foreach (['invoice', 'bill'] as $kind) {
+            $id = $this->document($kind, HedgeFixing::FIX, HedgeFixing::HEDGE);
+            $this->assertNull(RcmPrint::problem($kind, DB::table('tbl_'.$kind)->find($id)));
+
+            DB::table('tbl_'.$kind.'_details')->where($kind.'_id', $id)->update(['vat' => 0, 'vat_code' => 'ZR']);
+            DB::table('tbl_'.$kind)->where('id', $id)->update(['vat' => 0]);
+            $this->assertStringContainsString('No line of this '.$kind, (string) RcmPrint::problem($kind, DB::table('tbl_'.$kind)->find($id)));
+            $this->get('/admin/print/'.$kind.'/'.$id.'?format=rcm')->assertOk()->assertDontSee('Declaration Note');
+        }
+    }
+
     /** The reverse charge is between registered dealers and needs the buyer's declaration: said on the screen, not printed. */
     public function test_it_warns_when_the_party_does_not_qualify(): void
     {

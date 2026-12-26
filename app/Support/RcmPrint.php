@@ -84,7 +84,9 @@ final class RcmPrint
 
         $vat = (float) ($document->vat ?? 0);
         $wholeAmount = HedgeFixing::taxedOnSubtotal($document->{$type} ?? 2, $document->{$hedge} ?? null);
-        if ((int) ($document->{$tax} ?? 1) === 2 || ($wholeAmount && abs($vat) < 0.005)) {
+        // no VAT at all is zero rated unless the lines say RC; a voided document has no figures left, it keeps its sheet
+        $noVat = abs($vat) < 0.005 && ($wholeAmount || ($document->voided_at ?? null) === null);
+        if ((int) ($document->{$tax} ?? 1) === 2 || $noVat) {
             return TaxInvoice::hasReverseCharge($kind, $document) ? null
                 : 'No line of this '.$kind.' is under the reverse charge (tax code RC).';
         }
