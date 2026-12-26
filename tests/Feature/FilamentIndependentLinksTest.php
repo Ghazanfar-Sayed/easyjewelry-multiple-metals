@@ -118,7 +118,8 @@ class FilamentIndependentLinksTest extends TestCase
         $zero = ['physical' => 0.0, 'party' => 0.0];
         $ledger = ['label' => 'Gold', 'metal' => Metal::GOLD, 'from' => null, 'to' => '2026-12-31', 'branch' => 'All branches',
             'brought_forward' => $zero, 'brought_forward_balance' => $zero, 'rows' => [$row],
-            'totals' => ['physical_in' => 0.0, 'physical_out' => 1.0, 'party_in' => 0.0, 'party_out' => 0.0], 'closing' => $zero];
+            'totals' => ['physical_in' => 0.0, 'physical_out' => 1.0, 'party_in' => 0.0, 'party_out' => 0.0], 'closing' => $zero,
+            'purity_difference' => ['brought_forward' => 0.0, 'brought_forward_balance' => 0.0, 'total' => 0.0, 'closing' => 0.0, 'shown' => false]];
         $render = fn () => view('partials.metal-ledger', ['ledger' => $ledger, 'accuracy' => 3, 'all' => false])->render();
 
         $this->assertStringContainsString('href="'.e(url('/editinvoice?id=42')).'"', $render());
