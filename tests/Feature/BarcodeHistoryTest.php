@@ -357,7 +357,7 @@ class BarcodeHistoryTest extends TestCase
         $this->get('/barcodehistory?barcode='.$this->code)
             ->assertOk()
             ->assertSee('Barcode History — '.$this->code)
-            ->assertSee('Metal Transfer')
+            ->assertSee('Contra')
             ->assertSee('BH-INV-1')
             ->assertSee(url('/viewinvoice?id='.$ids['invoice']), false)
             ->assertDontSee('BH-INV-NOISE');

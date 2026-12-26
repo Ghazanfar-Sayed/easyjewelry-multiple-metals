@@ -219,7 +219,7 @@ class ViewnonbarcodesController extends PageController
             $transactions[] = [
                 'timestamp' => strtotime($rowin->date),
                 'date' => $rowin->date,
-                'type' => 'In - Metal Transfer',
+                'type' => 'In - Contra',
                 'id' => $rowin->id,
                 'quantity' => $rowin->quantity,
                 'gweight' => $rowin->gweight,
@@ -236,7 +236,7 @@ class ViewnonbarcodesController extends PageController
             $transactions[] = [
                 'timestamp' => strtotime($rowout->date),
                 'date' => $rowout->date,
-                'type' => 'Out - Metal Transfer',
+                'type' => 'Out - Contra',
                 'id' => $rowout->id,
                 'quantity' => $rowout->quantity,
                 'gweight' => $rowout->gweight,

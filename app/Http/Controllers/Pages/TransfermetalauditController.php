@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Filament\Support\TransferMetalAuditDiff;
 use App\Services\TransferMetalAuditService;
 
 /** Metal transfer audit log (admin only) — the invoice audit list over tbl_transfer_metal_audit. */
@@ -11,11 +12,11 @@ class TransfermetalauditController extends InvoiceauditController
     {
         return [
             'service' => TransferMetalAuditService::class,
-            'diff' => \App\Filament\Support\TransferMetalAuditDiff::class,
-            'noun' => 'Metal transfer',
-            'plural' => 'metal transfers',
-            'title' => 'Metal Transfer Audit Log',
-            'subtitle' => 'Who transferred metal between branches, and which transfers were deleted',
+            'diff' => TransferMetalAuditDiff::class,
+            'noun' => 'Contra',
+            'plural' => 'contras',
+            'title' => 'Contra Audit Log',
+            'subtitle' => 'Who transferred metal between branches, and which contras were deleted',
             'param' => 'transfer',
             'listUrl' => '/transfermetalaudit',
             'detailUrl' => '/transfermetalauditdetail',

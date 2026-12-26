@@ -316,12 +316,12 @@ class SaveAndNewMetalTest extends TestCase
 
         $this->assertGreaterThan(0, $id);
         $response->assertRedirect(url('/viewtransfersmt'))
-            ->assertSessionHas(SaveAndNew::NOTICE, ['text' => 'Metal transfer #'.$id.' saved', 'url' => '/viewtransfersmt', 'link' => 'View list'])
+            ->assertSessionHas(SaveAndNew::NOTICE, ['text' => 'Contra #'.$id.' saved', 'url' => '/viewtransfersmt', 'link' => 'View list'])
             ->assertSessionHas(ModaltransfermetalController::REOPEN, 'transfermetlamodal');
 
         // the page it went back to opens the single transfer pop-up again (and not the multiple one)
         $this->get('/viewtransfersmt')->assertOk()
-            ->assertSee('Metal transfer #'.$id.' saved')
+            ->assertSee('Contra #'.$id.' saved')
             ->assertSee("$('#transfermetlamodal').modal({backdrop: 'static', keyboard: false});", false)
             ->assertDontSee("$('#transfermetalmultiplemodal').modal({backdrop: 'static', keyboard: false});", false);
     }
@@ -399,7 +399,7 @@ class SaveAndNewMetalTest extends TestCase
         $this->fillSingle(Livewire::test(TransferMetal::class), $code)
             ->call('saveTransfer')
             ->assertHasNoErrors()
-            ->assertNotified('Metal transferred')
+            ->assertNotified('Contra saved')
             ->assertRedirect(TransferMetalResource::getUrl('index'));
 
         $this->assertSame(1, DB::table('tbl_transfer_metal')->where('item_details_id', $code)->count());
@@ -416,7 +416,7 @@ class SaveAndNewMetalTest extends TestCase
         $id = (int) DB::table('tbl_transfer_metal')->where('item_details_id', $code)->value('id');
         $this->assertGreaterThan(0, $id);
 
-        $test->assertNotified('Metal transfer #'.$id.' saved')
+        $test->assertNotified('Contra #'.$id.' saved')
             ->assertNoRedirect()
             ->assertSet('single.itemdetailsidtransfermetal', null)
             ->assertSet('single.tobranchtransfermetal', null);

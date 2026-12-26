@@ -18,7 +18,7 @@
       </div>
       <div class="modal-body">
 
-      <h3 style="text-align:center"><b>Transfer Metal</b></h3>
+      <h3 style="text-align:center"><b>Contra</b></h3>
 
         <label>Date</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
                 <div class="input-group">

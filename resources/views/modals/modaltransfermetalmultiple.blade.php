@@ -20,7 +20,7 @@
       </div>
       <div class="modal-body">
 
-      <h3 style="text-align:center"><b>Multiple Transfer Metal</b></h3>
+      <h3 style="text-align:center"><b>Multiple Contra</b></h3>
 
 
       <div class="row">

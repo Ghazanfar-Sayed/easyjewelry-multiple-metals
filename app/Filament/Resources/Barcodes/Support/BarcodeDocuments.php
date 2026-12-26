@@ -31,7 +31,7 @@ class BarcodeDocuments
         1 => ['tbl_bill', 'Metal Purchase'],
         3 => ['tbl_exchange_metal', 'Metal Exchange'],
         4 => ['tbl_opening', 'Metal Opening'],
-        5 => ['tbl_transfer_metal', 'Metal Transfer'],
+        5 => ['tbl_transfer_metal', 'Contra'],
         7 => ['tbl_sales_return', 'Metal Sales Return'],
     ];
 
@@ -39,7 +39,7 @@ class BarcodeDocuments
     public const OUT_TYPES = [
         2 => ['tbl_invoice', 'Metal Invoice'],
         3 => ['tbl_exchange_metal', 'Metal Exchange'],
-        5 => ['tbl_transfer_metal', 'Metal Transfer'],
+        5 => ['tbl_transfer_metal', 'Contra'],
         6 => ['tbl_purchase_return', 'Metal Purchase Return'],
     ];
 

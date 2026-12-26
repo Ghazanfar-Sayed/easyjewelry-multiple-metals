@@ -47,11 +47,11 @@ class TransferMetal extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Transfers';
+    protected static string|UnitEnum|null $navigationGroup = 'Contra';
 
-    protected static ?string $navigationLabel = 'Transfer Metal';
+    protected static ?string $navigationLabel = 'Contra';
 
-    protected static ?string $title = 'Transfer Metal';
+    protected static ?string $title = 'Contra';
 
     protected static ?int $navigationSort = 0;
 
@@ -92,7 +92,7 @@ class TransferMetal extends Page
     {
         return [
             Action::make('list')
-                ->label('View Transfers')
+                ->label('View Contra')
                 ->icon(Heroicon::OutlinedEye)
                 ->color('gray')
                 ->url(TransferMetalResource::getUrl('index')),
@@ -146,7 +146,7 @@ class TransferMetal extends Page
         return $schema
             ->components([
                 Form::make([
-                    Section::make('Transfer Metal')
+                    Section::make('Contra')
                         ->description('One barcode, or a quantity of a non-barcode item (*code*), from one branch to another.')
                         ->columns(4)
                         ->schema([
@@ -241,7 +241,7 @@ class TransferMetal extends Page
         return $schema
             ->components([
                 Form::make([
-                    Section::make('Transfer Multiple Barcodes')
+                    Section::make('Multiple Contra')
                         ->description('Every selected barcode is transferred from its own branch to the destination branch.')
                         ->columns(4)
                         ->schema([
@@ -304,10 +304,10 @@ class TransferMetal extends Page
     {
         return [
             Action::make($method)->label('Save & Close')->color('gray')->submit($form)
-                ->extraAttributes(['data-save-and' => 'close', 'title' => 'Save and go on to the transfer list (Ctrl+S)']),
+                ->extraAttributes(['data-save-and' => 'close', 'title' => 'Save and go on to the contra list (Ctrl+S)']),
             Action::make($method.'New')->label('Save & New')
                 ->action(fn () => $this->{$method}(true))
-                ->extraAttributes(['data-save-and' => 'new', 'title' => 'Save and start the next transfer (Ctrl+Shift+S)']),
+                ->extraAttributes(['data-save-and' => 'new', 'title' => 'Save and start the next contra (Ctrl+Shift+S)']),
         ];
     }
 
@@ -567,12 +567,12 @@ class TransferMetal extends Page
         $this->resetForms();
 
         if ($andNew) {
-            Notification::make()->success()->title('Metal transfer #'.$transferId.' saved')->actions([self::listLink()])->send();
+            Notification::make()->success()->title('Contra #'.$transferId.' saved')->actions([self::listLink()])->send();
 
             return;
         }
 
-        Notification::make()->success()->title('Metal transferred')->send();
+        Notification::make()->success()->title('Contra saved')->send();
         $this->redirect(TransferMetalResource::getUrl('index'));
     }
 

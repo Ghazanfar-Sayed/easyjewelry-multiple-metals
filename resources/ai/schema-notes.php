@@ -75,7 +75,7 @@ return [
         'tbl_transaction_currency' => 'Money received from / paid to parties (receipts and payments).',
         'tbl_transaction_metal_main' => 'Metal transactions with parties (header).',
         'tbl_transaction_metal' => 'Metal transaction lines (weights moved).',
-        'tbl_transfer_metal' => 'Metal transfers between branches.',
+        'tbl_transfer_metal' => 'Contra: metal moved between branches (the screens call it "Contra"; it was "Transfer Metal" / "Metal Transfer" before).',
         'tbl_user' => 'Users of the software (only id, name, branch, role visible).',
         'tbl_vat_code' => 'VAT codes and rates.',
         'tbl_metal_type' => 'Metal types (gold, silver ...).',

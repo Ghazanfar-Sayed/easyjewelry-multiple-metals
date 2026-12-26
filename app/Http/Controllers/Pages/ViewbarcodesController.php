@@ -86,7 +86,7 @@ class ViewbarcodesController extends PageController
                 $name = 'Metal Opening';
             } elseif ($rowbarcode->in_type == 5) {
                 $tablename = 'tbl_transfer_metal';
-                $name = 'Metal Transfer';
+                $name = 'Contra';
             } elseif ($rowbarcode->in_type == 7) {
                 $tablename = 'tbl_sales_return';
                 $name = 'Metal Sales Return';
@@ -107,7 +107,7 @@ class ViewbarcodesController extends PageController
                 $idout = $rowbarcode->out_ref_id;
             } elseif ($rowbarcode->out_type == 5) {
                 $tablename = 'tbl_transfer_metal';
-                $nameout = 'Metal Transfer';
+                $nameout = 'Contra';
                 $idout = $rowbarcode->out_ref_id;
             } elseif ($rowbarcode->out_type == 6) {
                 $tablename = 'tbl_purchase_return';

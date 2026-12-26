@@ -70,7 +70,7 @@ class TransferMetalsTable
             ->striped()
             ->columns([
                 LegacyList::dateColumn(),
-                TextColumn::make('id')->label('Transfer ID')->sortable()->searchable()->weight('bold'),
+                TextColumn::make('id')->label('Contra ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('item_code')->label('Item Code')->weight('bold')
                     ->state(fn (TransferMetal $record) => (string) (self::item($record)->item_code ?? '')),
                 TextColumn::make('description')->label('Description')->wrap()
@@ -106,7 +106,7 @@ class TransferMetalsTable
             ->recordActions([
                 LegacyList::link('log', 'Log', fn (TransferMetal $record) => TransferMetalAuditResource::urlForDocument((int) $record->id), 'info', Heroicon::OutlinedClock)
                     ->visible(Legacy::role() === 1),
-                LegacyActions::deleteAction(LegacyDeleter::TRANSFER_METAL, 'transfer')
+                LegacyActions::deleteAction(LegacyDeleter::TRANSFER_METAL, 'contra')
                     ->disabled(fn (TransferMetal $record) => self::locked($record))
                     ->tooltip(fn (TransferMetal $record) => self::locked($record) ? 'The transferred item has already been used and cannot be deleted' : null),
             ]);

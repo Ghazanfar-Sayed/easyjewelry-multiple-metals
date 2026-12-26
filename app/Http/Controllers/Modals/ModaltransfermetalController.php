@@ -138,7 +138,7 @@ class ModaltransfermetalController extends Controller
         // PORT-ERA ADDITION: Save & New — back to the page the pop-up was opened from, with the notice and
         // the pop-up opened again, empty (modals/modaltransfermetal reads REOPEN). There is no printable
         // transfer, so the notice links to the transfer list.
-        $saveAndNew = SaveAndNew::redirect($request, url()->previous(), 'Metal transfer #'.$transfer_id.' saved', '/viewtransfersmt', 'View list');
+        $saveAndNew = SaveAndNew::redirect($request, url()->previous(), 'Contra #'.$transfer_id.' saved', '/viewtransfersmt', 'View list');
         if ($saveAndNew) {
             return $saveAndNew->with(self::REOPEN, 'transfermetlamodal');
         }

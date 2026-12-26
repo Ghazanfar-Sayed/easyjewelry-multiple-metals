@@ -123,7 +123,7 @@ class QuickActions
         ],
         'inventory' => [
             'title' => 'Inventory Center', 'header' => 'items', 'arrows' => false,
-            'flow' => ['item' => 'Add Item', 'transfermetal' => 'Transfer Metal', 'stocktaking' => 'Stocktaking'],
+            'flow' => ['item' => 'Add Item', 'transfermetal' => 'Contra', 'stocktaking' => 'Stocktaking'],
             'extras' => ['items' => 'Items', 'barcodes' => 'Barcodes', 'branchstock' => 'Branch Stock', 'stockledger' => 'Stock Ledger', 'stockmovement' => 'Stock Movement', 'stockaging' => 'Stock Aging',
                 'stockbypurity' => 'Stock by Purity', 'makingcost' => 'Making Cost'],
         ],
@@ -260,7 +260,7 @@ class QuickActions
             'metalposition' => self::link('Metal Position', 'fas fa-coins', 'heroicon-o-circle-stack', ['page' => 'profitandlosssheet'], [ProfitAndLossSheet::class]),
 
             // Inventory Center
-            'transfermetal' => self::link('Transfer Metal', 'fas fa-dolly', 'heroicon-o-arrow-right-circle',
+            'transfermetal' => self::link('Contra', 'fas fa-dolly', 'heroicon-o-arrow-right-circle',
                 ['modal' => 'transfermetlamodal', 'can' => 'transfer_metal.create'], [TransferMetal::class]),
             'stocktaking' => self::link('New Stocktaking', 'fas fa-clipboard-check', 'heroicon-o-clipboard-document-check',
                 ['page' => 'newstocktaking', 'query' => ['branch' => Legacy::branch()]], [MetalStocktakingResource::class, 'create']),

@@ -17,11 +17,11 @@ class TransferMetalAuditResource extends InvoiceAuditResource
 {
     protected static ?string $model = TransferMetalAudit::class;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Transfers';
+    protected static string|UnitEnum|null $navigationGroup = 'Contra';
 
-    protected static ?string $navigationLabel = 'Metal Transfer Audit Log';
+    protected static ?string $navigationLabel = 'Contra Audit Log';
 
-    protected static ?string $pluralModelLabel = 'Metal Transfer Audit Log';
+    protected static ?string $pluralModelLabel = 'Contra Audit Log';
 
     protected static ?string $slug = 'transfer-metal-audit';
 

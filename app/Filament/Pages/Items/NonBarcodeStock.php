@@ -201,8 +201,8 @@ class NonBarcodeStock extends ReportPage
         $addDetails('tbl_invoice_details', 'tbl_invoice', 'invoice_id', 'Out - Metal Sales', false);
         $addRows('tbl_transaction_metal', 'Out - Metal Transaction', false, ['to_party' => 0, 'type' => 1], 'branch', $cbranch, 'branch');
 
-        $addRows('tbl_transfer_metal', 'In - Metal Transfer', true, [], 'to_branch', $ctobranch, 'to_branch');
-        $addRows('tbl_transfer_metal', 'Out - Metal Transfer', false, [], 'from_branch', $cfrombranch, 'from_branch');
+        $addRows('tbl_transfer_metal', 'In - Contra', true, [], 'to_branch', $ctobranch, 'to_branch');
+        $addRows('tbl_transfer_metal', 'Out - Contra', false, [], 'from_branch', $cfrombranch, 'from_branch');
 
         // Step 1: chronological order, so the running balance is right
         usort($transactions, fn (array $a, array $b) => $a['timestamp'] <=> $b['timestamp']);

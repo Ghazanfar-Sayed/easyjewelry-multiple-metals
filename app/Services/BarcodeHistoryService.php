@@ -54,7 +54,7 @@ class BarcodeHistoryService
         'revaluation' => ['Metal Revaluation', 'info', 4],
         'layaway' => ['Layaway', 'warn', 5],
         'layaway_payment' => ['Layaway Payment', 'info', 6],
-        'transfer' => ['Metal Transfer', 'move', 7],
+        'transfer' => ['Contra', 'move', 7],
         'invoice' => ['Metal Invoice', 'out', 8],
         'exchange_out' => ['Metal Exchange (out)', 'out', 8],
         'purchase_return' => ['Metal Purchase Return', 'out', 8],
@@ -72,7 +72,7 @@ class BarcodeHistoryService
     protected const OUT_TYPES = [
         2 => 'Metal Invoice',
         3 => 'Metal Exchange',
-        5 => 'Metal Transfer',
+        5 => 'Contra',
         6 => 'Metal Purchase Return',
     ];
 

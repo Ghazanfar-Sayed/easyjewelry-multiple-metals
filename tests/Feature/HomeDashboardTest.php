@@ -295,7 +295,7 @@ class HomeDashboardTest extends TestCase
         $this->assertStringNotContainsString(url('/balancesheet1'), $html);
         $this->assertStringNotContainsString('#transfermetlamodal"', substr($html, strpos($html, 'ej-hcs')));
         $this->get('/admin')->assertOk()->assertSee(['Metal Center', 'Inventory Center', 'Company Center', 'Fixing Report', 'VAT Return'])
-            ->assertDontSee(['Vendor Center', 'Trial Balance', 'Transfer Metal']);
+            ->assertDontSee(['Vendor Center', 'Trial Balance', 'Contra']);
     }
 
     public function test_the_inventory_center_hides_stock_by_purity_and_making_cost_from_a_role_without_their_pages(): void
@@ -691,7 +691,7 @@ class HomeDashboardTest extends TestCase
         $this->assertLessThan(strpos($html, 'ej-hc-customers'), strpos($html, 'ej-hc-vendors'));
         $this->assertLessThan(strpos($html, 'ej-hc-banking'), strpos($html, 'ej-hc-customers'));
         // then the Metal, Inventory and Company Centers
-        foreach (['Metal Center', 'Inventory Center', 'Company Center', 'Metal Opening', 'Transfer Metal', 'Branch Stock', 'Profit &amp; Loss', 'VAT Return',
+        foreach (['Metal Center', 'Inventory Center', 'Company Center', 'Metal Opening', 'Contra', 'Branch Stock', 'Profit &amp; Loss', 'VAT Return',
             'data-target="#transfermetlamodal"', 'data-target="#addremindermodal"', url('/generalset')] as $needle) {
             $this->assertStringContainsString($needle, $html);
         }

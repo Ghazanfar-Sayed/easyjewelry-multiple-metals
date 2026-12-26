@@ -963,20 +963,20 @@
               <li class="nav-item" >
                 <a  class="nav-link">
                   <i class="nav-icon fas fa-exchange-alt"></i>
-                  <p>Metal Transfers<i class="right fas fa-angle-left"></i></p>
+                  <p>Contra<i class="right fas fa-angle-left"></i></p>
                 </a>
                 <ul class="nav nav-treeview">
                   @if ($can('transfer_metal.create'))
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#transfermetlamodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Transfer Metal</p>
+                      <p>Contra</p>
                     </a>
                   </li>
                   <li class="nav-item">
                     <a data-toggle="modal" data-target="#transfermetalmultiplemodal" data-backdrop="static" data-keyboard="false"  class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Multiple Transfer Metal</p>
+                      <p>Multiple Contra</p>
                     </a>
                   </li>
                   @endif
@@ -984,7 +984,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/viewtransfersmt') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>View Transfers</p>
+                      <p>View Contra</p>
                     </a>
                   </li>
                   @endif
@@ -992,7 +992,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/transfermetalaudit') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Metal Transfer Audit Log</p>
+                      <p>Contra Audit Log</p>
                     </a>
                   </li>
                   @endif

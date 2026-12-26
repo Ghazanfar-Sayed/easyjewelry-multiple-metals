@@ -708,7 +708,7 @@ class MetalLedgerService
             $weight = $this->share((float) $row->total, (float) $row->mine, (float) $row->others);
             $out = (int) $row->from_branch === $branch;
 
-            $this->add('transfer', $row->date, (int) $row->id, $out ? 'Transfer Out' : 'Transfer In', '', 0,
+            $this->add('transfer', $row->date, (int) $row->id, $out ? 'Contra Out' : 'Contra In', '', 0,
                 $out ? -$weight : $weight, 0.0, null,
                 ['note' => $out ? 'to '.fetchbranchname($row->to_branch) : 'from '.fetchbranchname($row->from_branch)]);
         }

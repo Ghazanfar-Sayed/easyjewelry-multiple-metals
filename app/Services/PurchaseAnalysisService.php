@@ -44,7 +44,7 @@ class PurchaseAnalysisService extends TradeAnalysis
     public const AVAILABILITY = ['stock' => 'In stock', 'out' => 'Out of stock', 'all' => 'All pieces'];
 
     /** The document a piece left stock with (tbl_item_barcode.out_type). */
-    public const OUT_TYPES = [2 => 'Metal Invoice', 3 => 'Metal Exchange', 5 => 'Metal Transfer', 6 => 'Metal Purchase Return'];
+    public const OUT_TYPES = [2 => 'Metal Invoice', 3 => 'Metal Exchange', 5 => 'Contra', 6 => 'Metal Purchase Return'];
 
     protected function tables(): array
     {

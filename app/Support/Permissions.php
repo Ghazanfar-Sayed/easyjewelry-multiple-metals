@@ -112,7 +112,7 @@ class Permissions
             'delete' => [],
             'print' => [],
         ]],
-        'transfer_metal' => ['Metal Transfers', 'Metal Transfers', [
+        'transfer_metal' => ['Contra', 'Contra', [
             'view' => ['viewtransfersmt'],
             'create' => [],
             'delete' => [],

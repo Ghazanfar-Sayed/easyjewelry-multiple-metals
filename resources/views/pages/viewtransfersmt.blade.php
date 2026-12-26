@@ -9,7 +9,7 @@
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Metal Transfers</h1>
+            <h1>Contra</h1>
           </div>
         </div>
       </div><!-- /.container-fluid -->
@@ -21,8 +21,8 @@
       <!-- Default box -->
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">View Transfers</h3>
-          <button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#transfermetlamodal">Transfer Metal</button>
+          <h3 class="card-title">View Contra</h3>
+          <button type="button" class="btn btn-warning btn-flat" style="float:right" data-toggle="modal" data-target="#transfermetlamodal">Contra</button>
         </div>
         <div class="card-body">
 
@@ -44,7 +44,7 @@
             <thead>
                 <tr>
                   <th>Date</th>
-                    <th>Transfer ID</th>
+                    <th>Contra ID</th>
                     <th>Item Code</th>
                     <th>Description</th>
                     @if ($showmetals)
@@ -120,11 +120,11 @@ $(document).ready (function (){
         "order": [0,'desc'],
         dom: 'Bfrtip',
         buttons: [
-    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers' },
-    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: transferexportcolumns},title : 'Metal Transfers' },
-    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers'},
-    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers' },
-    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: transferexportcolumns}, title : 'Metal Transfers' }
+    { extend: 'copy', className: 'btn btn-primary glyphicon glyphicon-duplicate', exportOptions: {columns: transferexportcolumns}, title : 'Contra' },
+    { extend: 'csv', className: 'btn btn-primary glyphicon glyphicon-save-file', exportOptions: {columns: transferexportcolumns},title : 'Contra' },
+    { extend: 'excel', className: 'btn btn-primary glyphicon glyphicon-list-alt', exportOptions: {columns: transferexportcolumns}, title : 'Contra'},
+    { extend: 'pdf', className: 'btn btn-primary glyphicon glyphicon-file', exportOptions: {columns: transferexportcolumns}, title : 'Contra' },
+    { extend: 'print', className: 'btn btn-primary glyphicon glyphicon-print', exportOptions: {columns: transferexportcolumns}, title : 'Contra' }
 ]
     });
 
@@ -137,7 +137,7 @@ $(document).ready (function (){
 
                                 swal({
                             title: "Are you sure?",
-                            text: "Once deleted, you will not be able to recover the transfer !",
+                            text: "Once deleted, you will not be able to recover the contra !",
                             icon: "warning",
                             buttons: true,
                             dangerMode: true,

@@ -20,7 +20,7 @@ class TransferMetalAuditService extends InvoiceAuditService
 {
     public const ACTIONS = ['Added', 'Deleted'];
 
-    public const NOUN = 'Metal transfer';
+    public const NOUN = 'Contra';
 
     public const PARTY_LABEL = 'Branches';
 

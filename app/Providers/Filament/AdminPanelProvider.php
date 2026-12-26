@@ -7,6 +7,7 @@ use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\BranchStock;
 use App\Filament\Pages\DailyReport;
 use App\Filament\Pages\Help;
+use App\Filament\Pages\Home;
 use App\Filament\Pages\Reports\PartyBalances;
 use App\Http\Middleware\EnsurePasswordCurrent;
 use App\Http\Middleware\EnsureTwoFactorSetUp;
@@ -74,7 +75,7 @@ class AdminPanelProvider extends PanelProvider
         'suppliers' => ['label' => 'Supplier Center', 'icon' => Heroicon::OutlinedTruck, 'fa' => 'fa-truck',
             'groups' => ['Metal Purchases', 'Purchase Return Debit Notes']],
         'inventory' => ['label' => 'Inventory Center', 'icon' => Heroicon::OutlinedArchiveBox, 'fa' => 'fa-boxes',
-            'groups' => ['Metal Transfers', 'Metal Stocktakings', 'Inventory Locations', 'Metal Items', 'Metal Barcodes']],
+            'groups' => ['Contra', 'Metal Stocktakings', 'Inventory Locations', 'Metal Items', 'Metal Barcodes']],
         'metal' => ['label' => 'Metal Center', 'icon' => Heroicon::OutlinedSquare3Stack3d, 'fa' => 'fa-layer-group',
             'groups' => ['Metal Transactions', 'Metal Fixings', 'Metal Exchanges', 'Metal Revaluations', 'Trading']],
         'accounts' => ['label' => 'Account Center', 'icon' => Heroicon::OutlinedWallet, 'fa' => 'fa-wallet',
@@ -128,7 +129,7 @@ class AdminPanelProvider extends PanelProvider
         'Metal Purchases' => Heroicon::OutlinedShoppingBag,         // fa-shopping-basket
         'Purchase Return Debit Notes' => Heroicon::OutlinedArrowUturnLeft,
         // Inventory Center
-        'Metal Transfers' => Heroicon::OutlinedArrowsRightLeft,     // fa-exchange-alt
+        'Contra' => Heroicon::OutlinedArrowsRightLeft,     // fa-exchange-alt
         'Metal Stocktakings' => Heroicon::OutlinedClipboardDocumentCheck,
         'Inventory Locations' => Heroicon::OutlinedMapPin,          // fa-map-pin
         'Metal Items' => Heroicon::OutlinedSparkles,                // fa-gem
@@ -390,7 +391,7 @@ class AdminPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([
                 // The home dashboard (/admin), then the daily report — the legacy landing page for admins.
-                \App\Filament\Pages\Home::class,
+                Home::class,
                 DailyReport::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')

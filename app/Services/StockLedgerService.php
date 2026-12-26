@@ -68,13 +68,13 @@ class StockLedgerService
         'receipt' => ['Metal Received', 'in', 3],
         'exchange_in' => ['Metal Exchange (in)', 'in', 4],
         'sales_return' => ['Metal Sales Return', 'in', 5],
-        'transfer_in' => ['Metal Transfer (in)', 'in', 6],
+        'transfer_in' => ['Contra (in)', 'in', 6],
         'revaluation' => ['Metal Revaluation', 'adjust', 7],
         'sale' => ['Metal Invoice', 'out', 8],
         'exchange_out' => ['Metal Exchange (out)', 'out', 9],
         'payment' => ['Metal Paid', 'out', 10],
         'purchase_return' => ['Metal Purchase Return', 'out', 11],
-        'transfer_out' => ['Metal Transfer (out)', 'out', 12],
+        'transfer_out' => ['Contra (out)', 'out', 12],
         'unknown_out' => ['Out (no document)', 'out', 13],
     ];
 

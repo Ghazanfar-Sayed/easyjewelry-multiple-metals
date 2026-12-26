@@ -27,13 +27,13 @@ class TransferMetalResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = null; // group carries the icon (legacy sidebar style)
 
-    protected static string|UnitEnum|null $navigationGroup = 'Metal Transfers';
+    protected static string|UnitEnum|null $navigationGroup = 'Contra';
 
-    protected static ?string $modelLabel = 'transfer';
+    protected static ?string $modelLabel = 'contra';
 
-    protected static ?string $pluralModelLabel = 'Metal Transfers';
+    protected static ?string $pluralModelLabel = 'Contra';
 
-    protected static ?string $navigationLabel = 'View Transfers';
+    protected static ?string $navigationLabel = 'View Contra';
 
     protected static ?int $navigationSort = 1;
 

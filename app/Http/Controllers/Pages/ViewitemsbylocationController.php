@@ -53,7 +53,7 @@ class ViewitemsbylocationController extends PageController
                 $name = 'Metal Opening';
             } elseif ($rowbarcode->in_type == 5) {
                 $tablename = 'tbl_transfer_metal';
-                $name = 'Metal Transfer';
+                $name = 'Contra';
             }
 
             $rowbasedontype = $tablename
@@ -73,7 +73,7 @@ class ViewitemsbylocationController extends PageController
                 $idout = $rowbarcode->out_ref_id;
             } elseif ($rowbarcode->out_type == 5) {
                 $tablename = 'tbl_transfer_metal';
-                $nameout = 'Metal Transfer';
+                $nameout = 'Contra';
                 $idout = $rowbarcode->out_ref_id;
             }
 

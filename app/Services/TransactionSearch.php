@@ -191,7 +191,7 @@ class TransactionSearch
             'money' => ['h.amount' => 'Amount', 'h.to_amount' => 'To Amount'],
         ],
         'metal_transfer' => [
-            'label' => 'Metal Transfer', 'color' => 'gray', 'subject' => 'transfer_metal',
+            'label' => 'Contra', 'color' => 'gray', 'subject' => 'transfer_metal',
             // the transfers list scopes on the branch the metal left
             'from' => 'tbl_transfer_metal as h', 'doc' => 'h.id', 'date' => 'h.date', 'party' => [],
             'branch' => 'h.from_branch', 'creator' => 'h.creator',

@@ -130,7 +130,7 @@ class MetalLedgerTest extends TestCase
             ['Exchange — Out', 'ML Customer', -30.0, 0.0],
             // the posted revaluation only; the draft moved nothing
             ['Revaluation', '', 1.5, 0.0],
-            ['Transfer Out', '', -7.0, 0.0],
+            ['Contra Out', '', -7.0, 0.0],
             // a gold item in the category named "ML Silver Bars" is gold
             ['Sales (Unfix)', 'ML Customer', -6.0, -6.0],
         ], $this->shape($gold), 1e-9);
@@ -142,7 +142,7 @@ class MetalLedgerTest extends TestCase
         $this->assertEqualsWithDelta(25 + 20 + 125 + 25 + self::OZ + 6, $gold['totals']['party_out'], 1e-9);
         $this->assertEqualsWithDelta($gold['totals']['party_in'] - $gold['totals']['party_out'], $gold['closing']['party'], 1e-9);
 
-        $transfer = array_values(array_filter($gold['rows'], fn ($r) => $r['type'] === 'Transfer Out'))[0];
+        $transfer = array_values(array_filter($gold['rows'], fn ($r) => $r['type'] === 'Contra Out'))[0];
         $this->assertSame('to '.fetchbranchname($this->otherBranch()), $transfer['note']);
     }
 
@@ -271,13 +271,13 @@ class MetalLedgerTest extends TestCase
     public function test_a_transfer_is_in_for_the_branch_it_reaches_and_cancels_across_all_branches(): void
     {
         $other = app(MetalLedgerService::class)->build(Metal::GOLD, null, '2026-12-31', $this->otherBranch());
-        $in = array_values(array_filter($other['rows'], fn ($r) => $r['type'] === 'Transfer In' && $r['date'] === '2026-04-03'));
+        $in = array_values(array_filter($other['rows'], fn ($r) => $r['type'] === 'Contra In' && $r['date'] === '2026-04-03'));
         $this->assertNotEmpty($in);
         $this->assertGreaterThanOrEqual(7.0, $in[0]['physical_in']);
 
         $all = app(MetalLedgerService::class)->build(Metal::GOLD, null, '2026-12-31');
-        $this->assertNotContains('Transfer Out', array_column($all['rows'], 'type'));
-        $this->assertNotContains('Transfer In', array_column($all['rows'], 'type'));
+        $this->assertNotContains('Contra Out', array_column($all['rows'], 'type'));
+        $this->assertNotContains('Contra In', array_column($all['rows'], 'type'));
     }
 
     public function test_another_branch_never_sees_this_one(): void
