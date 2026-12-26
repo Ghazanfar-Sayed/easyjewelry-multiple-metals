@@ -239,7 +239,9 @@ class PurchaseFixingForm
                                     ->default(Metal::GOLD)
                                     ->selectablePlaceholder(false)
                                     ->required()
-                                    ->live(), // the Party Balance line shows this metal's grams
+                                    ->live() // the Party Balance line shows this metal's grams
+                                    ->hidden(fn () => Metal::goldOnly())
+                                    ->dehydratedWhenHidden(),
                                 Grid::make(['default' => 1, 'md' => 2])
                                     ->columnSpan(['default' => 1, 'lg' => 2])
                                     ->schema([

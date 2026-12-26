@@ -121,7 +121,8 @@ class StockMovement extends ReportPage
             Select::make('metal')
                 ->label('Metal')
                 ->options(fn () => Metal::options($this->branchId()))
-                ->placeholder('All metals'),
+                ->placeholder('All metals')
+                ->hidden(fn () => Metal::goldOnly()),
             Select::make('group')
                 ->label('Group by')
                 ->options(StockMovementReport::GROUPS)

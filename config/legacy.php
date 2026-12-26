@@ -11,6 +11,10 @@
 return [
     'branch_limit' => (int) env('BRANCH_LIMIT', 4),
 
+    // true = the site is licensed for gold only (App\Support\Metal::goldOnly()): no Metal Types page and no
+    // other metal can be added. false (default) = several metals.
+    'gold_only' => (bool) env('GOLD_ONLY', false),
+
     'seed_admin' => [
         'name' => env('SEED_ADMIN_NAME', 'Super Admin'),
         'email' => env('SEED_ADMIN_EMAIL', 'superadmin@example.com'),

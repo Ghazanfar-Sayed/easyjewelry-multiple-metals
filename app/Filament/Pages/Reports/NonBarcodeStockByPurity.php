@@ -105,7 +105,8 @@ class NonBarcodeStockByPurity extends ReportPage
         $components[] = Select::make('metal')
             ->label('Metal')
             ->options(fn () => Metal::options($this->branchId()))
-            ->placeholder('All metals');
+            ->placeholder('All metals')
+            ->hidden(fn () => Metal::goldOnly());
 
         $components[] = Toggle::make('hide_zero')
             ->label('Hide zero lines')

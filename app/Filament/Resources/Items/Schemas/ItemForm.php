@@ -46,6 +46,8 @@ class ItemForm
                         ->label('Metal Type')
                         ->options(fn () => Metal::options())
                         ->default(Metal::GOLD)
+                        ->hidden(fn () => Metal::goldOnly())
+                        ->dehydratedWhenHidden()
                         ->required()
                         ->live()
                         ->formatStateUsing(fn ($state) => $state === null ? Metal::GOLD : Metal::normalise($state))

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Eloquent model for `tbl_metal_type` (not in the legacy app): a metal the shop trades. Gold is
@@ -60,6 +61,11 @@ class MetalType extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (): void {
+            if (Metal::goldOnly()) {
+                throw ValidationException::withMessages(['data.name' => 'This site is licensed for gold only.']);
+            }
+        });
         static::saved(fn () => Metal::flush());
         static::deleted(fn () => Metal::flush());
     }

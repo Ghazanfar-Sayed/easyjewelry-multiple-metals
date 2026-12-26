@@ -33,6 +33,17 @@ final class Metal
     private static ?array $cache = null;
 
     /**
+     * Whether the site is licensed for gold only (GOLD_ONLY in .env, set on the server only): the Metal Types
+     * page and its permissions are closed for everyone (App\Support\LegacyAccess), a new metal type is refused
+     * (App\Models\MetalType) and the panel's forms do not ask for a metal. A metal the data already has is
+     * kept and still shown, the way a branch above BRANCH_LIMIT is.
+     */
+    public static function goldOnly(): bool
+    {
+        return (bool) config('legacy.gold_only', false);
+    }
+
+    /**
      * Every metal type, Gold first and then the others by name.
      *
      * @return array<int, object{id: int, name: string, rate: float}> id => row

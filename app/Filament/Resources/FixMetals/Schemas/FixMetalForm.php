@@ -99,7 +99,9 @@ class FixMetalForm
                                 $set('metalgrate', TransactionMath::ozToG($oz ?? 0, $get('metalexchangerate')));
                                 $recomputeAmount($get, $set);
                             })
-                            ->visible(fn (?FixMetal $record): bool => self::linkedTo($record) === null)
+                            ->visible(fn (?FixMetal $record): bool => self::linkedTo($record) === null && ! Metal::goldOnly())
+                            // hidden on a gold only site, but still saved; a document's fixing keeps its own metal
+                            ->dehydratedWhenHidden(fn (?FixMetal $record): bool => self::linkedTo($record) === null)
                             ->columnSpan(2),
 
                         // a fixing raised from an invoice / a bill: its document's only fixing follows the

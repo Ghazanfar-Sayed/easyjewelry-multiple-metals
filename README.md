@@ -678,7 +678,8 @@ requirements, the `public_html` layout, `.env`, migrations, cron, Shopify webhoo
 * `DB_TIMEZONE=+04:00` and `APP` timezone `Asia/Dubai` (legacy `date_default_timezone_set`).
 * `SHOPIFY_STORE_ID`, `SHOPIFY_ACCESS_TOKEN`, `SHOPIFY_API_VERSION`, `SHOPIFY_WEBHOOK_SECRET`
 * `OPENAI_API_KEY` (Shopify product description generation)
-* `MAIL_*` (backup e-mails), `BRANCH_LIMIT` (max branches, default 4)
+* `MAIL_*` (backup e-mails), `BRANCH_LIMIT` (max branches, default 4), `GOLD_ONLY` (`true` = licensed for gold only,
+  no other metal can be added; default `false`)
 * `BACKUP_ENABLED` / `SHOPIFY_SYNC_ENABLED` — set to `false` on development machines so no
   backup e-mails are sent and the live Shopify store is not updated.
 

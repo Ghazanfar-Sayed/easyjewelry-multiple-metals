@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Roles\Schemas;
 
 use App\Models\Role;
+use App\Support\LegacyAccess;
 use App\Support\Permissions;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -99,6 +100,7 @@ class RoleForm
         foreach (Permissions::RESOURCES as $subject => [$label, $group]) {
             $cards[] = Section::make($label)
                 ->description($group !== $label ? $group : null)
+                ->hidden(fn (): bool => LegacyAccess::permissionOff($subject.'.view'))
                 ->compact()
                 ->components([
                     CheckboxList::make('resources.'.$subject)

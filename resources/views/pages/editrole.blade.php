@@ -83,6 +83,7 @@
                 </div>
                 <div class="row">
                   @foreach (Permissions::RESOURCES as $subject => [$label, $group])
+                    @continue(\App\Support\LegacyAccess::permissionOff($subject.'.view'))
                     <div class="col-md-6 col-xl-4">
                       <div class="card card-outline card-warning role-card">
                         <div class="card-header">

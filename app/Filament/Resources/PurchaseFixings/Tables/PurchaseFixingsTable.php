@@ -47,7 +47,8 @@ class PurchaseFixingsTable
                 LegacyList::partyColumn('party', 'Supplier'),
                 TextColumn::make('memo')->label('Notes')->searchable()->wrap(),
                 TextColumn::make('metal_type_id')->label('Metal')
-                    ->formatStateUsing(fn ($state) => Metal::label($state)),
+                    ->formatStateUsing(fn ($state) => Metal::label($state))
+                    ->hidden(fn () => Metal::goldOnly()),
                 TextColumn::make('pure_weight')->label('P.Weight')
                     ->formatStateUsing(fn ($state) => number_format((float) $state, $amountAccuracy).' g'),
                 TextColumn::make('metal_rate_aed')->label('Metal Rate (AED/g)')
@@ -63,7 +64,8 @@ class PurchaseFixingsTable
                 LegacyList::branchFilter(),
                 LegacyList::dateRangeFilter(),
                 SelectFilter::make('metal_type_id')->label('Metal')
-                    ->options(fn () => Metal::options(Legacy::sessionBranch())),
+                    ->options(fn () => Metal::options(Legacy::sessionBranch()))
+                    ->hidden(fn () => Metal::goldOnly()),
                 SelectFilter::make('fixing_type')->label('Fixing Type')->options([
                     PurchaseFixing::TYPE_NORMAL => 'Normal',
                     PurchaseFixing::TYPE_HEDGE => 'Hedge',

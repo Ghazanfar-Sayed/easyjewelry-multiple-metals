@@ -91,6 +91,8 @@ class PartyOpeningAction
                 Select::make('metal_opening_metal_type_id')
                     ->label('Metal')
                     ->options(fn () => Metal::options())
+                    ->hidden(fn () => Metal::goldOnly())
+                    ->dehydratedWhenHidden()
                     ->selectablePlaceholder(false)
                     ->required(),
                 Select::make('opening_from_party')

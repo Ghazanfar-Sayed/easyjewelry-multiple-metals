@@ -7,6 +7,7 @@ use App\Filament\Resources\Barcodes\BarcodeResource;
 use App\Filament\Resources\ItemAudits\ItemAuditResource;
 use App\Models\Item;
 use App\Support\Legacy;
+use App\Support\Metal;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -60,7 +61,7 @@ class ItemsTable
             ->striped()
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
-                TextColumn::make('metalType.name')->label('Metal Type')->sortable(),
+                TextColumn::make('metalType.name')->label('Metal Type')->sortable()->hidden(fn () => Metal::goldOnly()),
                 TextColumn::make('karat')->label('Karat')->sortable()->searchable(),
                 TextColumn::make('item_code')->label('Item Code')->sortable()->searchable(),
                 TextColumn::make('category.name')->label('Category')->placeholder('-')->sortable()->searchable(),
@@ -89,7 +90,8 @@ class ItemsTable
                 SelectFilter::make('barcodeable')->options([1 => 'Barcodeable', 2 => 'Non-Barcodeable']),
                 SelectFilter::make('taxable')->options([1 => 'Taxable', 2 => 'Non-Taxable']),
                 SelectFilter::make('karat')->options(fn () => Item::query()->distinct()->orderBy('karat')->pluck('karat', 'karat')->all()),
-                SelectFilter::make('metal_type_id')->label('Metal Type')->options(fn () => \App\Support\Metal::options()),
+                SelectFilter::make('metal_type_id')->label('Metal Type')->options(fn () => Metal::options())
+                    ->hidden(fn () => Metal::goldOnly()),
                 SelectFilter::make('category_id')->label('Category')->relationship('category', 'name')->searchable()->preload(),
                 SelectFilter::make('vat_code_id')->label('VAT Code')->relationship('vatCode', 'code')->preload(),
             ])

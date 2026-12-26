@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Branches\Tables;
 use App\Models\Branch;
 use App\Support\ClosingDate;
 use App\Support\Emirates;
+use App\Support\Metal;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
@@ -32,7 +33,7 @@ class BranchesTable
             ->columns([
                 TextColumn::make('id')->label('ID')->sortable()->weight('bold'),
                 TextColumn::make('name')->label('Name')->sortable()->searchable(),
-                TextColumn::make('metalTypes.name')->label('Metal Types')->badge(),
+                TextColumn::make('metalTypes.name')->label('Metal Types')->badge()->hidden(fn () => Metal::goldOnly()),
                 TextColumn::make('email')->label('Email')->searchable(),
                 TextColumn::make('landline_number')->label('Landline Number')->searchable(),
                 TextColumn::make('mobile_number')->label('Mobile Number')->searchable(),

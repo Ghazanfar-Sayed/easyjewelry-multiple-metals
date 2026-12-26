@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\LegacyAccess;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -131,6 +132,10 @@ class EnsureAllowedUrl
         $user = $request->user();
 
         if (! $user) {
+            return redirect('/');
+        }
+
+        if (LegacyAccess::pageOff(basename(trim($request->path(), '/')))) {
             return redirect('/');
         }
 

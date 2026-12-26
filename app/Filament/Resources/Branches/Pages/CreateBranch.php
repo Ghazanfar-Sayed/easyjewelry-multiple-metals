@@ -4,8 +4,8 @@ namespace App\Filament\Resources\Branches\Pages;
 
 use App\Filament\Resources\Branches\BranchResource;
 use App\Filament\Resources\Branches\Schemas\BranchForm;
-use App\Support\Metal;
 use App\Models\Party;
+use App\Support\Metal;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\CreateRecord;
 
@@ -53,6 +53,10 @@ class CreateBranch extends CreateRecord
     /** The metal types (a relationship) are saved after the record; every branch has a default shareholder. */
     protected function afterCreate(): void
     {
+        // a gold only site does not ask for the metals: the branch trades Gold
+        if (Metal::goldOnly()) {
+            Metal::syncBranch($this->getRecord()->getKey(), [Metal::GOLD]);
+        }
         Metal::flush();
         Party::ensureShareholders();
     }

@@ -26,7 +26,9 @@ class LegacyAccess
     public static function allows(string|array $pages): bool
     {
         $user = Auth::user();
-        if (! $user) {
+        $asked = (array) $pages;
+        $pages = array_filter($asked, fn ($page) => ! self::pageOff((string) $page));
+        if (! $user || ($pages === [] && $asked !== [])) {
             return false;
         }
         if ((int) $user->role === 1) {
@@ -34,7 +36,7 @@ class LegacyAccess
         }
 
         $allowed = self::allowedPages((int) $user->role);
-        foreach ((array) $pages as $page) {
+        foreach ($pages as $page) {
             if (in_array($page, $allowed, true)) {
                 return true;
             }
@@ -52,7 +54,9 @@ class LegacyAccess
     public static function can(string|array $permissions, $user = null): bool
     {
         $user ??= Auth::user();
-        if (! $user) {
+        $asked = (array) $permissions;
+        $permissions = array_filter($asked, fn ($permission) => ! self::permissionOff((string) $permission));
+        if (! $user || ($permissions === [] && $asked !== [])) {
             return false;
         }
         if ((int) $user->role === 1) {
@@ -60,13 +64,25 @@ class LegacyAccess
         }
 
         $granted = self::permissions((int) $user->role);
-        foreach ((array) $permissions as $permission) {
+        foreach ($permissions as $permission) {
             if (isset($granted[$permission])) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** A page the site's licence does not include, closed for every role, admins too (Metal Types on a gold only site). */
+    public static function pageOff(string $page): bool
+    {
+        return $page === 'viewmetaltypes' && Metal::goldOnly();
+    }
+
+    /** The same for a permission ("metal_type.create"). */
+    public static function permissionOff(string $permission): bool
+    {
+        return str_starts_with($permission, 'metal_type.') && Metal::goldOnly();
     }
 
     /** @return array<string> page names without ".php" */

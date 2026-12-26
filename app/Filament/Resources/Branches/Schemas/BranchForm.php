@@ -53,6 +53,7 @@ class BranchForm
                         ->preload()
                         ->required()
                         ->default([Metal::GOLD])
+                        ->hidden(fn () => Metal::goldOnly())
                         ->helperText('The branch\x27s invoices, bills and returns only offer the items of these metals.')
                         ->columnSpan(FormGrid::WIDE),
 
