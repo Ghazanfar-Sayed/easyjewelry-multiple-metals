@@ -7,6 +7,7 @@ use App\Support\Metal;
 use App\Support\MetalTabs;
 use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
+use App\Support\PurityDifference;
 use App\Support\Stones;
 use App\Support\VoidedDocument;
 use Illuminate\Contracts\Database\Query\Expression;
@@ -45,6 +46,11 @@ use Illuminate\Support\Facades\DB;
  *   Exchange            In / Out        —
  *   Revaluation         gain In, loss Out
  *   Transfer            In / Out        —           (a single branch only; across all they cancel)
+ *
+ * PURITY DIFFERENCE (App\Support\PurityDifference) — a purchase comes into the company at the item's standard
+ * purity while the supplier is owed (or, Fix, was paid) the actual one: Physical shows the standard weight, Party
+ * the actual one, and the grams between them have a column of their own, positive a loss (bought finer than the
+ * standard), negative a gain; a purchase return takes its part back. Shown only when a record has one.
  *
  * so nothing is counted twice: an Unfix purchase that is bought-fixed later is In twice on no
  * column. A Metal Opening without a "From" is on neither. Physical balance = metal in −
@@ -172,18 +178,21 @@ class MetalLedgerService
 
         // dated records before the From date: their sum on each side
         $broughtForward = ['physical' => 0.0, 'party' => 0.0];
+        $purity = ['brought_forward' => 0.0, 'brought_forward_balance' => 0.0, 'total' => 0.0, 'closing' => 0.0, 'shown' => false];
         $totals = ['physical_in' => 0.0, 'physical_out' => 0.0, 'party_in' => 0.0, 'party_out' => 0.0];
         $rows = [];
 
         foreach ($this->records as $record) {
-            if ($zero($record['physical']) && $zero($record['party_amount'])) {
+            if ($zero($record['physical']) && $zero($record['party_amount']) && $zero($record['purity'])) {
                 continue;
             }
+            $purity['shown'] = $purity['shown'] || ! $zero($record['purity']);
 
             // a party opening has no date, so it is always listed (first)
             if ($record['date'] !== null && $record['date'] < $this->from) {
                 $broughtForward['physical'] += $record['physical'];
                 $broughtForward['party'] += $record['party_amount'];
+                $purity['brought_forward'] += $record['purity'];
 
                 continue;
             }
@@ -202,9 +211,13 @@ class MetalLedgerService
                 $totals[$side.'_in'] += max($amount, 0);
                 $totals[$side.'_out'] += max(-$amount, 0);
             }
+            $purity['total'] += $record['purity'];
 
             $rows[] = $row;
         }
+
+        // no opening has a difference of purity, so what was brought forward leads its running balance
+        $purity['brought_forward_balance'] = $purity['closing'] = $purity['brought_forward'];
 
         // the openings come first, then what was brought forward, then the period
         $balance = ['physical' => 0.0, 'party' => 0.0];
@@ -224,6 +237,7 @@ class MetalLedgerService
             $balance['party'] += $row['party_amount'];
             $row['physical_balance'] = $balance['physical'];
             $row['party_balance'] = $balance['party'];
+            $row['purity_balance'] = $purity['closing'] += $row['purity'];
         }
         unset($row);
 
@@ -243,6 +257,9 @@ class MetalLedgerService
             'rows' => $rows,
             'totals' => $totals,
             'closing' => $balance,
+            // the grams between the actual and the standard purity of what was bought (App\Support\PurityDifference);
+            // shown = a record on (or before) the sheet has some
+            'purity_difference' => $purity,
         ];
     }
 
@@ -305,14 +322,16 @@ class MetalLedgerService
 
     /**
      * Invoices, bills and returns, Fix and Unfix: the header weight, split by the metal of the
-     * lines. Both move the metal physically; only an Unfix one moves the party's metal account.
+     * lines. Both move the metal physically; only an Unfix one moves the party's metal account. A purchase and
+     * its return move the stock at the standard purity, the party at the actual one (App\Support\PurityDifference).
      */
     private function documents(): void
     {
         foreach (self::DOCUMENTS as $table => [$details, $key, $typeColumn, $refColumn, $direction, $label, $page]) {
+            $purity = PurityDifference::on($table);
             // a voided document (all zero, its edit page refused) is not listed (decision 2026-11-18)
             $rows = branch_scope(
-                VoidedDocument::notVoided(DB::table($table.' as h'), 'h')->leftJoinSub($this->linesOf($details, $key), 's', 's.doc', '=', 'h.id'),
+                VoidedDocument::notVoided(DB::table($table.' as h'), 'h')->leftJoinSub($this->linesOf($details, $key, $purity), 's', 's.doc', '=', 'h.id'),
                 'h.branch',
                 $this->branch
             )
@@ -322,14 +341,16 @@ class MetalLedgerService
                     'h.id', 'h.date', 'h.created_at', 'h.party', 'h.'.$typeColumn.' as type', 'h.'.$refColumn.' as ref',
                     DB::raw('coalesce(h.totalpweight, 0) as total'),
                     DB::raw('coalesce(s.mine, 0) as mine'), DB::raw('coalesce(s.others, 0) as others'),
+                    ...($purity ? [DB::raw('coalesce(h.totalpuritydiff, 0) as purity_total'), DB::raw('coalesce(s.purity_mine, 0) as purity_mine'), DB::raw('coalesce(s.purity_others, 0) as purity_others')] : []),
                 ]);
 
             foreach ($rows as $row) {
                 $unfix = (int) $row->type === 1;
                 $metal = $direction * $this->share((float) $row->total, (float) $row->mine, (float) $row->others);
+                $diff = $purity ? $direction * $this->share((float) $row->purity_total, (float) $row->purity_mine, (float) $row->purity_others) : 0.0;
 
                 $this->add('document', $row->date, (int) $row->id, $label.($unfix ? ' (Unfix)' : ' (Fix)'), (string) $row->ref,
-                    (int) $row->party, $metal, $unfix ? $metal : 0.0, [$page, (int) $row->id], time: $row->created_at);
+                    (int) $row->party, $metal - $diff, $unfix ? $metal : 0.0, [$page, (int) $row->id], time: $row->created_at, purity: $diff);
             }
         }
     }
@@ -723,8 +744,9 @@ class MetalLedgerService
      *                                                the panel's page on a panel request, App\Support\PanelLink::legacy())
      * @param  array<string, mixed>  $other  the other party of a P2P (['to' => id] / ['from' => id]) or a ['note']
      * @param  string|null  $time  the created_at of the record, for a table that has one
+     * @param  float  $purity  grams paid for (+) or gained (−) on the purity of a purchase
      */
-    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = [], ?string $time = null): void
+    private function add(string $kind, ?string $date, int $id, string $type, string $reference, int $party, float $physical, float $partyAmount, ?array $link, array $other = [], ?string $time = null, float $purity = 0.0): void
     {
         $this->records[] = [
             'kind' => $kind,
@@ -736,6 +758,7 @@ class MetalLedgerService
             'party' => $party,
             'physical' => $physical,
             'party_amount' => $partyAmount,
+            'purity' => $purity,
             'link' => $link,
             'other' => $other,
         ];
@@ -775,24 +798,25 @@ class MetalLedgerService
      * The two sums share() needs over lines joined to their item `i`: `mine` (the lines of this
      * sheet's metal) and `others` (the lines of any metal but Gold; a line without an item is Gold).
      *
+     * @param  string  $prefix  of the two aliases, for a second pair of sums
      * @return array{0: Expression, 1: Expression}
      */
-    private function lineSums(string $weight): array
+    private function lineSums(string $weight, string $prefix = ''): array
     {
         $metal = 'coalesce(i.metal_type_id, '.Metal::GOLD.')';
 
         return [
-            DB::raw("coalesce(sum(case when {$metal} = {$this->metal} then {$weight} else 0 end), 0) as mine"),
-            DB::raw("coalesce(sum(case when {$metal} <> ".Metal::GOLD." then {$weight} else 0 end), 0) as others"),
+            DB::raw("coalesce(sum(case when {$metal} = {$this->metal} then {$weight} else 0 end), 0) as {$prefix}mine"),
+            DB::raw("coalesce(sum(case when {$metal} <> ".Metal::GOLD." then {$weight} else 0 end), 0) as {$prefix}others"),
         ];
     }
 
-    /** `mine` / `others` of each document's lines: doc => sums. */
-    private function linesOf(string $details, string $key): Builder
+    /** `mine` / `others` of each document's lines: doc => sums ($purity: of their purity difference too, purity_mine / purity_others). */
+    private function linesOf(string $details, string $key, bool $purity = false): Builder
     {
         return $this->withItem(DB::table($details.' as d'), 'd.item_id')
             ->groupBy('d.'.$key)
-            ->select(['d.'.$key.' as doc', ...$this->lineSums('coalesce(d.pweight, 0)')]);
+            ->select(['d.'.$key.' as doc', ...$this->lineSums('coalesce(d.pweight, 0)'), ...($purity ? $this->lineSums('coalesce(d.purity_diff, 0)', 'purity_') : [])]);
     }
 
     /** A document's header weight and the sums of its lines, for the fixings raised from it. */

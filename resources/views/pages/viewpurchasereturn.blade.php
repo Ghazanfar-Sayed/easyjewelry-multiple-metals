@@ -319,6 +319,8 @@
         </div>
         <!-- /.card-body -->
 
+        {{-- the lines bought at another purity than the item's standard one (App\Support\PurityDifference), only when there is one --}}
+        @include('partials.purity-difference-document', ['doc' => 'purchase_return', 'id' => (int) $roweditpurchasereturn->id, 'currency' => $roweditpurchasereturn->currency])
         <div class="card-footer">
         <button type="submit" class="btn btn-danger btn-flat" onclick="window.history.go(-1); return false;"  style="float:left">Back</button>
 

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Support\PurityDifference;
 use App\Support\Stones;
 use Closure;
 use Filament\Actions\Action;
@@ -27,6 +28,9 @@ use Filament\Support\Icons\Heroicon;
  *   Pure Weight         | Metal Rate        | Metal Value      | Tax on the metal (a Fix W/O Hedge line's)
  *   No of Pieces        |                   | Total Amount     | Total Tax
  *                       |                   |                  | Net Amount
+ *
+ * On a bill ($standardPurity given) the top row reads Standard Purity | Actual Purity | Difference and the weights
+ * Standard Pure Wt. | Actual Pure Wt. | Purity Diff. (a Fix bill: with its value), App\Support\PurityDifference.
  *
  * and a status line (line no | item | description | purity | gross | net amount). Every input is live and runs
  * through the SAME line maths as the line itself (the form passes its own BillMath / InvoiceMath call), so the
@@ -57,6 +61,7 @@ final class ItemDetailsAction
      * @param  Closure(Get $get): string  $currency  the document's currency code
      * @param  bool  $makingInBaseCurrency  the making is typed in the base currency (wholesale pages): its document value is ÷ the exchange rate
      * @param  list<string>  $hidden  line fields this page has no input for (e.g. the wholesale invoice's quantity)
+     * @param  (Closure(array<string, mixed> $line): float)|null  $standardPurity  bills: the line's standard purity (App\Support\PurityDifference)
      */
     public static function make(
         Closure $header,
@@ -67,6 +72,7 @@ final class ItemDetailsAction
         Closure $currency,
         bool $makingInBaseCurrency = false,
         array $hidden = [],
+        ?Closure $standardPurity = null,
     ): Action {
         $context = function (array $arguments, Repeater $component, Get $get) use ($header, $editable, $currency): ?array {
             $items = array_filter((array) $component->getRawState(), 'is_array');
@@ -115,7 +121,7 @@ final class ItemDetailsAction
                         ->disabled(($line['next'] ?? null) === null),
                 ];
             })
-            ->fillForm(function (array $arguments, Repeater $component, Get $get) use ($context, $vatRate, $makingInBaseCurrency): array {
+            ->fillForm(function (array $arguments, Repeater $component, Get $get) use ($context, $vatRate, $makingInBaseCurrency, $standardPurity): array {
                 $line = $context($arguments, $component, $get);
                 if ($line === null) {
                     return [];
@@ -123,15 +129,16 @@ final class ItemDetailsAction
                 $state = array_intersect_key($line['line'], array_flip(self::LINE_FIELDS));
 
                 return ['item' => self::itemLabel($line['line'])] + $state
-                    + self::derived($line['line'], $line['header'], $vatRate($line['line'], $line['header']), $makingInBaseCurrency);
+                    + self::derived($line['line'], $line['header'], $vatRate($line['line'], $line['header']), $makingInBaseCurrency)
+                    + self::purityFigures($line['line'], $line['header'], $standardPurity);
             })
-            ->schema(function (array $arguments, Repeater $component, Get $get) use ($context, $compute, $vatRate, $makingInBaseCurrency, $hidden): array {
+            ->schema(function (array $arguments, Repeater $component, Get $get) use ($context, $compute, $vatRate, $makingInBaseCurrency, $hidden, $standardPurity): array {
                 $line = $context($arguments, $component, $get);
                 if ($line === null) {
                     return [];
                 }
 
-                return self::components($line, $compute, $vatRate, $makingInBaseCurrency, $hidden);
+                return self::components($line, $compute, $vatRate, $makingInBaseCurrency, $hidden, $standardPurity);
             })
             ->action(function (array $arguments, array $data, Repeater $component, Get $get, Set $set, mixed $livewire) use ($context, $save): void {
                 $line = $context($arguments, $component, $get);
@@ -215,13 +222,39 @@ final class ItemDetailsAction
     }
 
     /**
+     * A bill line's purities and what is between them (App\Support\PurityDifference), nothing where the page has none.
+     *
+     * @param  array<string, mixed>  $line
+     * @param  array<string, mixed>  $header  'fix' = a Fix bill: the difference has a price
+     * @return array<string, string>
+     */
+    public static function purityFigures(array $line, array $header, ?Closure $standardPurity): array
+    {
+        if ($standardPurity === null) {
+            return [];
+        }
+
+        $figures = PurityDifference::line($line, $standardPurity($line), (bool) ($header['fix'] ?? false));
+        $standard = PurityDifference::stockPurity($figures + $line);
+        $purity = InvoiceMath::num($line['purity'] ?? 0);
+
+        return [
+            'standard_purity' => PurityDifference::format($standard),
+            'purity_difference' => PurityDifference::format($purity - $standard),
+            'standard_pweight' => InvoiceMath::fmtWeight(PurityDifference::stockWeight($figures + $line)),
+            'purity_diff' => InvoiceMath::fmtWeight($figures['purity_diff']),
+            'purity_diff_value' => InvoiceMath::fmtAmount($figures['purity_diff_value']),
+        ];
+    }
+
+    /**
      * The pop-up's fields.
      *
      * @param  array{key: string, line: array<string, mixed>, header: array<string, mixed>, operation: string, editable: list<string>, currency: string, number: int, previous: ?string, next: ?string}  $context
      * @param  list<string>  $hidden
      * @return list<Component>
      */
-    private static function components(array $context, Closure $compute, Closure $vatRate, bool $makingInBaseCurrency, array $hidden): array
+    private static function components(array $context, Closure $compute, Closure $vatRate, bool $makingInBaseCurrency, array $hidden, ?Closure $standardPurity = null): array
     {
         $base = (string) (fetchcurrencyabb(1) ?: 'AED');
         $currency = $context['currency'] !== '' ? $context['currency'] : $base;
@@ -230,7 +263,7 @@ final class ItemDetailsAction
         $editable = $context['editable'];
 
         // every typed field runs the line's maths again: the computed fields and the pop-up's own figures follow
-        $react = fn (string $trigger): Closure => function (Get $get, Set $set) use ($context, $compute, $vatRate, $makingInBaseCurrency, $hidden, $trigger): void {
+        $react = fn (string $trigger): Closure => function (Get $get, Set $set) use ($context, $compute, $vatRate, $makingInBaseCurrency, $hidden, $standardPurity, $trigger): void {
             $line = $context['line'];
             foreach (self::LINE_FIELDS as $field) {
                 if (! in_array($field, $hidden, true)) {
@@ -243,7 +276,9 @@ final class ItemDetailsAction
                     $set($field, $line[$field]);
                 }
             }
-            foreach (self::derived($line, $context['header'], $vatRate($line, $context['header']), $makingInBaseCurrency) as $field => $value) {
+            $derived = self::derived($line, $context['header'], $vatRate($line, $context['header']), $makingInBaseCurrency)
+                + self::purityFigures($line, $context['header'], $standardPurity);
+            foreach ($derived as $field => $value) {
                 $set($field, $value);
             }
         };
@@ -277,6 +312,12 @@ final class ItemDetailsAction
             ->autofocus(! in_array('gweight', $editable, true) && in_array('total', $editable, true))
             ->extraInputAttributes(['class' => 'font-semibold']);
 
+        // a bill has two more rows: the standard pure weight above the actual one, their difference under it
+        $purities = $standardPurity !== null;
+        $fix = (bool) ($context['header']['fix'] ?? false);
+        $pure = $purities ? 5 : 4;
+        $last = $purities ? 7 : 5;
+
         $columns = array_values(array_filter([
             $heading('Weight / Quantity', 1),
             $heading('Rate', 2),
@@ -296,15 +337,20 @@ final class ItemDetailsAction
 
             $cell(TextInput::make('net_weight')->label('Net Weight')->suffix('g')->helperText('Gross weight − stone weight')->readOnly(), 3, 1),
 
-            $cell($input('pweight', 'Pure Weight', 'g'), 4, 1),
-            $cell(TextInput::make('metal_rate')->label('Metal Rate')->suffix($currency.'/g')->helperText('Metal value ÷ pure weight')->readOnly(), 4, 2),
-            $cell(TextInput::make('metal_value')->label('Metal Value')->suffix($currency)->readOnly(), 4, 3),
-            $cell(TextInput::make('metal_vat')->label('Tax on the metal')->suffix($currency)->readOnly(), 4, 4),
+            $purities ? $cell(TextInput::make('standard_pweight')->label('Standard Pure Wt.')->suffix('g')->helperText('Net weight × standard purity: what the stock gets')->readOnly(), 4, 1) : null,
 
-            in_array('quantity', $hidden, true) ? null : $cell($input('quantity', 'No of Pieces'), 5, 1),
-            $cell($input('subtotal', 'Total Amount', $currency)->extraInputAttributes(['class' => 'font-semibold']), 5, 3),
-            $cell($input('vat', 'Total Tax', $currency), 5, 4),
-            $cell($total, 6, 4),
+            $cell($input('pweight', $purities ? 'Actual Pure Wt.' : 'Pure Weight', 'g'), $pure, 1),
+            $cell(TextInput::make('metal_rate')->label('Metal Rate')->suffix($currency.'/g')->helperText('Metal value ÷ pure weight')->readOnly(), $pure, 2),
+            $cell(TextInput::make('metal_value')->label('Metal Value')->suffix($currency)->readOnly(), $pure, 3),
+            $cell(TextInput::make('metal_vat')->label('Tax on the metal')->suffix($currency)->readOnly(), $pure, 4),
+
+            $purities ? $cell(TextInput::make('purity_diff')->label('Purity Diff.')->suffix('g')->helperText('Actual − standard pure weight: + a loss, − a gain')->readOnly(), 6, 1) : null,
+            $purities && $fix ? $cell(TextInput::make('purity_diff_value')->label('Purity Diff. Value')->suffix($currency)->helperText('Its part of the metal value')->readOnly(), 6, 3) : null,
+
+            in_array('quantity', $hidden, true) ? null : $cell($input('quantity', 'No of Pieces'), $last, 1),
+            $cell($input('subtotal', 'Total Amount', $currency)->extraInputAttributes(['class' => 'font-semibold']), $last, 3),
+            $cell($input('vat', 'Total Tax', $currency), $last, 4),
+            $cell($total, $last + 1, 4),
         ]));
 
         $status = function (Get $get) use ($context, $currency): string {
@@ -319,12 +365,14 @@ final class ItemDetailsAction
         };
 
         return [
-            Grid::make(['default' => 1, 'md' => 4])->components([
+            Grid::make(['default' => 1, 'md' => $purities ? 6 : 4])->components(array_values(array_filter([
                 TextInput::make('item')->label('Item')->readOnly()->dehydrated(false),
                 TextInput::make('description')->label('Description')->required()->maxLength(1000)->columnSpan(['md' => 2])
                     ->readOnly(! in_array('description', $editable, true)),
-                $input('purity', 'Purity'),
-            ]),
+                $purities ? TextInput::make('standard_purity')->label('Standard Purity')->readOnly() : null,
+                $input('purity', $purities ? 'Actual Purity' : 'Purity'),
+                $purities ? TextInput::make('purity_difference')->label('Difference')->readOnly() : null,
+            ]))),
             Grid::make(['default' => 1, 'lg' => 4])->components($columns),
             Text::make($status)->weight(FontWeight::SemiBold),
         ];

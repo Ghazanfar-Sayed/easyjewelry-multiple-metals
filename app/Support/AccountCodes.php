@@ -56,6 +56,7 @@ class AccountCodes
         'purchase_return_gold' => '5020',
         'purchase_return_making' => '5030',
         'fixing_buy' => '5040',
+        'purity_difference' => '5045',
         'positions' => '5050',
         'round_off' => '6900',
         'exchange_difference' => '6910',

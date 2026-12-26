@@ -8,6 +8,7 @@ use App\Filament\Support\ReturnMath;
 use App\Models\PurchaseReturn;
 use App\Support\DocumentMetal;
 use App\Support\Legacy;
+use App\Support\PurityDifference;
 use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
@@ -73,6 +74,9 @@ final class PurchaseReturnWriter
             'totalquantity' => $totals['totalquantity'],
             'totalgweight' => $totals['totalgweight'],
             'totalpweight' => $totals['totalpweight'],
+            // App\Support\PurityDifference: onReturn() sums them from the lines
+            'totalpuritydiff' => (float) ($data['totalpuritydiff'] ?? 0),
+            'totalpuritydiffvalue' => (float) ($data['totalpuritydiffvalue'] ?? 0),
             'subtotalmaking' => $totals['subtotalmaking'],
             'totalmaking' => $totals['totalmaking'],
             'subtotal' => $totals['subtotal'],
@@ -90,6 +94,8 @@ final class PurchaseReturnWriter
         $branch = (int) ($data['branch'] ?? 0);
         // App\Support\ReturnMetal: a return is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
         [$metal, $metalRate] = ReturnMetal::assert(ReturnMetal::PURCHASE, $data, $branch, self::itemIds($data));
+        // the supplier is debited the actual purity, the stock gives the line out at the one it is held at
+        $data = PurityDifference::onReturn($data);
 
         $id = DB::table('tbl_purchase_return')->insertGetId(self::headerColumns($data) + [
             'metal_type_id' => $metal,
@@ -117,6 +123,7 @@ final class PurchaseReturnWriter
         $branch = (int) ($data['branch'] ?? $record->branch);
         // App\Support\ReturnMetal: the lines stay of the return's metal, which an edit never changes (a Mixed return, NULL, keeps today's rules)
         [, $metalRate] = ReturnMetal::assert(ReturnMetal::PURCHASE, $data, $branch, self::itemIds($data), DB::table('tbl_purchase_return')->where('id', $id)->first(['metal_type_id', 'metal_rate']));
+        $data = PurityDifference::onReturn($data);
         $before = capturePurchaseReturnState($id);
 
         self::reverseDetails($id);
@@ -186,6 +193,7 @@ final class PurchaseReturnWriter
             $quantity = ReturnMath::n($line['quantity'] ?? 0);
             $gweight = ReturnMath::n($line['gweight'] ?? 0);
             $pweight = ReturnMath::n($line['pweight'] ?? 0);
+            $stockPweight = PurityDifference::stockWeight($line); // App\Support\PurityDifference
 
             $detailsId = DB::table('tbl_purchase_return_details')->insertGetId([
                 'purchasereturn_id' => $purchasereturnId,
@@ -202,6 +210,9 @@ final class PurchaseReturnWriter
                 'vat' => ReturnMath::n($line['vat'] ?? 0),
                 'total' => ReturnMath::n($line['total'] ?? 0),
                 'branch' => $branch,
+                'standard_purity' => (float) ($line['standard_purity'] ?? 0),
+                'purity_diff' => (float) ($line['purity_diff'] ?? 0),
+                'purity_diff_value' => (float) ($line['purity_diff_value'] ?? 0),
             ] + TaxCodeOverride::columns($line['tax_code'] ?? null, $line['tax_code_reason'] ?? null));
 
             $barcodeable = (int) ($line['barcodeable'] ?? 0);
@@ -224,14 +235,14 @@ final class PurchaseReturnWriter
                         ->update([
                             'rem_qty' => DB::raw('rem_qty - '.$quantity),
                             'rem_gweight' => DB::raw('rem_gweight - '.$gweight),
-                            'rem_pweight' => DB::raw('rem_pweight - '.$pweight),
+                            'rem_pweight' => DB::raw('rem_pweight - '.$stockPweight),
                         ]);
                 } else {
                     DB::table('tbl_item_nonbarcode')->insert([
                         'item_id' => $itemId,
                         'rem_qty' => -1 * $quantity,
                         'rem_gweight' => -1 * $gweight,
-                        'rem_pweight' => -1 * $pweight,
+                        'rem_pweight' => -1 * $stockPweight,
                         'unitmaking' => fetchnonbarcodemakingrate($itemId, $branch),
                         'branch' => $branch,
                     ]);
@@ -261,7 +272,7 @@ final class PurchaseReturnWriter
                     ->update([
                         'rem_qty' => DB::raw('rem_qty + '.(float) $detail->quantity),
                         'rem_gweight' => DB::raw('rem_gweight + '.(float) $detail->gweight),
-                        'rem_pweight' => DB::raw('rem_pweight + '.(float) $detail->pweight),
+                        'rem_pweight' => DB::raw('rem_pweight + '.PurityDifference::stockWeight($detail)),
                     ]);
             }
         }

@@ -43,6 +43,7 @@ use App\Support\Metal;
 use App\Support\PanelLink;
 use App\Support\PostDatedCheque;
 use App\Support\PrintLocale;
+use App\Support\PurityDifference;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -1068,7 +1069,7 @@ if (! function_exists('fetchavailabilitynonbarcodes')) {
                 $q->where($branchColumn, (int) $sessionbranch);
             }
 
-            return $q->selectRaw('count(id) as tcount, sum(gweight) as tgweight, sum(pweight) as tpweight, sum(quantity) as tquantity')->first();
+            return $q->selectRaw('count(id) as tcount, sum(gweight) as tgweight, sum('.PurityDifference::stockPweightSql($table, $table).') as tpweight, sum(quantity) as tquantity')->first();
         };
 
         $add = function ($row, int $sign) use (&$count, &$gweight, &$pweight, &$quantity) {

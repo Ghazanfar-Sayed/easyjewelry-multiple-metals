@@ -143,8 +143,10 @@ class ReportCatalog
             }
 
             $ledger = $service->build($metal, $from, $to, $branch);
+            // two more columns only where a purchase has a difference of purity (App\Support\PurityDifference)
+            $purity = fn (mixed ...$cells): array => $ledger['purity_difference']['shown'] ? $cells : [];
             $bf = $ledger['brought_forward_balance'] ?? ['physical' => 0.0, 'party' => 0.0];
-            $broughtForward = ['', 'Brought forward', '', '', '', '', '', '', $g($bf['physical']), '', '', $g($bf['party'])];
+            $broughtForward = ['', 'Brought forward', '', '', '', '', '', '', $g($bf['physical']), '', '', $g($bf['party']), ...$purity('', $g($ledger['purity_difference']['brought_forward_balance']))];
             $rows = [];
 
             foreach ($ledger['rows'] as $row) {
@@ -157,6 +159,7 @@ class ReportCatalog
                     $row['date'] ?? 'Opening', $this->cell($row['type']), $row['kind'] === 'opening' ? '' : $row['id'], $this->cell($row['reference']), $this->cell($row['party_name']), $this->cell($row['note']),
                     $g($row['physical_in']), $g($row['physical_out']), $g($row['physical_balance']),
                     $g($row['party_in']), $g($row['party_out']), $g($row['party_balance']),
+                    ...$purity($g($row['purity']), $g($row['purity_balance'])),
                 ];
             }
             if ($broughtForward !== null) {
@@ -164,11 +167,11 @@ class ReportCatalog
             }
 
             $t = $ledger['totals'];
-            $rows[] = ['', 'Total', '', '', '', '', $g($t['physical_in']), $g($t['physical_out']), $g($ledger['closing']['physical']), $g($t['party_in']), $g($t['party_out']), $g($ledger['closing']['party'])];
+            $rows[] = ['', 'Total', '', '', '', '', $g($t['physical_in']), $g($t['physical_out']), $g($ledger['closing']['physical']), $g($t['party_in']), $g($t['party_out']), $g($ledger['closing']['party']), ...$purity($g($ledger['purity_difference']['total']), $g($ledger['purity_difference']['closing']))];
 
             $sheets[] = [
                 'title' => $label.' ledger',
-                'headers' => ['Date', 'Type', 'No.', 'Reference', 'Party', 'Note', 'Metal in (g)', 'Metal out (g)', 'Metal balance (g)', 'Party in (g)', 'Party out (g)', 'Party balance (g)'],
+                'headers' => ['Date', 'Type', 'No.', 'Reference', 'Party', 'Note', 'Metal in (g)', 'Metal out (g)', 'Metal balance (g)', 'Party in (g)', 'Party out (g)', 'Party balance (g)', ...$purity('Purity difference (g)', 'Purity difference balance (g)')],
                 'rows' => $rows,
             ];
         }

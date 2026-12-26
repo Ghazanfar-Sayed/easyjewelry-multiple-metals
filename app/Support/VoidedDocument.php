@@ -33,10 +33,12 @@ class VoidedDocument
     public const HEADER_ZERO = [
         'totalquantity', 'totalgweight', 'totalpweight', 'subtotalmaking', 'totalmaking', 'subtotal', 'vat', 'roundoff',
         'total', 'credit', 'import_vat_paid', 'supplier_credit', 'totalstoneweight', 'totalstonevalue',
+        'totalpuritydiff', 'totalpuritydiffvalue',
     ];
 
-    /** line columns set to zero (those a table has; the stones: App\Support\Stones) */
-    public const LINE_ZERO = ['quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total', 'stone_weight', 'stone_rate', 'stone_value'];
+    /** line columns set to zero (those a table has; the stones: App\Support\Stones, the purity difference: App\Support\PurityDifference) */
+    public const LINE_ZERO = ['quantity', 'gweight', 'pweight', 'unitmaking', 'totalmaking', 'subtotal', 'vat', 'total', 'stone_weight', 'stone_rate', 'stone_value',
+        'standard_purity', 'purity_diff', 'purity_diff_value'];
 
     /**
      * The decision of 2026-11-18: a voided document is left out of the sales and purchase REPORTS (it still

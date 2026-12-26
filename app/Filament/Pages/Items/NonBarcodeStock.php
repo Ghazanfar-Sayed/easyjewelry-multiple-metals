@@ -7,6 +7,7 @@ use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Pages\Support\PaginatesArrayRecords;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PurityDifference;
 use App\Support\VoidedDocument;
 use Filament\Forms\Components\Select;
 use Filament\Tables\Columns\TextColumn;
@@ -160,7 +161,7 @@ class NonBarcodeStock extends ReportPage
                     'id' => $row->{$foreign},
                     'quantity' => $row->quantity,
                     'gweight' => $row->gweight,
-                    'pweight' => $row->pweight,
+                    'pweight' => PurityDifference::stockWeight($row), // a purchase line's at the standard purity
                     'branch' => fetchbranchname($row->branch),
                     'is_in' => $isIn,
                 ];

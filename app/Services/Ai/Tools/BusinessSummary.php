@@ -106,7 +106,7 @@ class BusinessSummary extends Tool
 
         $add('profit ('.$base.')', RunReport::allowed('profit_and_loss'), function () use ($from, $to, $branch) {
             $summary = (new TradingProfitService)->summary($from, $to, $branch);
-            $keep = ['gross_profit', 'net_profit', 'expenses', 'other_income', 'metal_margin', 'making_margin', 'sell.totals.total', 'buy.totals.total', 'metal_exchange.making', 'revaluation.making', 'position'];
+            $keep = ['gross_profit', 'net_profit', 'expenses', 'other_income', 'metal_margin', 'making_margin', 'sell.totals.total', 'buy.totals.total', 'metal_exchange.making', 'revaluation.making', 'purity_difference.pure', 'purity_difference.amount', 'position'];
             $out = [];
             foreach (Tabular::from($summary)[0]['rows'] ?? [] as [$figure, $value]) {
                 foreach ($keep as $k) {

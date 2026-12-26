@@ -21,13 +21,17 @@
      $exchangeField  the document's exchange-rate input id
      $makingInBase   the wholesale pages: their making is in the base currency (subtotal = (making + metal +
                      stones) ÷ exchange rate)
+     $purityDifference  the bill pages: the item's standard purity (the row's .pstandardpurity) next to the actual one
+                     typed on the line, and what is between them in pure grams (App\Support\PurityDifference)
      $vat_rate       the page's VAT rate (shared by its controller) --}}
 @php
     $makingInBase ??= false;
+    $purityDifference ??= false;
     $itemDetailsConfig = [
         'taxField' => $taxField,
         'exchangeField' => $exchangeField,
         'makingInBase' => (bool) $makingInBase,
+        'purityDifference' => (bool) $purityDifference,
         'vatRate' => (float) ($vat_rate ?? 0),
         'weightDp' => (int) ($weight_accuracy ?? cfg('weight_accuracy')),
         'amountDp' => (int) ($amount_accuracy ?? cfg('amount_accuracy')),
@@ -63,14 +67,26 @@
             <label class="mb-0 small">Item</label>
             <input type="text" class="form-control form-control-sm" data-idm="item" readonly tabindex="-1">
           </div>
-          <div class="col-md-6">
+          <div class="{{ $purityDifference ? 'col-md-3' : 'col-md-6' }}">
             <label class="mb-0 small">Description</label>
             <input type="text" class="form-control form-control-sm" data-idm="desc" autocomplete="off">
           </div>
-          <div class="col-md-3">
-            <label class="mb-0 small">Purity</label>
+          @if ($purityDifference)
+          <div class="col-md-2">
+            <label class="mb-0 small">Standard Purity</label>
+            <input type="text" class="form-control form-control-sm text-right" data-idm="standardpurity" readonly tabindex="-1">
+          </div>
+          @endif
+          <div class="{{ $purityDifference ? 'col-md-2' : 'col-md-3' }}">
+            <label class="mb-0 small">{{ $purityDifference ? 'Actual Purity' : 'Purity' }}</label>
             <input type="text" class="form-control form-control-sm text-right" data-idm="purity" autocomplete="off" inputmode="decimal">
           </div>
+          @if ($purityDifference)
+          <div class="col-md-2">
+            <label class="mb-0 small">Difference</label>
+            <input type="text" class="form-control form-control-sm text-right" data-idm="puritydifference" readonly tabindex="-1">
+          </div>
+          @endif
         </div>
 
         <div class="border rounded p-2 table-responsive">
@@ -109,8 +125,15 @@
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="netweight" readonly tabindex="-1"></td>
                 <td colspan="6"></td>
               </tr>
+              @if ($purityDifference)
               <tr>
-                <td class="ej-idm-label">Pure Weight (g)</td>
+                <td class="ej-idm-label">Standard Pure Wt. (g)</td>
+                <td><input type="text" class="form-control form-control-sm text-right" data-idm="standardpweight" readonly tabindex="-1"></td>
+                <td colspan="6"></td>
+              </tr>
+              @endif
+              <tr>
+                <td class="ej-idm-label">{{ $purityDifference ? 'Actual Pure Wt.' : 'Pure Weight' }} (g)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="pweight" readonly tabindex="-1"></td>
                 <td class="ej-idm-label">Metal Rate (<span class="ej-idm-cur"></span>/g)</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="metalrate" readonly tabindex="-1"></td>
@@ -119,6 +142,16 @@
                 <td class="ej-idm-label">Tax on metal</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="taxmetal" readonly tabindex="-1"></td>
               </tr>
+              @if ($purityDifference)
+              <tr title="Actual − standard pure weight: + a loss, − a gain. The stock gets the standard pure weight, the supplier is owed the actual one.">
+                <td class="ej-idm-label">Purity Diff. (g)</td>
+                <td><input type="text" class="form-control form-control-sm text-right" data-idm="puritydiff" readonly tabindex="-1"></td>
+                <td colspan="2"></td>
+                <td class="ej-idm-label ej-idm-purity-value">Purity Diff. Value (<span class="ej-idm-cur"></span>)</td>
+                <td class="ej-idm-purity-value"><input type="text" class="form-control form-control-sm text-right" data-idm="puritydiffvalue" readonly tabindex="-1"></td>
+                <td colspan="2"></td>
+              </tr>
+              @endif
               <tr>
                 <td class="ej-idm-label">No of Pieces</td>
                 <td><input type="text" class="form-control form-control-sm text-right" data-idm="qty" autocomplete="off" inputmode="numeric"></td>
@@ -241,6 +274,25 @@
     return text;
   }
 
+  // a purity as App\Support\PurityDifference::format() shows it: at least three decimals, up to six
+  function purityText(value) {
+    return Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 6 });
+  }
+
+  // a bill line's standard purity against the actual one typed (App\Support\PurityDifference::line(), which the server
+  // works out again on save): what the stock gets, what is between them, and on a Fix bill what that cost
+  function purityOf($tbody) {
+    var value = function (selector) { return num($tbody.find(selector).first().val()); };
+    var actual = value('.ppurity'), standard = value('.pstandardpurity'), pure = value('.ppweight');
+    if (! (standard > 0) || ! (actual > 0) || round(actual, 'w') === round(standard, 'w')) {
+      return { standard: actual, difference: 0, weight: pure, grams: 0, value: 0 };
+    }
+    var weight = round(Math.max(0, value('.pgweight') - value('.pstoneweight')) * standard, 'w');
+    var grams = round(pure - weight, 'w');
+    var metal = Math.max(0, value('.psubtotal') - value('.ptotalmaking') - value('.pstonevalue'));
+    return { standard: standard, difference: round(actual - standard, 6), weight: weight, grams: grams, value: pure > 0 ? round(metal * grams / pure, 'a') : 0 };
+  }
+
   // read the line back into the pop-up (the input being typed in keeps what is typed)
   function refresh() {
     if (! state.tbody) { return; }
@@ -268,6 +320,15 @@
 
     put('item', itemText(), false);
     put('netweight', fmt(net, 'w'), false);
+    if (cfg.purityDifference) {
+      var purity = purityOf(state.tbody);
+      put('standardpurity', purityText(purity.standard), false);
+      put('puritydifference', purityText(purity.difference), false);
+      put('standardpweight', fmt(purity.weight, 'w'), false);
+      put('puritydiff', fmt(purity.grams, 'w'), false);
+      put('puritydiffvalue', fmt(purity.value, 'a'), false);
+      $modal.find('.ej-idm-purity-value').css('visibility', String($('#billtype').val()) === '2' ? 'visible' : 'hidden');   // Unfix: owed in grams
+    }
     put('metalvalue', fmt(metalValue, 'a'), false);
     put('metalrate', fmt(pure > 0 ? metalValue / pure : 0, 'a'), false);
     put('taxmaking', fmt(makingTax, 'a'), false);
@@ -356,7 +417,8 @@
       this.open($tbody);
     },
 
-    // under each line's Stone Wt: its net weight and its stone value (the stone value is hidden on the line)
+    // under each line's Stone Wt: its net weight and its stone value (the stone value is hidden on the line); under a
+    // bill line's Purity: the standard one and the difference in pure grams
     hints: function () {
       var currency = docCurrency();
       $('.ej-item-details-open').closest('tbody').each(function () {
@@ -369,6 +431,12 @@
         var $value = $tbody.find('.pstonevaluehint');
         if ($net.text() !== netText) { $net.text(netText); }
         if ($value.text() !== valueText) { $value.text(valueText); }
+        if (cfg.purityDifference) {
+          var purity = purityOf($tbody);
+          var $purity = $tbody.find('.ppurityhint');
+          var purityHint = purity.difference !== 0 ? 'Std ' + purityText(purity.standard) + ' · Diff ' + fmt(purity.grams, 'w') + ' g' : '';
+          if ($purity.text() !== purityHint) { $purity.text(purityHint); }
+        }
       });
     }
   };

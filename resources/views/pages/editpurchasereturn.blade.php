@@ -539,11 +539,11 @@ $.ajax({
                         if (ejDocumentMetal.missing(data)) { ejDocumentMetal.refused(pid, ptype, $('.pid'+rowcount)); return; }   // App\Support\ReturnMetal: of another metal
 
                         tbody.find('.pdesc').val(data['description']);
-                        AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['purity']);
+                        AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['purchase_purity']);   // what it was bought at: the supplier is debited that (App\Support\PurityDifference)
                         AutoNumeric.getAutoNumericElement('.autonumericrow'+rowcount+'.pqty').set(1);
                         tbody.find('.pqty').attr("readonly",true);
                         AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.pgweight').set(data['gweight']);
-                        AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppweight').set(data['pweight']);
+                        AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppweight').set(data['purchase_pweight']);
                         tbody.find('.ptaxable').val(data['taxable']);
                         tbody.find('.pmetaltype').val(data['metal_type_id'] || '');   // its metal (App\Support\Metal)
                         tbody.find('.pidreal').val(data['item_id']);

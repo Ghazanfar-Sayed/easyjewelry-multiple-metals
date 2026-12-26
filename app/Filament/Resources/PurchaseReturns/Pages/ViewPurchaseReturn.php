@@ -8,10 +8,12 @@ use App\Filament\Resources\PurchaseReturns\Schemas\PurchaseReturnForm;
 use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\PurityDifferenceSection;
 use App\Filament\Support\VoidActions;
 use App\Models\PurchaseReturn;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\DocumentMetal;
+use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use App\Support\PostedDocument;
@@ -192,7 +194,7 @@ class ViewPurchaseReturn extends ViewRecord
                         // E-invoicing W0b: the credit note reason code (BTAE-03) of the self-billed credit note, when set
                         TextEntry::make('credit_note_reason_code')->label('Credit Note Reason Code')->columnSpan(2)
                             ->visible(fn (PurchaseReturn $record) => filled($record->credit_note_reason_code))
-                            ->formatStateUsing(fn ($state) => \App\Support\EInvoiceCodes::reasonLabel($state) ?: $state),
+                            ->formatStateUsing(fn ($state) => EInvoiceCodes::reasonLabel($state) ?: $state),
                     ]),
 
                 Section::make('Items')
@@ -228,6 +230,9 @@ class ViewPurchaseReturn extends ViewRecord
                                 TextEntry::make('total')->hiddenLabel()->alignEnd(),
                             ]),
                     ]),
+
+                // the lines returned at another purity than the stock was held at, only when there is one
+                PurityDifferenceSection::make('purchase_return'),
 
                 Section::make('Totals')
                     ->columns(['md' => 3, 'xl' => 4])

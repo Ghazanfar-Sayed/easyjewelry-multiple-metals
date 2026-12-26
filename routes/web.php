@@ -499,6 +499,8 @@ Route::middleware(['auth', 'twofactor.setup', 'password.current', 'housekeeping'
         Route::get('/shopifysyncinventory', [Pages\ShopifysyncinventoryController::class, 'index'])->name('shopifysyncinventory');
         Route::get('/shopifytobeadded', [Pages\ShopifytobeaddedController::class, 'index'])->name('shopifytobeadded');
         Route::get('/stockaging', [Pages\StockagingController::class, 'index'])->name('stockaging');
+        // Purity Difference: purchases bought at another purity than the item's standard one (allowed by purchasereportbyitem, like the Purchase Report)
+        Route::get('/puritydifference', [Pages\PuritydifferenceController::class, 'index'])->name('puritydifference');
         Route::get('/stockledger', [Pages\StockledgerController::class, 'index'])->name('stockledger');
         // Stock Movement: opening, inward, outward and closing grams per karat / category / item (allowed by viewitems, like the Stock Ledger)
         Route::get('/stockmovement', [Pages\StockmovementController::class, 'index'])->name('stockmovement');

@@ -11,6 +11,7 @@ use App\Services\TrialBalanceService;
 use App\Support\DateMacro;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
+use App\Support\PurityDifference as PurityDifferenceBooks;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
@@ -247,6 +248,10 @@ class TrialBalance extends Page
             $kind === 'parties' => PartyBalances::getUrl(),
             $kind === 'shareholders' => BalanceSheet::getUrl(),
             str_starts_with($kind, 'sales_') || str_starts_with($kind, 'purchase_') || str_starts_with($kind, 'fixing_') => TradingProfitAndLoss::getUrl().'?'.http_build_query(['filters' => array_filter([
+                'period' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => $branch,
+            ])]),
+            // its lines, one per purchase bought at another purity than the item's standard one
+            $kind === PurityDifferenceBooks::KEY => PurityDifference::getUrl().'?'.http_build_query(['filters' => array_filter([
                 'period' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => $branch,
             ])]),
             default => null,

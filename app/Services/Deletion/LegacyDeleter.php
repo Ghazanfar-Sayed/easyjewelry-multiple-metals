@@ -17,6 +17,7 @@ use App\Support\MetalTransactionKind;
 use App\Support\OpeningPricing;
 use App\Support\PostedDocument;
 use App\Support\PurchaseFixingHedge;
+use App\Support\PurityDifference;
 use App\Support\StoneStock;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
@@ -184,7 +185,7 @@ class LegacyDeleter
             if ($barcodeable === 1) {
                 DB::table('tbl_item_barcode')->where('in_type', 1)->where('in_ref_id', $id)->delete();
             } elseif ($barcodeable === 2) {
-                $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -PurityDifference::stockWeight($d));
                 // its stones off the stock row too (App\Support\StoneStock)
                 BillStones::stockOut($d);
             }
@@ -522,7 +523,8 @@ class LegacyDeleter
         } elseif ($barcodeable === 2) {
             // no rate: the grams come back at the rate they left at, never at the line's making,
             // which is a price agreed with the party (a sale's making is not what the stock cost)
-            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+            // (a purchase return left at the standard purity: App\Support\PurityDifference)
+            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, PurityDifference::stockWeight($detail));
             // a sale's stones back in stock too (App\Support\StoneStock; a return line carries none yet)
             StoneStock::back((int) $detail->item_id, (int) $detail->branch, (float) ($detail->stone_weight ?? 0), (float) ($detail->stone_rate ?? 0));
         }

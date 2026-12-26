@@ -183,6 +183,7 @@ return [
     'purchasereportbyitem' => '/admin/reports/purchases?tab=item',
     'purchasereportbyitemdetail' => '/admin/reports/purchases/item',
     'purchasereportbyitemsummary' => '/admin/reports/purchases?tab=itemsummary',
+    'puritydifference' => '/admin/reports/purity-difference',
     'purchasereportbymonth' => '/admin/reports/purchases?tab=month',
     'purchasereportbyparty' => '/admin/reports/purchases?tab=party',
     'purchasereportbypartydetail' => '/admin/reports/purchases/party',

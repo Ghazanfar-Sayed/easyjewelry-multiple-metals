@@ -61,6 +61,8 @@ class PurchaseReturnAuditService extends InvoiceAuditService
                     'quantity' => $line->quantity,
                     'gweight' => $line->gweight,
                     'pweight' => $line->pweight,
+                    // grams between the pure weight at the actual and at the standard purity (App\Support\PurityDifference)
+                    'purity_diff' => $line->purity_diff,
                     'unit_making' => $line->unitmaking,
                     'total_making' => $line->totalmaking,
                     'subtotal' => $line->subtotal,
@@ -104,6 +106,12 @@ class PurchaseReturnAuditService extends InvoiceAuditService
 
             return null;
         }
+    }
+
+    /** The lines of an invoice and the purity difference (snapshots from before it have none: not compared). */
+    public static function lineFields(): array
+    {
+        return [...parent::lineFields(), ['label' => 'Purity difference', 'key' => 'purity_diff', 'type' => 'weight']];
     }
 
     /** Same header as a sales return (type, tax, rates, totals, who entered it), with the party as "Supplier" and the original document a bill. */

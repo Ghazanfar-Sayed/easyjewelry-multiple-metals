@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Metal;
+use App\Support\PurityDifference;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -30,9 +31,9 @@ use Illuminate\Support\Facades\DB;
  * Purity of an item: tbl_item.actual_purity, rounded to 3 decimals. It is the purity every entry
  * screen puts on a non-barcode line (bills, openings, exchanges, sales / purchase returns, metal
  * transactions and transfers fill `purity` from actual_purity, and pweight = gweight × purity), so
- * the stock of an item was valued at it; standard_purity is only the karat's nominal figure the
- * Items list and the Branch Stock purity check compare against. The Pure g column is the summed
- * pweight of the lines themselves (a line typed with another purity keeps its own pure grams).
+ * the stock of an item was valued at it. The Pure g column is the summed pweight of the lines
+ * themselves (a line typed with another purity keeps its own pure grams), of a purchase and its return
+ * the pure weight at the item's standard purity (App\Support\PurityDifference).
  *
  * Making/g is today's tbl_item_nonbarcode.unitmaking (no history of it is kept), weighted by grams
  * over the branches shown like fetchnonbarcodemakingrate() (0 when nothing is on hand), and
@@ -204,7 +205,7 @@ class NonBarcodeStockByPurityService
             if ($voidable) {
                 $q->whereNull('h.voided_at'); // a voided document is not stock (2026-11-18)
             }
-            $parts[] = $this->signed($q, 'd', 'branch', $branch, $sign);
+            $parts[] = $this->signed($q, 'd', 'branch', $branch, $sign, PurityDifference::stockPweightSql($table, 'd'));
         }
 
         // metal transactions carry their own date
@@ -278,16 +279,17 @@ class NonBarcodeStockByPurityService
     }
 
     /** "SELECT item_id, ±quantity, ±gweight, ±pweight" of one source, scoped to $branch on $branchColumn. */
-    protected function signed(Builder $q, string $alias, string $branchColumn, ?int $branch, int $sign): Builder
+    protected function signed(Builder $q, string $alias, string $branchColumn, ?int $branch, int $sign, ?string $pweight = null): Builder
     {
         if ($branch !== null) {
             $q->where($alias.'.'.$branchColumn, $branch);
         }
 
         $s = $sign < 0 ? '-' : '';
+        $pweight ??= $alias.'.pweight';
 
         return $q->select($alias.'.item_id')->selectRaw(
-            "{$s}COALESCE({$alias}.quantity, 0) as qty, {$s}COALESCE({$alias}.gweight, 0) as gweight, {$s}COALESCE({$alias}.pweight, 0) as pweight"
+            "{$s}COALESCE({$alias}.quantity, 0) as qty, {$s}COALESCE({$alias}.gweight, 0) as gweight, {$s}COALESCE({$pweight}, 0) as pweight"
         );
     }
 

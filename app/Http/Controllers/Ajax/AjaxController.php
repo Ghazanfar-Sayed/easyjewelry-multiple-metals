@@ -38,6 +38,7 @@ use App\Support\PhoneNumber;
 use App\Support\PostedDocument;
 use App\Support\PurchaseFixingHedge;
 use App\Support\PurchaseFixingMath;
+use App\Support\PurityDifference;
 use App\Support\ReturnNote;
 use App\Support\StoneStock;
 use App\Support\SupplierCredit;
@@ -187,6 +188,10 @@ class AjaxController extends Controller
             // stone_weight, base currency) as the selling stone rate the page starts from (the user may change it)
             $stoneWeight = (float) ($row->stone_weight ?? 0);
             $row->stone_rate = $stoneWeight > 0 ? round((float) ($row->stone_value ?? 0) / $stoneWeight, 8) : 0.0;
+            // what the piece was bought at, for the purchase return pages (App\Support\PurityDifference)
+            $bought = PurityDifference::purchased($row);
+            $row->purchase_purity = $bought['purity'];
+            $row->purchase_pweight = $bought['pweight'];
         }
 
         // added: a document of one metal (App\Support\DocumentMetal) asks with ?metal= — an item (7) or a barcode (8)
@@ -410,7 +415,7 @@ class AjaxController extends Controller
                         if ($barcodeable === 1) {
                             DB::table('tbl_item_barcode')->where('in_type', 1)->where('in_ref_id', $id)->delete();
                         } elseif ($barcodeable === 2) {
-                            $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -$d->pweight);
+                            $this->adjustNonBarcode($d->item_id, $d->branch, -$d->quantity, -$d->gweight, -PurityDifference::stockWeight($d));
                         }
                     }
                     DB::table('tbl_bill')->where('id', $id)->delete();
@@ -629,7 +634,8 @@ class AjaxController extends Controller
         } elseif ($barcodeable === 2) {
             // no rate: the grams come back at the rate they left at, never at the line's making,
             // which is a price agreed with the party (a sale's making is not what the stock cost)
-            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, +$detail->pweight);
+            // (a purchase return left at the standard purity: App\Support\PurityDifference)
+            $this->adjustNonBarcode($detail->item_id, $detail->branch, +$detail->quantity, +$detail->gweight, PurityDifference::stockWeight($detail));
             // a sale's stones back in stock too (App\Support\StoneStock; a return line carries none yet)
             StoneStock::back((int) $detail->item_id, (int) $detail->branch, (float) ($detail->stone_weight ?? 0), (float) ($detail->stone_rate ?? 0));
         }

@@ -12,6 +12,7 @@ use App\Filament\Resources\Support\DocumentViewActions;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\ClosingDateFields;
 use App\Filament\Support\EInvoiceActions;
+use App\Filament\Support\PurityDifferenceSection;
 use App\Filament\Support\VoidActions;
 use App\Models\Bill;
 use App\Services\Deletion\LegacyDeleter;
@@ -474,6 +475,9 @@ class ViewBill extends ViewRecord
                             ->table($this->lineTableColumns())
                             ->schema($this->lineEntries()),
                     ]),
+
+                // the lines bought at another purity than the item's standard one, only when there is one
+                PurityDifferenceSection::make('bill'),
 
                 Section::make('Totals')
                     ->columns(['md' => 3, 'xl' => 4])

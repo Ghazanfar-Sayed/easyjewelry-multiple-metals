@@ -11,6 +11,7 @@ use App\Support\Metal;
 use App\Support\OpeningPricing;
 use App\Support\PaymentRate;
 use App\Support\PostDatedCheque;
+use App\Support\PurityDifference;
 use App\Support\Stones;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,8 @@ use Illuminate\Support\Facades\DB;
  *   Sales invoice      Dr party            Cr Sales — Metal (Fix only), Sales — Making, Sales — Stones,
  *                                                         VAT, Round Off
  *   Purchase return    Dr party            Cr Purchase Returns — Metal / Making, VAT, Round Off
- *   Bill               Cr party            Dr Purchases — Metal (Fix only) / Making / Stones, VAT, Round Off
+ *   Bill               Cr party            Dr Purchases — Metal (Fix only) / Making / Stones, Purity Difference
+ *                                                         (Fix only), VAT, Round Off
  *   Sales return       Cr party            Dr Sales Returns — Metal / Making, VAT, Round Off
  *   Metal fixing       sell: Dr party      Cr Metal Fixing — Sell     (buy: the other way round)
  *   Position           buy: Cr party       Dr Gold Positions          (sell and closing reverse it)
@@ -67,6 +69,11 @@ use Illuminate\Support\Facades\DB;
  * Stones (App\Support\Stones): the stone value of a bill / invoice (totalstonevalue, Fix or Unfix) is
  * its own line, Purchases — Stones / Sales — Stones, apart from the metal and the making, never taxed.
  * The header totalmaking already carries it, so the party moves exactly as before.
+ *
+ * Purity Difference (App\Support\PurityDifference): the metal of a Fix bill bought at another purity than the
+ * item's standard one. What the difference cost (totalpuritydiffvalue) leaves Purchases — Metal for its own
+ * line, a Debit when the metal was finer than the standard, a Credit when it was not; a purchase return takes
+ * it back out of Purchase Returns — Metal. The party, the VAT and the totals do not change.
  *
  * Amounts convert to the base currency with the document's own exchangerate where it has one
  * (invoices, bills, returns, fixings, cheques, income documents, journals) and with today's rate of the currency
@@ -150,6 +157,8 @@ class TrialBalanceService
         'purchase_return_gold' => ['Purchase Returns — Metal', 92, true],
         'purchase_return_making' => ['Purchase Returns — Making', 93, true],
         'fixing_buy' => ['Metal Fixing — Buy', 94, true],
+        // same order as the fixings: the label puts it right after them ("Metal" < "Purity")
+        PurityDifference::KEY => [PurityDifference::LABEL, 94, true],
         'positions' => ['Gold Positions', 95, true],
         'loan_interest' => ['Loan Interest Income', 111, true],
         'round_off' => ['Round Off', 120, true],
@@ -495,6 +504,8 @@ class TrialBalanceService
             $rate = 'coalesce(exchangerate, 1)';
             $fix = "{$type} = 2";
             $unfix = "{$type} = 1";
+            // purchases and their returns: the part of the metal that is a difference of purity (Fix only)
+            $purity = PurityDifference::on($table) ? 'coalesce(totalpuritydiffvalue, 0)' : '0';
 
             $rows = $this->split(
                 branch_scope(DB::table($table), 'branch', $this->branch),
@@ -503,8 +514,9 @@ class TrialBalanceService
                     // what fetchpartbals() moves the party by: the total of a Fix document, the
                     // making of an Unfix one
                     'party' => "(case when {$fix} then coalesce(total, 0) when {$unfix} then coalesce(totalmaking, 0) else 0 end) * {$rate}",
-                    // the metal: the subtotal less the making and the stones (App\Support\Stones)
-                    'gold' => "(case when {$fix} then coalesce(subtotal, 0) - coalesce(subtotalmaking, 0) - coalesce(totalstonevalue, 0) else 0 end) * {$rate}",
+                    // the metal: the subtotal less the making, the stones (App\Support\Stones) and the difference of purity
+                    'gold' => "(case when {$fix} then coalesce(subtotal, 0) - coalesce(subtotalmaking, 0) - coalesce(totalstonevalue, 0) - {$purity} else 0 end) * {$rate}",
+                    'purity' => "(case when {$fix} then {$purity} else 0 end) * {$rate}",
                     'making' => "(case when {$fix} or {$unfix} then coalesce(subtotalmaking, 0) else 0 end) * {$rate}",
                     'stone' => "(case when {$fix} or {$unfix} then coalesce(totalstonevalue, 0) else 0 end) * {$rate}",
                     // an Unfix header's totalmaking = making + its VAT + the (untaxed) stones
@@ -516,13 +528,14 @@ class TrialBalanceService
                 self::SOURCES[$table],
             );
 
-            // party = gold + making + stone + vat − roundoff, so the contra lines take exactly what
+            // party = gold + purity + making + stone + vat − roundoff, so the contra lines take exactly what
             // the party was moved by
             foreach ($rows as $row) {
                 $this->post('party:'.(int) $row['party'], $row['v']['party'], $sign);
                 // ledger mode with the metal breakdown: the document's other-metal part of the line
                 $metals = $this->metals && $this->ledger && isset($row['_id']) ? ($this->docMetals[$table][(int) $row['_id']] ?? []) : null;
                 $this->post($goldLine, $row['v']['gold'], -$sign, 1, $metals);
+                $this->postIfAny(PurityDifference::KEY, $row['v']['purity'], -$sign);
                 $this->post($makingLine, $row['v']['making'], -$sign);
                 $this->post($stoneLine ?? $makingLine, $row['v']['stone'], -$sign);
                 $this->post('vat', $row['v']['vat'], -$sign);
@@ -1367,8 +1380,8 @@ class TrialBalanceService
 
     /**
      * The metal breakdown (build() / ledger() $metals): the value of every Fix document's lines whose
-     * item is of a metal other than Gold — line subtotal − line making − line stones, at the document's
-     * rate, the same split as the header's gold = subtotal − subtotalmaking − totalstonevalue — per
+     * item is of a metal other than Gold — line subtotal − line making − line stones (− line purity
+     * difference on a purchase), at the document's rate, the same split as the header's gold — per
      * document and per account.
      * Gold is what is left of the account (or the line), so it also takes the header-only money (a
      * header discount, lines without an item) as App\Services\TradeReportMetal does, and the parts
@@ -1383,7 +1396,7 @@ class TrialBalanceService
 
         foreach (self::DOCUMENTS as $table => [$type, $sign, $goldLine]) {
             [$details, $header] = self::DETAILS[$table];
-            $value = Stones::lineMetalSql('d').' * coalesce(h.exchangerate, 1)';
+            $value = (PurityDifference::on($table) ? PurityDifference::lineMetalSql('d') : Stones::lineMetalSql('d')).' * coalesce(h.exchangerate, 1)';
 
             $rows = branch_scope(
                 DB::table($table.' as h')

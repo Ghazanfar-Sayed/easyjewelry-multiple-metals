@@ -20,6 +20,7 @@ use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\Metal;
 use App\Support\NoGoldValue;
+use App\Support\PurityDifference;
 use App\Support\Stones;
 use App\Support\SupplierCredit;
 use Closure;
@@ -488,6 +489,7 @@ class BillForm
             ->columns(['default' => 2, 'lg' => 6])
             ->components(array_values(array_filter([
                 BillItemPicker::itemSelect(function (Get $get, Set $set, string $operation) use ($variant) {
+                    $set('standard_purity', null); // the new item's own (standardPurity())
                     $set('pweight', BillMath::pureWeight($get('gweight'), $get('purity')));
                     self::syncPieces($get, $set);
                     self::recomputeLine($get, $set, $variant, $operation);
@@ -514,8 +516,13 @@ class BillForm
                     ->minValue(0)
                     ->step(1 / (10 ** $wa))
                     ->required()
+                    // App\Support\PurityDifference: the stock is held at the item's standard purity
+                    ->helperText(fn (Get $get) => self::purityHint($get))
                     ->live(onBlur: true)
                     ->afterStateUpdated($recompute),
+
+                // an edited line's standard purity (PurityDifference::billStandards()); null = the item's own
+                Hidden::make('standard_purity')->dehydrated(false),
 
                 TextInput::make('quantity')
                     ->label('Quantity')
@@ -827,6 +834,7 @@ class BillForm
             'metalozrate' => $get($path.'metalozrate'),
             'exchangerate' => $get($path.'exchangerate'),
             'karatrates' => (bool) ($get($path.'karatrates') ?? true),
+            'fix' => (int) $get($path.'billtype') === HedgeFixing::FIX, // a purity difference has a price (App\Support\PurityDifference)
             'hedged' => HedgeFixing::vatOnMaking($get($path.'billtype'), $get($path.'billhedgetype')),
             NoGoldValue::FIELD => NoGoldValue::active($get($path.NoGoldValue::FIELD), $get($path.'billtype'), $get($path.'billhedgetype')),
             // a non-gold bill: its lines at its own metal rate (App\Support\BillMetalRate; null on Gold / Mixed)
@@ -979,7 +987,29 @@ class BillForm
             vatRate: fn (array $line, array $header): float => BillMath::effectiveVatRate($header['billtax'] ?? 2, $line['taxable'] ?? 1, $line['tax_code'] ?? null),
             currency: fn (Get $get): string => (string) (fetchcurrencyabb($get('currency')) ?: ''),
             makingInBaseCurrency: $wholesale,
+            standardPurity: fn (array $line): float => self::standardPurity($line['item_id'] ?? null, $line['standard_purity'] ?? null),
         );
+    }
+
+    /** A line's standard purity (App\Support\PurityDifference): the one an edited bill gives it, else its item's. */
+    public static function standardPurity(mixed $itemId, mixed $stored): float
+    {
+        return $stored !== null && $stored !== '' ? BillMath::n($stored) : max(0.0, (float) (BillItemPicker::item($itemId)->standard_purity ?? 0));
+    }
+
+    /** "Standard 0.880 · difference 1.000 g" under a line's purity, when the two are not the same. */
+    protected static function purityHint(Get $get): ?string
+    {
+        $standard = self::standardPurity($get('item_id'), $get('standard_purity'));
+        $purity = BillMath::n($get('purity'));
+        if ($standard <= 0 || $purity <= 0 || PurityDifference::same($standard, $purity)) {
+            return null;
+        }
+        $line = PurityDifference::line([
+            'purity' => $purity, 'gweight' => $get('gweight'), 'stone_weight' => $get('stone_weight'), 'pweight' => $get('pweight'),
+        ], $standard, false);
+
+        return 'Standard '.PurityDifference::format($standard).' · difference '.BillMath::fmt($line['purity_diff'], BillMath::weightAccuracy()).' g';
     }
 
     /**

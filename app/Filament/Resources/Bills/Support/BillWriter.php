@@ -15,6 +15,7 @@ use App\Support\DocumentMetal;
 use App\Support\HedgeFixing;
 use App\Support\MakingVat;
 use App\Support\NoGoldValue;
+use App\Support\PurityDifference;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -173,6 +174,9 @@ final class BillWriter
             // stones (App\Support\Stones): normalize() sums them from the lines
             'totalstoneweight' => (float) ($data['totalstoneweight'] ?? 0),
             'totalstonevalue' => (float) ($data['totalstonevalue'] ?? 0),
+            // App\Support\PurityDifference: onBill() sums them from the lines
+            'totalpuritydiff' => (float) ($data['totalpuritydiff'] ?? 0),
+            'totalpuritydiffvalue' => (float) ($data['totalpuritydiffvalue'] ?? 0),
         ];
     }
 
@@ -244,6 +248,8 @@ final class BillWriter
         // App\Support\DocumentMetal: a bill is for one metal — the page's (?metal=), else the branch's only metal, else its lines'
         $metal = DocumentMetal::assertForNew($branch, $data['metal_type_id'] ?? null, self::itemIds($data));
         $data['metal_type_id'] = $metal;
+        // the supplier is owed the actual purity, the stock takes the item's standard one (App\Support\PurityDifference)
+        $data = PurityDifference::onBill($data);
 
         // legacy posted the number shown at page load and failed on a duplicate; taking it under lock avoids that
         $billId = BillNumber::take($branch);
@@ -281,6 +287,7 @@ final class BillWriter
         // before the rows are rewritten: the credit available leaves this bill's own effect out
         self::guardSupplierCredit($data, $billId);
         self::guardPieceStones($data);
+        $data = PurityDifference::onBill($data, $billId);
 
         foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->get() as $rowbilldetail) {
             $rowitemtype = DB::table('tbl_item')->where('id', $rowbilldetail->item_id)->first();
@@ -301,7 +308,7 @@ final class BillWriter
                     ->update([
                         'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
                         'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
-                        'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
+                        'rem_pweight' => DB::raw('rem_pweight - '.PurityDifference::stockWeight($rowbilldetail)),
                     ]);
                 // its stones off the stock row too (App\Support\StoneStock)
                 BillStones::stockOut($rowbilldetail);
@@ -354,6 +361,10 @@ final class BillWriter
                 'stone_weight' => (float) ($line['stone_weight'] ?? 0),
                 'stone_rate' => (float) ($line['stone_rate'] ?? 0),
                 'stone_value' => (float) ($line['stone_value'] ?? 0),
+                // App\Support\PurityDifference::onBill(): the stock at the standard purity, the supplier at the line's
+                'standard_purity' => (float) ($line['standard_purity'] ?? 0),
+                'purity_diff' => (float) ($line['purity_diff'] ?? 0),
+                'purity_diff_value' => (float) ($line['purity_diff_value'] ?? 0),
             ] + TaxCodeOverride::columns($line['tax_code'] ?? null, $line['tax_code_reason'] ?? null);
 
             try {
@@ -384,7 +395,7 @@ final class BillWriter
                         'in_ref_details_id' => $detailId,
                         'item_id' => $itemId,
                         'description' => (string) ($line['description'] ?? ''),
-                        'purity' => (float) ($line['purity'] ?? 0),
+                        'purity' => PurityDifference::stockPurity($line),
                         'gweight' => BillMath::n($piece['dgweight'] ?? 0),
                         'gweighttag' => BillMath::n($piece['dgweighttag'] ?? 0),
                         'remarks' => (string) ($piece['dremarks'] ?? ''),
@@ -392,7 +403,7 @@ final class BillWriter
                         'unitmaking' => (float) ($line['unitmaking'] ?? 0),
                         'branch' => $branch,
                         // the pure weight from the net weight, the piece's stones and their cost (App\Support\BillStones)
-                    ] + BillStones::pieceColumns($piece['dgweight'] ?? 0, $pieceStones[$pieceKey] ?? 0.0, $line['purity'] ?? 0, $line['stone_rate'] ?? 0);
+                    ] + BillStones::pieceColumns($piece['dgweight'] ?? 0, $pieceStones[$pieceKey] ?? 0.0, PurityDifference::stockPurity($line), $line['stone_rate'] ?? 0);
 
                     try {
                         if (($piece['dbarcode'] ?? 'NEW') !== 'NEW' && filled($piece['did'] ?? null)) {
@@ -418,14 +429,14 @@ final class BillWriter
                         ->update([
                             'rem_qty' => DB::raw('rem_qty + '.(float) ($line['quantity'] ?? 0)),
                             'rem_gweight' => DB::raw('rem_gweight + '.(float) ($line['gweight'] ?? 0)),
-                            'rem_pweight' => DB::raw('rem_pweight + '.(float) ($line['pweight'] ?? 0)),
+                            'rem_pweight' => DB::raw('rem_pweight + '.PurityDifference::stockWeight($line)),
                         ]);
                 } else {
                     DB::table('tbl_item_nonbarcode')->insert([
                         'item_id' => $itemId,
                         'rem_qty' => (float) ($line['quantity'] ?? 0),
                         'rem_gweight' => (float) ($line['gweight'] ?? 0),
-                        'rem_pweight' => (float) ($line['pweight'] ?? 0),
+                        'rem_pweight' => PurityDifference::stockWeight($line),
                         'unitmaking' => (float) ($line['unitmaking'] ?? 0),
                         'branch' => $branch,
                     ]);
@@ -491,7 +502,9 @@ final class BillWriter
     public static function load(int $billId): array
     {
         $details = [];
-        foreach (DB::table('tbl_bill_details')->where('bill_id', $billId)->orderBy('id')->get() as $row) {
+        $rows = DB::table('tbl_bill_details')->where('bill_id', $billId)->orderBy('id')->get();
+        $standards = PurityDifference::billStandards($rows->pluck('item_id')->all(), $billId);
+        foreach ($rows as $row) {
             $item = DB::table('tbl_item')->where('id', $row->item_id)->first();
 
             $pieces = [];
@@ -528,6 +541,7 @@ final class BillWriter
                 'item_id' => (int) $row->item_id,
                 'description' => (string) $row->description,
                 'purity' => (float) $row->purity,
+                'standard_purity' => $standards[(int) $row->item_id] ?? 0.0, // what a save would hold the stock at
                 'quantity' => (int) $row->quantity,
                 'gweight' => (float) $row->gweight,
                 'pweight' => (float) $row->pweight,

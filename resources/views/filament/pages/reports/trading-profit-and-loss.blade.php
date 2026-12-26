@@ -264,6 +264,16 @@
                     @endif
                     <td class="num">{{ $money($pnl['metal_exchange']['making']) }}</td>
                 </tr>
+                {{-- metal bought at another purity than the item's standard one (App\Support\PurityDifference) --}}
+                @if ($pnl['purity_difference']['documents'] > 0)
+                    <tr>
+                        <td class="ej-lbl">Purity Difference Gain &amp; Loss</td>
+                        @if ($showGrams)
+                            <td class="num">{{ $gram($pnl['purity_difference']['pure']) }}</td>
+                        @endif
+                        <td class="num">{{ $money($pnl['purity_difference']['amount']) }}</td>
+                    </tr>
+                @endif
                 <tr>
                     <td class="ej-lbl">Total Expenses</td>
                     @if ($showGrams)
@@ -283,6 +293,11 @@
             is the pure weight and making that came in less what went out on the exchanges of the period. On both, a positive figure
             is a gain and a negative one a loss. Total Expenses is the cheques and journals on Expense accounts in the period, VAT free;
             the opening balances of those accounts are not part of it.
+            @if ($pnl['purity_difference']['documents'] > 0)
+                Purity Difference is the metal bought at a purity above (loss) or below (gain) the item's standard purity, less what
+                was returned: the purchases above are at the standard purity, as the stock is. An Unfix purchase counts in grams
+                only, a Fix one also in money.
+            @endif
         </p>
 
         <p class="ej-pnl-note" style="margin-top:.75rem">

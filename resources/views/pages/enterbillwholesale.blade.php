@@ -455,7 +455,7 @@
 
 @push('scripts')
 {{-- the Item Details pop-up of a line (like WinGold), outside the page's <form> --}}
-@include('partials.item-details-modal', ['taxField' => 'billtax', 'exchangeField' => 'exchangerateenterbill', 'makingInBase' => true])
+@include('partials.item-details-modal', ['taxField' => 'billtax', 'exchangeField' => 'exchangerateenterbill', 'makingInBase' => true, 'purityDifference' => true])
 <script>
 $(document).ready (function (){
 
@@ -647,7 +647,8 @@ $.ajax({
             html+='<tr style="border-bottom:2px solid green">';
             html+='<td><select class="form-control pid pid'+count+' " name="item_id[]" id="'+count+'"  style="width:100%"  required><option value="" disabled selected>Select Item</option>{!! fetchselectitems($branch, $billmetal) !!}</select></td>';
             html+='<td><input type="text" class="form-control  pdesc " name="productdesc[]" autocomplete="off" placeholder="Description" required ></td>';
-            html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ></td>';
+            html+='<td><input type="text"   class="form-control  ppurity autonumericweightrow'+count+' " name="productpurity[]" autocomplete="off" placeholder="Purity"  required ><small class="text-muted d-block ppurityhint"></small>'
+              +'<input type="hidden" class="pstandardpurity"></td>';   // the item's standard purity (App\Support\PurityDifference), shown only: the server reads the item
             html+='<td><input type="text" class="form-control  pqty   autonumericrow'+count+' " name="productqty[]" autocomplete="off" placeholder="Quantity" required ></td>';
             html+='<td><input type="text"   class="form-control  pgweight autonumericweightrow'+count+'" name="productgweight[]" autocomplete="off" placeholder="Gross Weight"  required ></td>';
             // stones (App\Support\Stones): Stone Wt comes off the gross weight (the pure weight is the net × purity); the Stone Rate per
@@ -702,6 +703,7 @@ $.ajax({
                           success:function(data){
 
                             tbody.find('.pdesc').val(data['description']);
+                            tbody.find('.pstandardpurity').val(data['standard_purity'] || 0);   // the stock is held at it, the supplier owed the line's own
                             AutoNumeric.getAutoNumericElement('.autonumericweightrow'+rowcount+'.ppurity').set(data['actual_purity']);
                             tbody.find('.ppurity').trigger("change");
                             tbody.find('.ptaxable').val(data['taxable']);

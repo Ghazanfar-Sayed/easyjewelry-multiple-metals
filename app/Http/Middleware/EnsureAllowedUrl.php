@@ -42,6 +42,7 @@ class EnsureAllowedUrl
         'purchasereportbypurity' => 'purchasereportbyitem',
         'purchasereportbymonth' => 'purchasereportbyitem',
         'purchasereportbyitemsummary' => 'purchasereportbyitem',
+        'puritydifference' => 'purchasereportbyitem',
         'salesreportbycustomertype' => 'salesreportbyparty',
         'salesreportprofitbycustomer' => 'profitandlosssheet',
         'salesreportexpensesbycustomer' => 'viewexpenses',

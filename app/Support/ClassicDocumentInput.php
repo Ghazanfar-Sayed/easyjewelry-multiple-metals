@@ -29,6 +29,8 @@ use Illuminate\Support\Facades\Log;
  *    out again and put in productstonevalue[], a line taxed on its subtotal is taxed on subtotal − stones,
  *    and a line with stones gets its pure weight from the net weight (gross − stones) and its unit making per
  *    GROSS gram (total making ÷ gross weight).
+ *    On a bill and a purchase return each line's standard purity, purity difference and its value
+ *    (App\Support\PurityDifference) are worked out here too, from the item and the piece, never from the post.
  */
 class ClassicDocumentInput
 {
@@ -122,8 +124,9 @@ class ClassicDocumentInput
      *
      * @param  bool  $vatOnMaking  the purchase-return edit page: the making is the taxable amount
      * @param  bool  $wholesale  the wholesale bill pages: their making is in the base currency
+     * @param  int|null  $billId  the bill being edited (App\Support\PurityDifference::billStandards())
      */
-    public static function normalize(Request $request, string $kind, string $rateField, bool $vatOnMaking = false, bool $wholesale = false): void
+    public static function normalize(Request $request, string $kind, string $rateField, bool $vatOnMaking = false, bool $wholesale = false, ?int $billId = null): void
     {
         [$typeField, $taxField] = self::KINDS[$kind];
         // Hedge (Unfix or Fix): VAT on the making only, the hedge's fixing carries the metal value VAT-free (HedgeFixing)
@@ -187,6 +190,11 @@ class ClassicDocumentInput
         }
 
         $request->merge($merge);
+
+        // purchases and their returns: the pure weight at the actual purity against the standard one (App\Support\PurityDifference)
+        if ($kind !== 'salesreturn') {
+            PurityDifference::normalizeRequest($request, $kind, $billId);
+        }
     }
 
     /**

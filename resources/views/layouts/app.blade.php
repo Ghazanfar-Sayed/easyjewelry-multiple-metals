@@ -1800,6 +1800,15 @@
                     </a>
                   </li>
                   @endif
+                  {{-- Added after the port: purchases bought at another purity than the item's standard one (PurityDifferenceReport) --}}
+                  @if ($page('purchasereportbyitem'))
+                  <li class="nav-item">
+                    <a href="{{ url('/puritydifference') }}" class="nav-link">
+                      <i class="far fa-circle nav-icon"></i>
+                      <p>Purity Difference</p>
+                    </a>
+                  </li>
+                  @endif
                 </ul>
               </li>
         @endif

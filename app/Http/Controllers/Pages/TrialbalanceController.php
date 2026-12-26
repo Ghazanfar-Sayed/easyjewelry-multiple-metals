@@ -6,6 +6,7 @@ use App\Services\MetalLedgerService;
 use App\Services\TrialBalanceService;
 use App\Support\DateMacro;
 use App\Support\Legacy;
+use App\Support\PurityDifference;
 use Illuminate\Http\Request;
 
 /**
@@ -89,6 +90,10 @@ class TrialbalanceController extends PageController
             $kind === 'parties' => url('/partybalances'),
             $kind === 'shareholders' => url('/balancesheet1'),
             str_starts_with($kind, 'sales_') || str_starts_with($kind, 'purchase_') || str_starts_with($kind, 'fixing_') => url('/tradingprofitandloss').'?'.http_build_query(array_filter([
+                'period' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => is_int($branch) ? $branch : null,
+            ])),
+            // its lines, one per purchase bought at another purity than the item's standard one
+            $kind === PurityDifference::KEY => url('/puritydifference').'?'.http_build_query(array_filter([
                 'period' => 'custom', 'fromdate' => $from, 'todate' => $to, 'branch' => is_int($branch) ? $branch : null,
             ])),
             default => null,

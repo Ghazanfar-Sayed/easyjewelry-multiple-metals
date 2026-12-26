@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
+use App\Support\PurityDifference;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +52,7 @@ class ViewnonbarcodesController extends PageController
                     'id' => $rowin->bill_id,
                     'quantity' => $rowin->quantity,
                     'gweight' => $rowin->gweight,
-                    'pweight' => $rowin->pweight,
+                    'pweight' => PurityDifference::stockWeight($rowin), // at the standard purity
                     'branch' => fetchbranchname($rowin->branch),
                     'is_in' => true,
                 ];
@@ -148,7 +149,7 @@ class ViewnonbarcodesController extends PageController
                     'id' => $rowout->purchasereturn_id,
                     'quantity' => $rowout->quantity,
                     'gweight' => $rowout->gweight,
-                    'pweight' => $rowout->pweight,
+                    'pweight' => PurityDifference::stockWeight($rowout), // at the standard purity
                     'branch' => fetchbranchname($rowout->branch),
                     'is_in' => false,
                 ];

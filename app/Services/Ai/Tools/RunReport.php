@@ -330,7 +330,7 @@ class RunReport extends Tool
             'note' => $row['note'],
             'metal_in_g' => $row['physical_in'], 'metal_out_g' => $row['physical_out'], 'metal_balance_g' => $row['physical_balance'],
             'party_in_g' => $row['party_in'], 'party_out_g' => $row['party_out'], 'party_balance_g' => $row['party_balance'],
-        ], $ledger['rows']);
+        ] + ($ledger['purity_difference']['shown'] ? ['purity_difference_g' => $row['purity']] : []), $ledger['rows']);
         unset($ledger['metal']);
 
         return $ledger;

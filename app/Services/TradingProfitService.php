@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\MetalRevaluation;
 use App\Support\IncomeDocument;
 use App\Support\Metal;
+use App\Support\PurityDifference;
 use App\Support\VoidedDocument;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -24,13 +25,18 @@ use Illuminate\Support\Facades\Schema;
  *                  Metal Fixing — Buy Position      (tbl_fix_metal.type = 0)
  *
  *   Gross profit = sell total − buy total
- *   Net profit   = gross profit + metal exchange gain + revaluation gain − expenses + other income
+ *   Net profit   = gross profit + metal exchange gain + revaluation gain + purity difference
+ *                  − expenses + other income
  *
- * Two more results of the period sit outside those two sides, because neither of them is a trade
- * with a party — both are stock the company re-weighed on its own books:
+ * Three more results of the period sit outside those two sides, because none of them is a trade
+ * with a party — the first two are stock the company re-weighed on its own books, the third metal
+ * it bought at another purity than the item's standard one:
  *
  *   Metal Exchange gain & loss   tbl_exchange_metal: metal in (type 2) − metal out (type 1)
  *   Revaluation gain & loss      tbl_metal_revaluation: posted documents only (status 2)
+ *   Purity Difference            purchases less their returns, Fix and Unfix in grams, Fix in money
+ *                                (App\Support\PurityDifference); the purchase lines themselves carry
+ *                                the metal at the standard purity, as the stock does
  *
  * The rules that make the sheet work:
  *
@@ -108,6 +114,9 @@ class TradingProfitService
     /** Header column => the line column it is the sum of, on the trade documents. */
     private const DOCUMENT_SPLIT = ['totalpweight' => 'pweight', 'subtotal' => 'subtotal', 'subtotalmaking' => 'totalmaking', 'totalstonevalue' => 'stone_value'];
 
+    /** The two more a purchase and its return have (App\Support\PurityDifference). */
+    private const PURITY_SPLIT = ['totalpuritydiff' => 'purity_diff', 'totalpuritydiffvalue' => 'purity_diff_value'];
+
     /** The same on a metal revaluation (its lines carry the header's own column names). */
     private const REVALUATION_SPLIT = [
         'old_pweight' => 'old_pweight', 'new_pweight' => 'new_pweight',
@@ -156,8 +165,9 @@ class TradingProfitService
         $otherIncome = $overheadsOnAll ? 0.0 : -1 * $this->accountMovement(self::INCOME_TYPES, $range, $branch);
         $exchange = $this->metalExchange($range, $branch, $metal);
         $revaluation = $this->revaluation($range, $branch, $metal);
+        $purity = $this->purityDifference($range, $branch, $metal);
 
-        $netProfit = $grossProfit + $exchange['making'] + $revaluation['making'] - $expenses + $otherIncome;
+        $netProfit = $grossProfit + $exchange['making'] + $revaluation['making'] + $purity['amount'] - $expenses + $otherIncome;
 
         return [
             'from' => $from,
@@ -177,6 +187,7 @@ class TradingProfitService
             'other_income' => $otherIncome,
             'metal_exchange' => $exchange,
             'revaluation' => $revaluation,
+            'purity_difference' => $purity,
             'net_profit' => $netProfit,
             // a metal tab carries no expenses / other income, so its bottom line is not a net profit
             'net_profit_label' => $overheadsOnAll ? 'Profit before expenses' : 'Net Profit',
@@ -214,19 +225,23 @@ class TradingProfitService
      * Unfix: gold = 0, making = subtotalmaking, pure shown but not counted (the metal is still
      *        an open position, its price has not been agreed yet).
      * Both:  stones = totalstonevalue (App\Support\Stones), part of the total.
+     * A purchase and its return: pure and gold at the standard purity, the difference with the actual one is
+     * purityDifference()'s.
      */
     private function document(string $label, string $type, string $table, string $typeColumn, int $typeValue, array $range, int|string|null $branch, ?int $metal = null): array
     {
         $fix = $typeValue === 2;
+        $purity = PurityDifference::on($table);
+        [$grams, $value] = $purity ? ['totalpuritydiff', 'totalpuritydiffvalue'] : ['0', '0'];
 
         $row = branch_scope(
-            VoidedDocument::notVoided($this->headers($table, $metal, $range, self::DOCUMENT_SPLIT))->whereBetween('date', $range)->where($typeColumn, $typeValue),
+            VoidedDocument::notVoided($this->headers($table, $metal, $range, self::DOCUMENT_SPLIT + ($purity ? self::PURITY_SPLIT : [])))->whereBetween('date', $range)->where($typeColumn, $typeValue),
             'branch',
             $branch
         )->selectRaw(
             'count(*) as documents,'
-            .' coalesce(sum(totalpweight), 0) as pure,'
-            .' coalesce(sum((subtotal - subtotalmaking - coalesce(totalstonevalue, 0)) * exchangerate), 0) as gold,'
+            ." coalesce(sum(totalpweight - {$grams}), 0) as pure,"
+            ." coalesce(sum((subtotal - subtotalmaking - coalesce(totalstonevalue, 0) - {$value}) * exchangerate), 0) as gold,"
             .' coalesce(sum(subtotalmaking * exchangerate), 0) as making,'
             .' coalesce(sum(coalesce(totalstonevalue, 0) * exchangerate), 0) as stones'
         )->first();
@@ -431,6 +446,37 @@ class TradingProfitService
             'gross' => (float) $row->gross,
             'making' => (float) $row->making,
         ];
+    }
+
+    /**
+     * Purity Difference gain & loss (App\Support\PurityDifference): the metal bought at a purity above the item's
+     * standard one is a loss (grams and money below zero), below it a gain; a purchase return takes its part back.
+     * Every purchase counts in grams, only a Fix one in money: the grams of an Unfix purchase have no price yet.
+     *
+     * @return array{documents: int, pure: float, amount: float}
+     */
+    private function purityDifference(array $range, int|string|null $branch, ?int $metal = null): array
+    {
+        $out = ['documents' => 0, 'pure' => 0.0, 'amount' => 0.0];
+        foreach (['tbl_bill' => -1, 'tbl_purchase_return' => 1] as $table => $sign) {
+            $row = branch_scope(
+                VoidedDocument::notVoided($this->headers($table, $metal, $range, self::DOCUMENT_SPLIT + self::PURITY_SPLIT))
+                    ->whereBetween('date', $range)
+                    ->where(fn ($q) => $q->where('totalpuritydiff', '<>', 0)->orWhere('totalpuritydiffvalue', '<>', 0)),
+                'branch',
+                $branch
+            )->selectRaw(
+                'count(*) as documents,'
+                .' coalesce(sum(totalpuritydiff), 0) as pure,'
+                .' coalesce(sum(totalpuritydiffvalue * exchangerate), 0) as amount'
+            )->first();
+
+            $out['documents'] += (int) $row->documents;
+            $out['pure'] += $sign * (float) $row->pure;
+            $out['amount'] += $sign * (float) $row->amount;
+        }
+
+        return $out;
     }
 
     /**

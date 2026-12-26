@@ -11,6 +11,7 @@ use App\Support\DocumentMetal;
 use App\Support\EInvoiceCodes;
 use App\Support\Legacy;
 use App\Support\PurchaseReturnMetalRate;
+use App\Support\PurityDifference;
 use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use Closure;
@@ -535,11 +536,13 @@ class PurchaseReturnForm
 
             $barcode = ReturnItemPicker::barcode($decoded['id']);
             if ($barcode) {
+                // what the piece was bought at: the supplier is debited that, the stock gives it out at its own purity
+                $bought = PurityDifference::purchased($barcode);
                 $set('description', (string) $barcode->description);
-                $set('purity', (float) $barcode->purity);
+                $set('purity', $bought['purity']);
                 $set('quantity', 1);
                 $set('gweight', (float) $barcode->gweight);
-                $set('pweight', (float) $barcode->pweight);
+                $set('pweight', $bought['pweight']);
                 $set('unitmaking', (float) $barcode->unitmaking);
                 $set('item_id', (int) $barcode->item_id);
                 // legacy: tbl_item_barcode has no taxable column, so the row's taxable flag stayed empty (VAT applies)

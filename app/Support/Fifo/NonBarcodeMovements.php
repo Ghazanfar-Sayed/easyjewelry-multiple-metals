@@ -3,6 +3,7 @@
 namespace App\Support\Fifo;
 
 use App\Support\OpeningPricing;
+use App\Support\PurityDifference;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  * except the branch transfers, which do not change the company-wide cost of an item.
  *
  * Values (cost basis = the line excl. VAT, metal + making, in the base currency):
+ *  - a purchase and its return move the stock at the item's standard purity; what the difference with the
+ *    actual purity cost is left out of the stock's value (App\Support\PurityDifference);
  *  - retail documents (type 2) are settled in money, so the line subtotal is the full amount;
  *  - wholesale documents (type 1) leave the metal owed in weight: their subtotal holds the metal
  *    at the document's own rate + the making — when that rate is 0 the metal is unpriced, so a
@@ -35,6 +38,10 @@ final class NonBarcodeMovements
         foreach (self::lines('tbl_bill_details', 'tbl_bill', 'bill_id', 'billtype') as $r) {
             $amount = (float) $r->subtotal * self::rate($r->exchangerate);
             $unpriced = (int) $r->doctype === 1 && (float) $r->metalozrate <= 0;
+            if (! $unpriced) {
+                // the difference of purity is a cost of its own, not of the stock (App\Support\PurityDifference)
+                $amount -= PurityDifference::valueAtLinePrice($r) * self::rate($r->exchangerate);
+            }
 
             $movements[] = self::movement($r, Movement::PURCHASE, value: $unpriced ? null : $amount, making: $unpriced ? $amount : 0.0);
         }
@@ -107,6 +114,7 @@ final class NonBarcodeMovements
             ->when($document === 'tbl_exchange_metal', fn (Builder $q) => $q->addSelect('d.type'))
             ->when($hasMoney, fn (Builder $q) => $q->addSelect('d.subtotal', 'd.stone_weight', 'h.metalozrate', 'h.exchangerate'))
             ->when($document === 'tbl_opening', fn (Builder $q) => $q->addSelect('d.metalvalue', 'd.totalmaking', 'h.exchangerate'))
+            ->when(PurityDifference::on($details), fn (Builder $q) => $q->addSelect('d.purity_diff', 'd.totalmaking', 'd.stone_value'))
             ->when($typeColumn !== null, fn (Builder $q) => $q->addSelect('h.'.$typeColumn.' as doctype'))
             ->get();
     }
@@ -117,7 +125,7 @@ final class NonBarcodeMovements
             itemId: (int) $r->item_id,
             date: (string) $r->date,
             kind: $kind,
-            pweight: (float) $r->pweight,
+            pweight: PurityDifference::stockWeight($r), // a purchase line's at the standard purity
             gweight: (float) $r->gweight,
             quantity: (float) $r->quantity,
             branch: (int) $r->branch,

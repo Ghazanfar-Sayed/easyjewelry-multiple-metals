@@ -9,6 +9,7 @@ use App\Support\Fifo\ReferencePrice;
 use App\Support\Legacy;
 use App\Support\Metal;
 use App\Support\OpeningPricing;
+use App\Support\PurityDifference;
 use App\Support\VoidedDocument;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -930,7 +931,7 @@ class StockLedgerService
                 $query->where('t.'.$branchColumn, $branchId);
             }
 
-            foreach ($query->groupBy('t.item_id')->selectRaw('t.item_id, sum(t.quantity) as q, sum(t.gweight) as g, sum(t.pweight) as p')->get() as $r) {
+            foreach ($query->groupBy('t.item_id')->selectRaw('t.item_id, sum(t.quantity) as q, sum(t.gweight) as g, sum('.PurityDifference::stockPweightSql($table, 't').') as p')->get() as $r) {
                 $sum = &$stock[(int) $r->item_id];
                 $sum ??= [0.0, 0.0, 0.0];
                 $sum[0] += $sign * (float) $r->q;

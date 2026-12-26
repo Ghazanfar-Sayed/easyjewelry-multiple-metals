@@ -15,6 +15,7 @@ use App\Support\HedgeVoucherMessage;
 use App\Support\Legacy;
 use App\Support\MakingVat;
 use App\Support\NoGoldValue;
+use App\Support\PurityDifference;
 use App\Support\SupplierCredit;
 use App\Support\TaxCodeOverride;
 use Illuminate\Database\QueryException;
@@ -75,7 +76,8 @@ class EditbillController extends PageController
         $editpaymentdetails = DB::table('tbl_transaction_currency')->where('billidpaid', $id)->get();
 
         // 'branch' is clobbered by the global view composer (Legacy::vars()), so the bill branch travels as $pagebranch too
-        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch, 'piecestones' => BillStones::pieceStonesOf((int) $id)] + self::billMetalVars($roweditbill));
+        return view('pages.editbill', compact('sessionbranch', 'id', 'roweditbill', 'branch', 'entersubdetailstype', 'editbilldetails', 'editpaymentdetails') + ['pagebranch' => $branch, 'piecestones' => BillStones::pieceStonesOf((int) $id),
+            'standardpurities' => PurityDifference::billStandards(array_map(fn (array $d) => $d['row']->item_id, $editbilldetails), (int) $id)] + self::billMetalVars($roweditbill));
     }
 
     public function store(Request $request)
@@ -113,7 +115,7 @@ class EditbillController extends PageController
         if (($inputError = ClassicDocumentInput::error($request, 'bill', 'exchangerateeditbill', BillMetalRate::hedgeRate($billmetalid, $request->input(BillMetalRate::INPUT), $request->input('metalozrate', 0)))) !== null) {
             return swal_redirect('Please try again !', $inputError)->withInput();
         }
-        ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill');
+        ClassicDocumentInput::normalize($request, 'bill', 'exchangerateeditbill', billId: (int) $id);
         // stones (App\Support\BillStones): the pieces' stone weights add up to their line's
         if (($stoneError = BillStones::requestError($request)) !== null) {
             return swal_redirect('Please try again !', $stoneError)->withInput();
@@ -182,7 +184,7 @@ class EditbillController extends PageController
                             ->update([
                                 'rem_qty' => DB::raw('rem_qty - '.(float) $rowbilldetail->quantity),
                                 'rem_gweight' => DB::raw('rem_gweight - '.(float) $rowbilldetail->gweight),
-                                'rem_pweight' => DB::raw('rem_pweight - '.(float) $rowbilldetail->pweight),
+                                'rem_pweight' => DB::raw('rem_pweight - '.PurityDifference::stockWeight($rowbilldetail)),
                             ]);
                         BillStones::stockOut($rowbilldetail); // its stones out of the stock row too
                     }
@@ -219,10 +221,15 @@ class EditbillController extends PageController
                     'purchaser' => $request->input('billpurchaser'),
                     'supplier_credit' => $suppliercredit,
                     ...BillStones::requestTotals($request), // stones (App\Support\Stones)
+                    ...PurityDifference::requestTotals($request), // App\Support\PurityDifference
                 ]);
 
                 for ($i = 0; $i < count($item_id); $i++) {
                     $lineStones = BillStones::requestLine($request, $i); // stone_weight / stone_rate / stone_value
+                    // the stock takes the line in at the item's standard purity, the supplier is owed the actual one (App\Support\PurityDifference)
+                    $linePurity = PurityDifference::requestLine($request, $i); // standard_purity / purity_diff / purity_diff_value
+                    $stockPurity = PurityDifference::stockPurity($linePurity + ['purity' => $productpurity[$i] ?? 0]);
+                    $stockPweight = PurityDifference::stockWeight($linePurity + ['pweight' => $productpweight[$i] ?? 0]);
                     $bill_id_details = DB::table('tbl_bill_details')->insertGetId([
                         'bill_id' => $bill_id,
                         'item_id' => $item_id[$i],
@@ -237,7 +244,7 @@ class EditbillController extends PageController
                         'vat' => (float) ($productvat[$i] ?? 0),
                         'total' => (float) ($producttotal[$i] ?? 0),
                         'branch' => $editbillbranch,
-                    ] + $lineStones + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                    ] + $lineStones + $linePurity + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                     if (($productbarcodeable[$i] ?? null) == 1) {
                         $pieceStones = BillStones::requestPieceWeights($request, BillStones::requestPieceKeys($request, $i), $lineStones['stone_weight']);
@@ -248,7 +255,7 @@ class EditbillController extends PageController
 
                             $in_type = 1;
                             // the piece's pure weight from its net weight, its stones and their cost (App\Support\BillStones)
-                            $pieceColumns = BillStones::pieceColumns($dgweight[$x] ?? 0, $pieceStones[$x] ?? 0.0, $productpurity[$i] ?? 0, $lineStones['stone_rate']);
+                            $pieceColumns = BillStones::pieceColumns($dgweight[$x] ?? 0, $pieceStones[$x] ?? 0.0, $stockPurity, $lineStones['stone_rate']);
 
                             $barcodeid = DB::table('tbl_item_barcode')->insertGetId([
                                 'in_type' => $in_type,
@@ -256,7 +263,7 @@ class EditbillController extends PageController
                                 'in_ref_details_id' => $bill_id_details,
                                 'item_id' => $item_id[$i],
                                 'description' => (string) ($productdesc[$i] ?? ''),
-                                'purity' => (float) ($productpurity[$i] ?? 0),
+                                'purity' => $stockPurity,
                                 'gweight' => (float) ($dgweight[$x] ?? 0),
                                 'gweighttag' => (float) ($dgweighttag[$x] ?? 0),
                                 'remarks' => (string) ($dremarks[$x] ?? ''),
@@ -287,14 +294,14 @@ class EditbillController extends PageController
                                 ->update([
                                     'rem_qty' => DB::raw('rem_qty + '.(float) ($productqty[$i] ?? 0)),
                                     'rem_gweight' => DB::raw('rem_gweight + '.(float) ($productgweight[$i] ?? 0)),
-                                    'rem_pweight' => DB::raw('rem_pweight + '.(float) ($productpweight[$i] ?? 0)),
+                                    'rem_pweight' => DB::raw('rem_pweight + '.$stockPweight),
                                 ]);
                         } else {
                             DB::table('tbl_item_nonbarcode')->insert([
                                 'item_id' => $item_id[$i],
                                 'rem_qty' => (float) ($productqty[$i] ?? 0),
                                 'rem_gweight' => (float) ($productgweight[$i] ?? 0),
-                                'rem_pweight' => (float) ($productpweight[$i] ?? 0),
+                                'rem_pweight' => $stockPweight,
                                 'unitmaking' => (float) ($productunitmaking[$i] ?? 0),
                                 'branch' => $editbillbranch,
                             ]);

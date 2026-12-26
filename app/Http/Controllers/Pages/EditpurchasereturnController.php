@@ -3,10 +3,11 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Support\ClassicDocumentInput;
+use App\Support\DocumentMetal;
 use App\Support\Legacy;
 use App\Support\MakingVat;
-use App\Support\DocumentMetal;
 use App\Support\Metal;
+use App\Support\PurityDifference;
 use App\Support\ReturnMetal;
 use App\Support\ReturnNote;
 use App\Support\TaxCodeOverride;
@@ -164,7 +165,7 @@ class EditpurchasereturnController extends PageController
                         ->update([
                             'rem_qty' => DB::raw('rem_qty + '.(float) $rowpurchasereturndetail->quantity),
                             'rem_gweight' => DB::raw('rem_gweight + '.(float) $rowpurchasereturndetail->gweight),
-                            'rem_pweight' => DB::raw('rem_pweight + '.(float) $rowpurchasereturndetail->pweight),
+                            'rem_pweight' => DB::raw('rem_pweight + '.PurityDifference::stockWeight($rowpurchasereturndetail)),
                         ]);
                 }
             }
@@ -193,6 +194,7 @@ class EditpurchasereturnController extends PageController
                 'totalquantity' => (float) $request->input('totalquantityshow', 0),
                 'totalgweight' => (float) $request->input('totalgweightshow', 0),
                 'totalpweight' => (float) $request->input('totalpweightshow', 0),
+                ...PurityDifference::requestTotals($request), // App\Support\PurityDifference
                 'subtotalmaking' => $subtotalmaking,
                 'totalmaking' => $totalmaking,
                 'subtotal' => (float) $request->input('subtotalamountshow', 0),
@@ -202,6 +204,9 @@ class EditpurchasereturnController extends PageController
             ]);
 
             for ($i = 0; $i < count($item_id); $i++) {
+                // the supplier is debited the actual purity, the stock gives the line out at the one it is held at (App\Support\PurityDifference)
+                $linePurity = PurityDifference::requestLine($request, $i); // standard_purity / purity_diff / purity_diff_value
+                $stockPweight = PurityDifference::stockWeight($linePurity + ['pweight' => $productpweight[$i] ?? 0]);
                 $details_id = DB::table('tbl_purchase_return_details')->insertGetId([
                     'purchasereturn_id' => $id,
                     'item_id' => (int) ($item_id[$i] ?? 0),
@@ -217,7 +222,7 @@ class EditpurchasereturnController extends PageController
                     'vat' => (float) ($productvat[$i] ?? 0),
                     'total' => (float) ($producttotal[$i] ?? 0),
                     'branch' => $editbranch,
-                ] + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
+                ] + $linePurity + TaxCodeOverride::columnsFromRequest($request, $i)); // FTA plan R1.1: a tax code chosen for the line
 
                 if (($productbarcodeable[$i] ?? null) == 1) {
                     $out_type = 6;
@@ -242,14 +247,14 @@ class EditpurchasereturnController extends PageController
                             ->update([
                                 'rem_qty' => DB::raw('rem_qty - '.(float) ($productqty[$i] ?? 0)),
                                 'rem_gweight' => DB::raw('rem_gweight - '.(float) ($productgweight[$i] ?? 0)),
-                                'rem_pweight' => DB::raw('rem_pweight - '.(float) ($productpweight[$i] ?? 0)),
+                                'rem_pweight' => DB::raw('rem_pweight - '.$stockPweight),
                             ]);
                     } else {
                         DB::table('tbl_item_nonbarcode')->insert([
                             'item_id' => (int) $item_id[$i],
                             'rem_qty' => -1 * (float) ($productqty[$i] ?? 0),
                             'rem_gweight' => -1 * (float) ($productgweight[$i] ?? 0),
-                            'rem_pweight' => -1 * (float) ($productpweight[$i] ?? 0),
+                            'rem_pweight' => -1 * $stockPweight,
                             'unitmaking' => fetchnonbarcodemakingrate((int) $item_id[$i], $editbranch),
                             'branch' => $editbranch,
                         ]);

@@ -323,6 +323,7 @@ class YearEndStatementService
             'position' => $summary['position'],
             'metal_exchange' => $summary['metal_exchange']['making'] ?? 0.0,
             'revaluation' => $summary['revaluation']['making'] ?? 0.0,
+            'purity_difference' => $summary['purity_difference']['amount'] ?? 0.0,
         ];
     }
 
