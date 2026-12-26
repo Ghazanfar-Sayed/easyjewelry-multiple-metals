@@ -2,16 +2,16 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
-use App\Filament\Support\ExchangeMath;
 use App\Filament\Resources\MetalRevaluations\Pages\CreateMetalRevaluation;
 use App\Filament\Resources\MetalRevaluations\Pages\CreateNonBarcodeRevaluation;
 use App\Filament\Resources\MetalRevaluations\Pages\ViewMetalRevaluation;
+use App\Filament\Support\ExchangeMath;
 use App\Models\MetalRevaluation;
-use Livewire\Livewire;
+use App\Models\User;
 use App\Services\MetalRevaluationWriter as W;
 use App\Support\ClosingDate;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -568,7 +568,7 @@ class MetalRevaluationTest extends TestCase
 
         $draftId = W::saveDraft($this->header(), [$this->barcode() => ['new_gweight' => '43.100']], [], 1)['id'];
 
-        $this->actingAs($admin)->post('/ajax/ajaxdelete', ['id' => $draftId, 'type' => 42])->assertOk();
+        $this->actingAs($admin)->post('/ajax/ajaxdelete', ['id' => $draftId, 'type' => 42, 'void_reason' => 'Entered twice'])->assertOk();
         $this->assertSame(0, DB::table('tbl_metal_revaluation')->where('id', $draftId)->count());
         $this->assertSame(1, DB::table('tbl_metal_revaluation_audit')
             ->where('revaluation_id', $draftId)->where('action', 'Deleted')->count());
@@ -576,7 +576,7 @@ class MetalRevaluationTest extends TestCase
         $postedId = W::saveDraft($this->header(), [$this->barcode() => ['new_gweight' => '43.200']], [], 1)['id'];
         W::post($postedId, 1);
 
-        $this->actingAs($admin)->post('/ajax/ajaxdelete', ['id' => $postedId, 'type' => 42])->assertOk();
+        $this->actingAs($admin)->post('/ajax/ajaxdelete', ['id' => $postedId, 'type' => 42, 'void_reason' => 'Entered twice'])->assertOk();
         $this->assertSame(1, DB::table('tbl_metal_revaluation')->where('id', $postedId)->count(),
             'a posted revaluation must survive a delete attempt');
     }

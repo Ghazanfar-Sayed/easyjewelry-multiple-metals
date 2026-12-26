@@ -365,7 +365,7 @@ class FilamentGeneralJournalTest extends TestCase
         $entryNo = $this->threeLineEntry();
 
         Livewire::test(ViewJournal::class, ['record' => $entryNo])
-            ->callAction('delete')
+            ->callAction('delete', data: ['void_reason' => 'Entered twice'])
             ->assertNotified('Journal deleted')
             ->assertRedirect(JournalResource::getUrl('index'));
         $this->assertSame([], $this->rowsOf($entryNo));

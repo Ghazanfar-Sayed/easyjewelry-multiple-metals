@@ -25,6 +25,7 @@ use App\Support\ChequeNumberCheck;
 use App\Support\ChequePayment;
 use App\Support\ClosingDate;
 use App\Support\ClosingDateRules;
+use App\Support\DeletedTransaction;
 use App\Support\DocumentFixing;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
@@ -267,27 +268,30 @@ class AjaxController extends Controller
         if ($type === LegacyDeleter::FIX_METAL && ($owner = DocumentFixing::ownerOf($id)) !== null) {
             return response()->json(['title' => 'Not deleted !', 'message' => DocumentFixing::lockMessage($owner)], 422);
         }
-        // FTA plan F16: an invoice, return or bill is voided with a reason (kept in tbl_voided_document)
+        // no transaction is deleted without a reason (kept in tbl_voided_document and the audit log)
         VoidRegister::setReason($request->input('void_reason'));
-        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
-            return response()->json(['message' => 'Enter the reason for voiding it.'], 422);
+        if (($reasonError = VoidRegister::missingReason($type)) !== null) {
+            return response()->json(['title' => 'Not deleted !', 'message' => $reasonError], 422);
         }
+        $userId = (int) ($request->user()->userid ?? 0);
 
         // a journal: every row of its entry (JournalEntryService re-checks the CT lock, branch, closing date and edit lock)
         if ($type === 37) {
             try {
-                app(JournalEntryService::class)->delete($id, (int) ($request->user()->userid ?? 0));
+                DB::transaction(fn () => DeletedTransaction::during($type, $id, $userId, fn () => app(JournalEntryService::class)->delete($id, $userId)));
             } catch (JournalEntryException|EditConflictException|ClosedPeriodException $e) {
                 $ct = $e instanceof JournalEntryException ? $e->ctYear : null;
 
                 return response()->json(['conflict' => true, 'title' => 'Not deleted !', 'message' => $e->getMessage(),
                     'url' => $ct !== null ? CorporateTaxService::lockUrl($ct) : null], 409);
+            } finally {
+                VoidRegister::setReason(null);
             }
 
             return response('');
         }
 
-        DB::transaction(function () use ($id, $type, $request) {
+        $delete = function () use ($id, $type, $request) {
             switch ($type) {
                 case 1:
                     $user = DB::table('tbl_user')->where('userid', $id)->first();
@@ -609,7 +613,13 @@ class AjaxController extends Controller
                     IncomeDocument::delete($id);
                     break;
             }
-        });
+        };
+
+        try {
+            DB::transaction(fn () => DeletedTransaction::during($type, $id, $userId, $delete));
+        } finally {
+            VoidRegister::setReason(null); // one reason, one delete
+        }
 
         return response('');
     }

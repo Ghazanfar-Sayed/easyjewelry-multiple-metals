@@ -270,30 +270,9 @@ $(document).ready (function (){
                     var ptype = 37;
                     var pid = $(this).attr("id");
 
-                                swal({
-                            title: "Delete this journal entry?",
-                            text: $(this).data('summary') + "\n\nEvery line of the entry is removed from the ledgers and reports. The deletion is recorded in the audit log.",
-                            icon: "warning",
-                            buttons: ['Cancel', 'Delete journal'],
-                            dangerMode: true,
-                          })
-                          .then((willDelete) => {
-                            if (willDelete) {
-
-                                      $.ajax({
-
-                                url:'{{ url('/ajax/ajaxdelete') }}',
-                                type:'post',
-                                data:{id:pid,type:ptype},
-                                success:function(data){
-
-                                    location.reload();
-                                }
-                                // a refusal (CT lock, edit lock, closed period) answers 409 / 423:
-                                // partials/edit-guard and partials/closing-date show it
-
-                                });
-                    }
+                    ejDelete(ptype, pid, 'journal entry', {
+                        text: $(this).data('summary') + "\n\nEvery line of the entry is removed from the ledgers and reports. The deletion is recorded in the audit log.",
+                        button: 'Delete journal',
                     });
 
 });

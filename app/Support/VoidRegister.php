@@ -18,6 +18,9 @@ use RuntimeException;
  * The delete itself still reverses stock, payments and fixings as before (LegacyDeleter / ajaxdelete),
  * and the audit log keeps the full document as it was.
  *
+ * Since 2026-12-26 every other transaction needs a reason too and is kept in the same register
+ * (App\Support\DeletedTransaction): it is QuickBooks' "Voided/Deleted Transactions" report.
+ *
  * The row is written from the "Deleted" audit record, inside the delete's transaction: if it cannot be
  * written the delete is rolled back.
  */
@@ -47,6 +50,22 @@ class VoidRegister
     public static function voids(int $type): bool
     {
         return isset(self::TYPES[$type]);
+    }
+
+    /** Is this ajaxdelete / LegacyDeleter type a transaction? Then it is not deleted without a reason. */
+    public static function needsReason(int $type): bool
+    {
+        return self::voids($type) || isset(DeletedTransaction::TYPES[$type]);
+    }
+
+    /** Why this delete is refused for want of a reason, or null when it has one (or needs none). */
+    public static function missingReason(int $type): ?string
+    {
+        if (! self::needsReason($type) || self::reason() !== null) {
+            return null;
+        }
+
+        return self::voids($type) ? 'Enter the reason for voiding it.' : 'Enter the reason for deleting it.';
     }
 
     /** The reason given for the void about to happen (Filament delete actions, classic ajaxdelete). */
@@ -92,9 +111,7 @@ class VoidRegister
             'voided_at' => date('Y-m-d H:i:s'),
             'snapshot_json' => json_encode($before),
         ]);
-        if ($action === 'Deleted') {
-            self::$reason = null; // one reason, one void (a void's audit summary reads it after this)
-        }
+        // the reason is forgotten by the delete itself, once done: the audit summary reads it after this
     }
 
     /**
@@ -118,21 +135,73 @@ class VoidRegister
             }
         }
 
-        return $kind;
+        return DeletedTransaction::labels()[$kind] ?? $kind;
+    }
+
+    /** The kinds of numbered documents: the FTA's register. @return list<string> */
+    public static function documentKinds(): array
+    {
+        return array_column(self::AUDITS, 0);
+    }
+
+    /**
+     * The kinds the signed-in user finds in the register, for its Document filter: the numbered documents
+     * and the transactions whose lists their role opens.
+     *
+     * @return array<string, string> kind => label
+     */
+    public static function kindOptions(): array
+    {
+        $options = [];
+        foreach ([...self::documentKinds(), ...DeletedTransaction::visibleKinds()] as $kind) {
+            $options[$kind] = self::label($kind);
+        }
+
+        return $options;
+    }
+
+    /** Is this kind a numbered tax document (and not another deleted transaction)? */
+    public static function isDocument(string $kind): bool
+    {
+        return in_array($kind, self::documentKinds(), true);
+    }
+
+    /** The kinds to list for the Document filter: the one chosen, else every kind the user may see. @return list<string> */
+    public static function kindsFor(?string $kind): array
+    {
+        $visible = array_keys(self::kindOptions());
+
+        return (string) $kind === '' ? $visible : array_values(array_intersect($visible, [$kind]));
+    }
+
+    /** "AED 1,250.00", "12.500 g", or '' for a transaction without a figure of its own (an order). */
+    public static function amount(object $row): string
+    {
+        $total = (float) $row->total;
+        if ($row->currency === DeletedTransaction::GRAMS) {
+            return number_format($total, (int) cfg('weight_accuracy', 3)).' g';
+        }
+        if ($total == 0.0 && (string) $row->currency === '') {
+            return '';
+        }
+
+        return trim($row->currency.' '.number_format($total, (int) cfg('amount_accuracy', 2)));
     }
 
     /**
      * The register, newest first.
      *
+     * @param  list<string>|null  $kinds  only these kinds (null = every kind)
      * @return list<object>
      */
-    public static function list(?string $from = null, ?string $to = null, ?int $branch = null): array
+    public static function list(?string $from = null, ?string $to = null, ?int $branch = null, ?array $kinds = null): array
     {
         return DB::table('tbl_voided_document as v')
             ->leftJoin('tbl_user as u', 'u.userid', '=', 'v.voided_by')
             ->when($from, fn ($q) => $q->where('v.voided_at', '>=', $from.' 00:00:00'))
             ->when($to, fn ($q) => $q->where('v.voided_at', '<=', $to.' 23:59:59'))
             ->when($branch, fn ($q) => $q->where('v.branch', $branch))
+            ->when($kinds !== null, fn ($q) => $q->whereIn('v.kind', $kinds))
             ->orderByDesc('v.voided_at')->orderByDesc('v.id')
             ->get(['v.*', 'u.username'])->all();
     }

@@ -199,25 +199,7 @@ $(document).ready(function () {
     var ptype = 42;
     var pid = $(this).attr("id");
 
-    swal({
-      title: "Delete this draft?",
-      text: "Only a draft can be deleted, and it cannot be recovered.",
-      icon: "warning",
-      buttons: true,
-      dangerMode: true,
-    })
-    .then((willDelete) => {
-      if (willDelete) {
-        $.ajax({
-          url: '{{ url('/ajax/ajaxdelete') }}',
-          type: 'post',
-          data: {id: pid, type: ptype},
-          success: function (data) {
-            location.reload();
-          }
-        });
-      }
-    });
+    ejDelete(ptype, pid, 'draft', { text: 'Only a draft can be deleted, and it cannot be recovered.' });
   });
 
 });

@@ -139,7 +139,7 @@ class IncomeDocumentTest extends TestCase
     {
         $id = $this->save([]);
 
-        $this->post('/ajax/ajaxdelete', ['id' => $id, 'type' => 46])->assertOk();
+        $this->post('/ajax/ajaxdelete', ['id' => $id, 'type' => 46, 'void_reason' => 'Entered twice'])->assertOk();
 
         $this->assertNull(IncomeDocument::find($id));
         $this->assertSame(0, IncomeDocument::lines($id)->count());

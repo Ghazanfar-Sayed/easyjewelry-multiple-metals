@@ -7,9 +7,10 @@ use App\Support\VoidRegister;
 use Illuminate\Http\Request;
 
 /**
- * The register of voided tax documents (FTA plan F16, no legacy file): every invoice, sales return, bill
- * and purchase return deleted, with its number, amounts, reason, user and time — ?fromdate, ?todate,
- * ?branch (the voiding date). The panel's VAT Reports > Voided Documents shows the same.
+ * The register of voided tax documents and deleted transactions (FTA plan F16, no legacy file): every
+ * invoice, sales return, bill and purchase return voided or deleted and every other transaction deleted,
+ * with its number, amounts, reason, user and time — ?fromdate, ?todate, ?branch (the date it was done) and
+ * ?kind. The panel's VAT Reports > Voided / Deleted Transactions shows the same.
  */
 class VoideddocumentsController extends PageController
 {
@@ -18,8 +19,9 @@ class VoideddocumentsController extends PageController
         $fromdate = todbdate($request->query('fromdate'), date('Y-01-01'));
         $todate = todbdate($request->query('todate'), date('Y-m-d'));
         $branch = Legacy::branch() != 0 ? Legacy::branch() : (((int) $request->query('branch')) ?: null);
-        $rows = VoidRegister::list($fromdate, $todate, $branch);
+        $kind = (string) $request->query('kind');
+        $rows = VoidRegister::list($fromdate, $todate, $branch, VoidRegister::kindsFor($kind));
 
-        return view('pages.voideddocuments', compact('fromdate', 'todate', 'branch', 'rows'));
+        return view('pages.voideddocuments', compact('fromdate', 'todate', 'branch', 'kind', 'rows'));
     }
 }

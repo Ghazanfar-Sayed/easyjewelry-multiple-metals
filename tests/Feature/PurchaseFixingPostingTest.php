@@ -288,7 +288,7 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta(-2000.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
 
         // delete: everything back to before
-        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
+        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45, 'void_reason' => 'Entered twice']);
         $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
         $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
@@ -365,7 +365,7 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta(2500.0, ($this->metalGrams()[$this->silver] ?? 0.0) - $gramsBefore, 0.005);
 
         // delete: everything back to before, the fixing row gone, the audit keeps the Deleted record
-        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
+        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45, 'void_reason' => 'Entered twice']);
         $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
         $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
@@ -471,7 +471,7 @@ class PurchaseFixingPostingTest extends TestCase
         $this->assertEqualsWithDelta($fixBefore - 5985.00, $this->fixBalance(), 0.005);
 
         // delete: row gone, balances back to before
-        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
+        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45, 'void_reason' => 'Entered twice']);
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $row->id)->get());
         $this->assertEqualsWithDelta($fixBefore, $this->fixBalance(), 0.005);
         $this->assertEqualsWithDelta($gramsBefore, $this->metalGrams()[$this->silver] ?? 0.0, 0.005);
@@ -612,7 +612,7 @@ class PurchaseFixingPostingTest extends TestCase
         $journal = DB::table('tbl_journal')->where('purchase_fixing_id', $row->id)->first();
 
         $this->get('/editjournal?id='.$journal->id)->assertRedirect('/viewjournals');
-        $this->post('/ajax/ajaxdelete', ['id' => $journal->id, 'type' => 37])->assertStatus(409);
+        $this->post('/ajax/ajaxdelete', ['id' => $journal->id, 'type' => 37, 'void_reason' => 'Entered twice'])->assertStatus(409);
         $this->assertNotNull(DB::table('tbl_journal')->where('id', $journal->id)->first(), 'not deleted');
         $this->get('/viewjournal?id='.$journal->id)->assertOk()->assertSee('Posted by PFS-'.$row->id)->assertDontSee('btneditviewjournal"', false);
     }

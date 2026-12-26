@@ -133,16 +133,32 @@
   });
 
   /**
+   * Delete a transaction from a list page: asks for the reason (required), which ajaxdelete keeps in the
+   * audit log and in the register of voided and deleted transactions. options: title, text, button, and
+   * done, what follows the delete (default: the page reloads).
+   */
+  window.ejDelete = function (type, id, noun, options) {
+    ejReasonPost(type, id, noun, $.extend({
+      url: @json(url('/ajax/ajaxdelete')),
+      title: 'Delete this ' + noun + '?',
+      text: 'Once deleted, you will not be able to recover it.',
+      button: 'Delete', failed: 'Not deleted !',
+      placeholder: 'Reason for deleting', missing: 'Enter the reason for deleting it.',
+    }, options || {}));
+  };
+
+  /**
    * FTA plan F16: delete an invoice, return or bill from a list page — asks for the reason, which
-   * ajaxdelete keeps in the register of voided documents with the number. A closed period still
+   * ajaxdelete keeps in the register of voided and deleted transactions with the number. A closed period still
    * answers 423 above; a filed VAT period cannot be opened.
    */
   window.ejVoidDelete = function (type, id, noun) {
     ejReasonPost(type, id, noun, {
       url: @json(url('/ajax/ajaxdelete')),
       title: 'Delete this ' + noun + '?',
-      text: 'It is removed; its number is kept in the register of voided documents with the reason. To keep it under its number with every amount at zero, use Void instead.',
+      text: 'It is removed; its number is kept in the register of voided and deleted transactions with the reason. To keep it under its number with every amount at zero, use Void instead.',
       button: 'Delete', failed: 'Not deleted !',
+      placeholder: 'Reason for deleting', missing: 'Enter the reason for deleting it.',
     });
   };
 
@@ -156,6 +172,7 @@
       title: 'Void this ' + noun + '?',
       text: 'It stays under its number, marked VOID, with every amount at zero; its stock and payments are undone. This cannot be reversed.',
       button: 'Void', failed: 'Not voided !',
+      placeholder: 'Reason for voiding', missing: 'Enter the reason for voiding it.',
     });
   };
 
@@ -164,23 +181,24 @@
       title: o.title,
       text: o.text,
       icon: 'warning',
-      content: { element: 'input', attributes: { placeholder: 'Reason for voiding', maxlength: 255, autocomplete: 'off' } },
+      content: { element: 'input', attributes: { placeholder: o.placeholder, maxlength: 255, autocomplete: 'off' } },
       buttons: ['Cancel', o.button],
       dangerMode: true,
       closeOnClickOutside: false,
     }).then(function (value) {
       if (value === null || value === false) { return; }
       var reason = String(value === true ? '' : value).trim();
-      if (reason === '') { swal(o.failed, 'Enter the reason for voiding it.', 'error'); return; }
+      if (reason === '') { swal(o.failed, o.missing, 'error'); return; }
       $.ajax({
         url: o.url,
         type: 'post',
         data: { id: id, type: type, void_reason: reason },
-        success: function () { location.reload(); },
+        success: function () { if (o.done) { o.done(); } else { location.reload(); } },
         error: function (jqXHR) {
-          if (jqXHR.status === 423) { return; } // the closed-period handler above takes over
           var r = jqXHR.responseJSON || {};
-          swal(o.failed, r.message || 'The ' + noun + ' could not be changed.', 'error');
+          // the closed-period handler above, or partials/edit-guard, shows it
+          if (jqXHR.status === 423 || (jqXHR.status === 409 && r.conflict)) { return; }
+          swal(r.title || o.failed, r.message || 'The ' + noun + ' could not be changed.', 'error');
         },
       });
     });

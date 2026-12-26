@@ -181,7 +181,7 @@ class IncomeFilamentTest extends TestCase
         $id = $this->document(IncomeDocument::DEBIT_PARTY, 'INCF-DEL');
 
         Livewire::test(ListIncomes::class)
-            ->callTableAction('delete', IncomeMain::query()->findOrFail($id))
+            ->callTableAction('delete', IncomeMain::query()->findOrFail($id), data: ['void_reason' => 'Entered twice'])
             ->assertNotified();
 
         $this->assertNull(IncomeDocument::find($id));

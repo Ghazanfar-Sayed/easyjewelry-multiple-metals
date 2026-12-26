@@ -173,32 +173,9 @@ $(document).ready (function (){
 
 
                 var ptype = 11;
-                var ptdh = $(this);
                 var pid = $(this).attr("id");
 
-                            swal({
-                            title: "Are you sure?",
-                            text: "Once deleted, you will not be able to recover the transaction !",
-                            icon: "warning",
-                            buttons: true,
-                            dangerMode: true,
-                            })
-                            .then((willDelete) => {
-                            if (willDelete) {
-
-                                    $.ajax({
-
-                                url:'{{ url('/ajax/ajaxdelete') }}',
-                                type:'post',
-                                data:{id:pid,type:ptype},
-                                success:function(data){
-
-                                    location.reload();
-                                }
-
-                                });
-                    }
-                    });
+                ejDelete(ptype, pid, 'transaction');
 
 });
 

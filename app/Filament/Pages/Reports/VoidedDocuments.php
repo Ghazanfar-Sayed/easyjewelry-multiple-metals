@@ -24,7 +24,8 @@ use Livewire\Attributes\Url;
 use UnitEnum;
 
 /**
- * "VAT Reports > Voided Documents" (FTA plan F16): the register of voided invoices, returns and bills
+ * "VAT Reports > Voided / Deleted Transactions" (FTA plan F16; QuickBooks' report of that name): the
+ * register of voided invoices, returns and bills and of every deleted transaction, with its reason
  * (App\Support\VoidRegister) — the classic page /voideddocuments shows the same.
  */
 class VoidedDocuments extends Page implements HasTable
@@ -35,9 +36,9 @@ class VoidedDocuments extends Page implements HasTable
 
     protected static string|UnitEnum|null $navigationGroup = 'VAT Filing';
 
-    protected static ?string $navigationLabel = 'Voided Documents';
+    protected static ?string $navigationLabel = 'Voided / Deleted Transactions';
 
-    protected static ?string $title = 'Voided Documents';
+    protected static ?string $title = 'Voided / Deleted Transactions';
 
     protected static ?int $navigationSort = 4;
 
@@ -53,6 +54,10 @@ class VoidedDocuments extends Page implements HasTable
 
     #[Url]
     public ?int $branch = null;
+
+    /** One kind of the register (VoidRegister::kindOptions()); null = all of them. */
+    #[Url]
+    public ?string $kind = null;
 
     public static function canAccess(): bool
     {
@@ -73,7 +78,7 @@ class VoidedDocuments extends Page implements HasTable
     /** A new filter starts the list again at page 1. */
     public function updated(string $property): void
     {
-        if (in_array($property, ['fromdate', 'todate', 'branch'], true)) {
+        if (in_array($property, ['fromdate', 'todate', 'branch', 'kind'], true)) {
             $this->resetPage($this->getTablePaginationPageName());
         }
     }
@@ -83,7 +88,7 @@ class VoidedDocuments extends Page implements HasTable
     {
         $branch = Legacy::branch() != 0 ? Legacy::branch() : ($this->branch ?: null);
 
-        return VoidRegister::list($this->fromdate, $this->todate, $branch);
+        return VoidRegister::list($this->fromdate, $this->todate, $branch, VoidRegister::kindsFor($this->kind));
     }
 
     /** @return array<int|string, string> */
@@ -95,13 +100,18 @@ class VoidedDocuments extends Page implements HasTable
     protected function filterComponents(): array
     {
         return [
-            DatePicker::make('fromdate')->label('Voided from')->native(false)->displayFormat('d/m/Y'),
+            DatePicker::make('fromdate')->label('Voided / deleted from')->native(false)->displayFormat('d/m/Y'),
             DatePicker::make('todate')->label('To')->native(false)->displayFormat('d/m/Y'),
             Select::make('branch')
                 ->label('Branch')
                 ->placeholder('All')
                 ->options(fn () => $this->branches())
                 ->visible(fn () => $this->branches() !== []),
+            Select::make('kind')
+                ->label('Document')
+                ->placeholder('All')
+                ->searchable()
+                ->options(fn () => VoidRegister::kindOptions()),
         ];
     }
 
@@ -114,7 +124,7 @@ class VoidedDocuments extends Page implements HasTable
             ]);
     }
 
-    /** One voided document as a table record. */
+    /** One voided document or deleted transaction as a table record. */
     protected static function record(object $row): array
     {
         $money = fn (float $v): string => number_format($v, (int) cfg('amount_accuracy'));
@@ -127,8 +137,8 @@ class VoidedDocuments extends Page implements HasTable
             'date' => $row->document_date ? date('d/m/Y', strtotime((string) $row->document_date)) : '',
             'party' => (string) $row->party_name,
             'branch' => $row->branch ? (fetchbranchname($row->branch) ?: (string) $row->branch) : '',
-            'total' => trim($row->currency.' '.$money((float) $row->total)),
-            'vat' => $money((float) $row->vat),
+            'total' => VoidRegister::amount($row),
+            'vat' => VoidRegister::isDocument($row->kind) || (float) $row->vat != 0.0 ? $money((float) $row->vat) : '',
             'reason' => (string) $row->reason,
             'by' => (string) ($row->username ?? $row->voided_by),
         ];
@@ -154,10 +164,10 @@ class VoidedDocuments extends Page implements HasTable
             ->paginated([25, 50, 100, 'all'])
             ->defaultPaginationPageOption(50)
             ->striped()
-            ->description("A voided document's number is never used again. The audit log of each document keeps it as it was when it was voided.")
-            ->emptyStateHeading('No document was voided in this period')
+            ->description('The number of a voided or deleted document is never used again. The audit log keeps it as it was.')
+            ->emptyStateHeading('Nothing was voided or deleted in this period')
             ->columns([
-                TextColumn::make('voided')->label('Voided'),
+                TextColumn::make('voided')->label('When'),
                 TextColumn::make('document')->label('Document'),
                 TextColumn::make('number')->label('Number')->weight(FontWeight::Bold),
                 TextColumn::make('status')->label('Kept as'),

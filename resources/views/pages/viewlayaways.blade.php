@@ -109,32 +109,9 @@ $(document).ready (function (){
     $('#table').on('click','.btndeleteviewlayaways', function() {
 
                     var ptype = 28;
-                    var ptdh = $(this);
                     var pid = $(this).attr("id");
 
-                                swal({
-                            title: "Are you sure?",
-                            text: "Once deleted, you will not be able to recover the layaway !",
-                            icon: "warning",
-                            buttons: true,
-                            dangerMode: true,
-                          })
-                          .then((willDelete) => {
-                            if (willDelete) {
-
-                                      $.ajax({
-
-                                url:'{{ url('/ajax/ajaxdelete') }}',
-                                type:'post',
-                                data:{id:pid,type:ptype},
-                                success:function(data){
-
-                                  location.reload();
-                                }
-
-                                });
-                    }
-                    });
+                    ejDelete(ptype, pid, 'layaway');
 
 });
 

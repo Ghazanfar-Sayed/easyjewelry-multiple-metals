@@ -11,6 +11,7 @@ use App\Services\JournalAuditService;
 use App\Services\JournalEntryService;
 use App\Services\SiteConfig;
 use App\Support\ClosingDate;
+use App\Support\VoidRegister;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -318,13 +319,14 @@ class JournalEntryServiceTest extends TestCase
         // the panel's delete (LegacyDeleter, ajaxdelete type 37) takes the whole entry too
         $other = $this->service->create($this->header(), $this->threeVersusTwo(), (int) $this->admin->userid);
         $otherIds = array_map(fn ($r) => (int) $r->id, $this->rows($other));
+        VoidRegister::setReason('Entered twice');
         app(LegacyDeleter::class)->delete(LegacyDeleter::JOURNAL, $otherIds[1], (int) $this->admin->userid);
         $this->assertSame(0, DB::table('tbl_journal')->whereIn('id', $otherIds)->count());
 
         // and so does the classic list's ajaxdelete type 37
         $third = $this->service->create($this->header(), $this->threeVersusTwo(), (int) $this->admin->userid);
         $thirdIds = array_map(fn ($r) => (int) $r->id, $this->rows($third));
-        $this->withoutMiddleware(VerifyCsrfToken::class)->post('/ajax/ajaxdelete', ['id' => $thirdIds[3], 'type' => 37])->assertOk();
+        $this->withoutMiddleware(VerifyCsrfToken::class)->post('/ajax/ajaxdelete', ['id' => $thirdIds[3], 'type' => 37, 'void_reason' => 'Entered twice'])->assertOk();
         $this->assertSame(0, DB::table('tbl_journal')->whereIn('id', $thirdIds)->count());
 
         $this->expectException(JournalEntryException::class);

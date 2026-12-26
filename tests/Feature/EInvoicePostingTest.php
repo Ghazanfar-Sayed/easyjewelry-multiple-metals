@@ -517,7 +517,7 @@ class EInvoicePostingTest extends TestCase
         Livewire::test(EditBill::class, ['record' => $bill])->assertNoRedirect();
         Livewire::test(ListInvoices::class)->assertTableActionVisible('delete', Invoice::find($invoice));
 
-        $this->postJson('/ajax/ajaxdelete', ['id' => $expense, 'type' => LegacyDeleter::EXPENSE])->assertOk();
+        $this->postJson('/ajax/ajaxdelete', ['id' => $expense, 'type' => LegacyDeleter::EXPENSE, 'void_reason' => 'Draft removed'])->assertOk();
         $this->assertFalse(DB::table('tbl_expense_main')->where('id', $expense)->exists());
         $this->postJson('/ajax/ajaxvoid', ['id' => $bill, 'type' => LegacyDeleter::BILL, 'void_reason' => 'Draft voided'])->assertOk();
         $this->assertTrue(VoidedDocument::isVoided('bill', $bill));

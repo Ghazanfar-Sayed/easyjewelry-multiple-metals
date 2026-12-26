@@ -144,32 +144,9 @@ $(document).ready (function (){
 
     $('#table').on('click','.btndeleteviewfixing', function() {
         var ptype = 19;
-        var ptdh = $(this);
         var pid = $(this).attr("id");
 
-        swal({
-            title: "Are you sure?",
-            text: "Once deleted, you will not be able to recover the fixing !",
-            icon: "warning",
-            buttons: true,
-            dangerMode: true,
-        })
-        .then((willDelete) => {
-            if (willDelete) {
-                $.ajax({
-                    url: '{{ url('/ajax/ajaxdelete') }}',
-                    type: 'post',
-                    data: {id: pid, type: ptype},
-                    success: function(data){
-                        location.reload();
-                    },
-                    error: function(xhr){
-                        var r = xhr.responseJSON || {};
-                        swal(r.title || "Not deleted !", r.message || "The fixing was not deleted.", "error");
-                    }
-                });
-            }
-        });
+        ejDelete(ptype, pid, 'fixing');
     });
 });
 </script>

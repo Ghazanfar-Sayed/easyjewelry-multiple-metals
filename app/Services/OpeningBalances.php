@@ -8,6 +8,7 @@ use App\Models\PartyType;
 use App\Support\Metal;
 use App\Support\MetalDocumentSplit;
 use App\Support\OpeningPricing;
+use App\Support\VoidRegister;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -754,7 +755,7 @@ final class OpeningBalances
                     'unit' => $kind === self::METAL ? $this->homeCurrency() : (string) $row->currency_abb,
                     'grams' => $kind === self::METAL && $row->total !== null ? (float) $row->total : null,
                     'summary' => (string) $row->summary,
-                    'reason' => isset($snapshot['reason']) ? (string) $snapshot['reason'] : null,
+                    'reason' => isset($snapshot['reason']) || isset($snapshot['delete_reason']) ? (string) ($snapshot['reason'] ?? $snapshot['delete_reason']) : null,
                 ];
             }
         }
@@ -784,9 +785,12 @@ final class OpeningBalances
 
         $snapshot = json_decode((string) $row->snapshot_json, true) ?: [];
         $snapshot['reason'] = $reason;
+        // a metal opening's delete has written its reason in the summary already (InvoiceAuditService)
+        $summary = trim((string) $row->summary);
+        $summary .= str_contains($summary, 'reason: '.mb_substr($reason, 0, VoidRegister::MAX_REASON)) ? '' : ' — reason: '.$reason;
 
         DB::table($table)->where('id', $row->id)->update([
-            'summary' => mb_substr(trim((string) $row->summary).' — reason: '.$reason, 0, 65000),
+            'summary' => mb_substr($summary, 0, 65000),
             'snapshot_json' => json_encode($snapshot),
         ]);
 

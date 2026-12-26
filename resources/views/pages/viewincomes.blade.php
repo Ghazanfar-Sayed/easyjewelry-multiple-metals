@@ -162,25 +162,7 @@ $(document).ready(function () {
 
   $('#table').on('click', '.btndeleteviewincomes', function () {
     var pid = $(this).attr('id');
-    swal({
-      title: 'Are you sure?',
-      text: 'Once deleted, you will not be able to recover the income document !',
-      icon: 'warning',
-      buttons: true,
-      dangerMode: true,
-    }).then((willDelete) => {
-      if (!willDelete) { return; }
-      $.ajax({
-        url: '{{ url('/ajax/ajaxdelete') }}',
-        type: 'post',
-        data: { id: pid, type: {{ 46 }} },
-        success: function () { location.reload(); },
-        error: function (xhr) {
-          var json = xhr.responseJSON || {};
-          swal(json.title || 'Not deleted !', json.message || 'The document could not be deleted.', 'error');
-        }
-      });
-    });
+    ejDelete(46, pid, 'income document');
   });
 });
 </script>

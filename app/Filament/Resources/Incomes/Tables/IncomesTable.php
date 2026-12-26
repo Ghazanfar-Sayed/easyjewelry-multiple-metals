@@ -8,11 +8,13 @@ use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Resources\Support\ResourcePermission;
 use App\Filament\Support\ClosingDateFields;
 use App\Models\IncomeMain;
+use App\Support\DeletedTransaction;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
 use App\Support\IncomeDocument;
 use App\Support\Legacy;
 use App\Support\MoneyVoucher;
+use App\Support\VoidRegister;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
@@ -22,6 +24,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Income Debit / Credit list (the panel twin of the Classic /viewincomes, tbl_income_main): rows scoped
@@ -104,7 +107,9 @@ class IncomesTable
                     $action->halt();
                 }
 
-                IncomeDocument::delete($id, Legacy::userId());
+                $userId = Legacy::userId();
+                DB::transaction(fn () => DeletedTransaction::during(self::DELETE_TYPE, $id, $userId, fn () => IncomeDocument::delete($id, $userId)));
+                VoidRegister::setReason(null);
                 Notification::make()->success()->title(IncomeDocument::number($id).' deleted')->send();
             });
     }

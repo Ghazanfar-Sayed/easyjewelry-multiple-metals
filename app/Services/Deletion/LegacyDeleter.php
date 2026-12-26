@@ -10,6 +10,7 @@ use App\Services\JournalEntryService;
 use App\Services\MetalRevaluationWriter;
 use App\Support\BillStones;
 use App\Support\ClosingDate;
+use App\Support\DeletedTransaction;
 use App\Support\DocumentFixing;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
@@ -21,6 +22,7 @@ use App\Support\PurityDifference;
 use App\Support\StoneStock;
 use App\Support\VoidedDocument;
 use App\Support\VoidRegister;
+use Closure;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Support\Facades\DB;
@@ -72,32 +74,40 @@ class LegacyDeleter
         $this->guardCorporateTax($type, $id);
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
-        $this->guardVoidReason($type);
+        $this->guardReason($type);
         $this->guardVoided($type, $id, 'Not deleted !');
         $this->guardPosted($type, $id, 'Not deleted !');
         $this->guardDocumentFixing($type, $id);
 
-        DB::transaction(function () use ($type, $id, $userId) {
-            match ($type) {
-                self::INVOICE => $this->deleteInvoice($id, $userId),
-                self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id, $userId),
-                self::TRANSACTION_METAL => $this->deleteTransactionMetal($id, $userId),
-                self::EXPENSE => $this->deleteExpense($id, $userId),
-                self::BILL => $this->deleteBill($id, $userId),
-                self::EXCHANGE_METAL => $this->deleteExchangeMetal($id, $userId),
-                self::BANK_TRANSFER => $this->deleteBankTransfer($id, $userId),
-                self::FIX_METAL => $this->deleteFixMetal($id, $userId),
-                self::SALES_RETURN => $this->deleteSalesReturn($id, $userId),
-                self::PURCHASE_RETURN => $this->deletePurchaseReturn($id, $userId),
-                self::ORDER => $this->deleteOrder($id),
-                self::JOURNAL => $this->deleteJournal($id, $userId),
-                self::OPENING => $this->deleteOpening($id, $userId),
-                self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
-                self::METAL_REVALUATION => $this->deleteMetalRevaluation($id, $userId),
-                self::PURCHASE_FIXING => $this->deletePurchaseFixing($id, $userId),
-                default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
-            };
+        $this->run($type, $id, $userId, fn () => match ($type) {
+            self::INVOICE => $this->deleteInvoice($id, $userId),
+            self::TRANSACTION_CURRENCY => $this->deleteTransactionCurrency($id, $userId),
+            self::TRANSACTION_METAL => $this->deleteTransactionMetal($id, $userId),
+            self::EXPENSE => $this->deleteExpense($id, $userId),
+            self::BILL => $this->deleteBill($id, $userId),
+            self::EXCHANGE_METAL => $this->deleteExchangeMetal($id, $userId),
+            self::BANK_TRANSFER => $this->deleteBankTransfer($id, $userId),
+            self::FIX_METAL => $this->deleteFixMetal($id, $userId),
+            self::SALES_RETURN => $this->deleteSalesReturn($id, $userId),
+            self::PURCHASE_RETURN => $this->deletePurchaseReturn($id, $userId),
+            self::ORDER => $this->deleteOrder($id),
+            self::JOURNAL => $this->deleteJournal($id, $userId),
+            self::OPENING => $this->deleteOpening($id, $userId),
+            self::METAL_STOCKTAKING => $this->deleteStocktaking($id),
+            self::METAL_REVALUATION => $this->deleteMetalRevaluation($id, $userId),
+            self::PURCHASE_FIXING => $this->deletePurchaseFixing($id, $userId),
+            default => throw new \InvalidArgumentException('Unsupported legacy delete type '.$type),
         });
+    }
+
+    /** The delete in one transaction, kept in the register with its reason; one reason, one delete. */
+    private function run(int $type, int $id, int $userId, Closure $delete): void
+    {
+        try {
+            DB::transaction(fn () => DeletedTransaction::during($type, $id, $userId, $delete));
+        } finally {
+            VoidRegister::setReason(null);
+        }
     }
 
     /** ajaxdelete type 9 */
@@ -605,9 +615,9 @@ class LegacyDeleter
 
         $this->guardClosingDate($type, $id);
         $this->guardEditLock($type, $id, $userId);
-        $this->guardVoidReason($type);
+        $this->guardReason($type);
 
-        DB::transaction($handler);
+        $this->run($type, $id, $userId, $handler);
     }
 
     /**
@@ -640,11 +650,11 @@ class LegacyDeleter
         }
     }
 
-    /** FTA plan F16: an invoice, return or bill is voided with a reason (the delete actions ask for it). */
-    protected function guardVoidReason(int $type): void
+    /** No transaction is deleted without a reason (the delete actions ask for it). */
+    protected function guardReason(int $type): void
     {
-        if (VoidRegister::voids($type) && VoidRegister::reason() === null) {
-            Notification::make()->danger()->title('Not deleted !')->body('Enter the reason for voiding it.')->persistent()->send();
+        if (($error = VoidRegister::missingReason($type)) !== null) {
+            Notification::make()->danger()->title('Not deleted !')->body($error)->persistent()->send();
 
             throw new Halt;
         }

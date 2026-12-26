@@ -33,17 +33,18 @@ class ClosingDateFields
     }
 
     /**
-     * The delete confirmation's extra fields: the void reason of an invoice / return / bill (FTA plan
-     * F16) and the closing-date password when the record is in a closed period (none in a filed VAT
-     * period: no password opens it).
+     * The delete confirmation's extra fields: the reason (every transaction, and every void: FTA plan F16)
+     * and the closing-date password when the record is in a closed period (none in a filed VAT period: no
+     * password opens it).
      */
-    public static function deleteSchema(int $type, mixed $id): array
+    public static function deleteSchema(int $type, mixed $id, string $doing = 'deleting'): array
     {
         $fields = [];
-        if (VoidRegister::voids($type)) {
+        if (VoidRegister::needsReason($type)) {
             $fields[] = Textarea::make('void_reason')
-                ->label('Reason for voiding')
-                ->helperText('The number is kept in the register of voided documents with this reason.')
+                ->label('Reason for '.$doing)
+                ->helperText(VoidRegister::voids($type) ? 'The number is kept in the register of voided and deleted transactions with this reason.'
+                    : 'Kept in the audit log and in the register of voided and deleted transactions.')
                 ->rows(2)->maxLength(VoidRegister::MAX_REASON)
                 ->required();
         }
@@ -61,10 +62,15 @@ class ClosingDateFields
         return $fields;
     }
 
-    /** Guard a delete (closing date, filed VAT period) and keep its void reason; false = halt. */
+    /** Guard a delete (its reason, closing date, filed VAT period) and keep the reason; false = halt. */
     public static function authorizeDeleteWith(int $type, mixed $id, array $data): bool
     {
         VoidRegister::setReason($data['void_reason'] ?? null);
+        if (($error = VoidRegister::missingReason($type)) !== null) {
+            Notification::make()->danger()->title('Not deleted !')->body($error)->persistent()->send();
+
+            return false;
+        }
 
         return self::authorizeDelete($type, $id, $data['closing_password'] ?? null);
     }

@@ -258,10 +258,10 @@ class ParticipantActions
             ->schema(fn ($record = null) => ClosingDateFields::deleteSchema(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, self::participant($fixed, $record)?->id))
             ->action(function (array $data, Action $action, $record = null) use ($fixed) {
                 $participant = self::participant($fixed, $record);
-                if (! ClosingDateFields::authorizeDelete(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, $participant->id, $data['closing_password'] ?? null)) {
+                if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, $participant->id, $data)) {
                     $action->halt();
                 }
-                app(LegacyDeleter::class)->deleteByType(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, (int) $participant->id);
+                app(LegacyDeleter::class)->deleteByType(LegacyDeleter::SCHEME_PARTICIPANT_REOPEN, (int) $participant->id, Legacy::userId());
                 Notification::make()->success()->title('Participant opened')->send();
             });
     }

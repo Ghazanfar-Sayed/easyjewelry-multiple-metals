@@ -193,7 +193,7 @@ class ReportCatalog
     private function voided(string $from, string $to, ?int $branch): array
     {
         $rows = array_map(fn ($v) => [$v->voided_at, VoidRegister::label($v->kind), $v->number, $v->document_date, $v->party_name, (float) $v->total, (float) $v->vat, $v->reason, $v->username ?? $v->voided_by],
-            VoidRegister::list($from, $to, $branch));
+            VoidRegister::list($from, $to, $branch, VoidRegister::documentKinds()));
 
         return [['title' => 'Voided documents', 'headers' => ['Voided', 'Document', 'Number', 'Date', 'Party', 'Total', 'VAT', 'Reason', 'By'], 'rows' => $rows]];
     }

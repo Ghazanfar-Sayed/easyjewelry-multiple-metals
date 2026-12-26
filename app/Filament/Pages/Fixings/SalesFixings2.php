@@ -226,7 +226,7 @@ abstract class SalesFixings2 extends ReportPage
                     ->modalSubmitActionLabel('Delete')
                     ->schema(fn (array $record) => ClosingDateFields::deleteSchema(LegacyDeleter::SOLD_METAL_FIXING, $record['_id']))
                     ->action(function (array $record, array $data, Action $action): void {
-                        if (! ClosingDateFields::authorizeDelete(LegacyDeleter::SOLD_METAL_FIXING, $record['_id'], $data['closing_password'] ?? null)) {
+                        if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::SOLD_METAL_FIXING, $record['_id'], $data)) {
                             $action->halt();
                         }
                         app(LegacyDeleter::class)->deleteByType(LegacyDeleter::SOLD_METAL_FIXING, (int) $record['_id'], Legacy::userId());

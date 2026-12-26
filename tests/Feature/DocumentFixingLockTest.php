@@ -101,7 +101,7 @@ class DocumentFixingLockTest extends TestCase
         $this->assertTrue(DB::table('tbl_fix_metal')->where('id', $fixing)->exists());
 
         $free = $this->fixing();
-        $this->actingAs($this->admin)->post('/ajax/ajaxdelete', ['id' => $free, 'type' => 19])->assertOk();
+        $this->actingAs($this->admin)->post('/ajax/ajaxdelete', ['id' => $free, 'type' => 19, 'void_reason' => 'Entered twice'])->assertOk();
         $this->assertFalse(DB::table('tbl_fix_metal')->where('id', $free)->exists());
     }
 

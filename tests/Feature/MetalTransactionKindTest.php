@@ -7,6 +7,7 @@ use App\Filament\Resources\TransactionMetals\Pages\ViewTransactionMetal;
 use App\Models\User;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\MetalTransactionKind;
+use App\Support\VoidRegister;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Repeater;
@@ -265,6 +266,7 @@ class MetalTransactionKindTest extends TestCase
     {
         $id = $this->legacyP2p();
 
+        VoidRegister::setReason('Entered twice');
         app(LegacyDeleter::class)->delete(LegacyDeleter::TRANSACTION_METAL, $id, (int) $this->admin->userid);
 
         $this->assertNull(DB::table('tbl_transaction_metal_main')->where('id', $id)->first());

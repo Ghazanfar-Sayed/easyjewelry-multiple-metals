@@ -6,13 +6,14 @@ use App\Exceptions\EditConflictException;
 use App\Filament\Resources\Journals\Pages\EditJournal;
 use App\Filament\Support\GuardsEditConflict;
 use App\Models\Role;
-use App\Services\Deletion\LegacyDeleter;
-use Filament\Support\Exceptions\Halt;
 use App\Models\User;
+use App\Services\Deletion\LegacyDeleter;
 use App\Support\ClosingDateRules;
 use App\Support\EditGuard;
 use App\Support\EditGuardRules;
+use App\Support\VoidRegister;
 use Filament\Facades\Filament;
+use Filament\Support\Exceptions\Halt;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -274,6 +275,7 @@ class EditGuardTest extends TestCase
 
         // the holder himself may delete it
         $this->actingAs($this->ali);
+        VoidRegister::setReason('Entered twice');
         app(LegacyDeleter::class)->delete(LegacyDeleter::JOURNAL, $id, $this->ali->userid);
         $this->assertFalse(DB::table('tbl_journal')->where('id', $id)->exists());
     }

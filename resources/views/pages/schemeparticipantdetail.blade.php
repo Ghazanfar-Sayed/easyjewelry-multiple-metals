@@ -182,28 +182,7 @@ $(document).ready (function (){
                 var ptype = 24;
                 var pid = $(this).attr("id");
 
-                            swal({
-                        title: "Are you sure?",
-                        text: "Once deleted, you will not be able to recover the payment !",
-                        icon: "warning",
-                        buttons: true,
-                        dangerMode: true,
-                    })
-                    .then((willDelete) => {
-                        if (willDelete) {
-
-                                $.ajax({
-
-                            url:'{{ url('/ajax/ajaxdelete') }}',
-                            type:'post',
-                            data:{id:pid,type:ptype},
-                            success:function(data){
-                                location.reload();
-                            }
-
-                            });
-                }
-                });
+                ejDelete(ptype, pid, 'payment');
 
                 });
 
@@ -213,28 +192,7 @@ $(document).ready (function (){
                 var ptype = 25;
                 var pid = $(this).attr("id");
 
-                            swal({
-                        title: "Are you sure?",
-                        text: "You want to ppen the scheme participant back !",
-                        icon: "warning",
-                        buttons: true,
-                        dangerMode: true,
-                    })
-                    .then((willDelete) => {
-                        if (willDelete) {
-
-                                $.ajax({
-
-                            url:'{{ url('/ajax/ajaxdelete') }}',
-                            type:'post',
-                            data:{id:pid,type:ptype},
-                            success:function(data){
-                                location.reload();
-                            }
-
-                            });
-                }
-                });
+                ejDelete(ptype, pid, 'closing payout', { title: 'Open the scheme participant back?', text: 'The payout made at closing is deleted.', button: 'Open back' });
 
                 });
 

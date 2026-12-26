@@ -197,21 +197,10 @@
 $(document).ready(function () {
   $('.btndeleteviewjournal').on('click', function () {
     var pid = $(this).attr('id');
-    swal({
-      title: 'Delete this journal entry?',
-      text: $(this).data('summary') + "\n\nEvery line of the entry is removed from the ledgers and reports. The deletion is recorded in the audit log.",
-      icon: 'warning',
-      buttons: ['Cancel', 'Delete journal'],
-      dangerMode: true,
-    }).then(function (willDelete) {
-      if (!willDelete) { return; }
-      $.ajax({
-        url: '{{ url('/ajax/ajaxdelete') }}',
-        type: 'post',
-        data: { id: pid, type: 37 },
-        success: function () { window.location.href = '{{ url('/viewjournals') }}'; }
-        // a refusal (CT lock, edit lock, closed period) answers 409 / 423: partials/edit-guard and partials/closing-date show it
-      });
+    ejDelete(37, pid, 'journal entry', {
+        text: $(this).data('summary') + "\n\nEvery line of the entry is removed from the ledgers and reports. The deletion is recorded in the audit log.",
+        button: 'Delete journal',
+        done: function () { window.location.href = '{{ url('/viewjournals') }}'; },
     });
   });
 });

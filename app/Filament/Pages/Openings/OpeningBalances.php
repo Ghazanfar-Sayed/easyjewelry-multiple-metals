@@ -1267,7 +1267,8 @@ class OpeningBalances extends Page
                 $fields = [Textarea::make('reason')->label('Reason')->placeholder('Why this opening is being deleted')->rows(2)->maxLength(1000)->required()];
                 $e = $this->entryOf($arguments['ref'] ?? null);
                 if ($e && $e['kind'] === Register::METAL) {
-                    $fields = array_merge($fields, ClosingDateFields::deleteSchema(LegacyDeleter::OPENING, $e['id']));
+                    // this window has its own reason
+                    $fields = array_merge($fields, array_filter(ClosingDateFields::deleteSchema(LegacyDeleter::OPENING, $e['id']), fn ($field) => $field->getName() !== 'void_reason'));
                 }
 
                 return $fields;
@@ -1290,7 +1291,7 @@ class OpeningBalances extends Page
 
                 try {
                     if ($e['kind'] === Register::METAL) {
-                        if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::OPENING, $e['id'], $data)) {
+                        if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::OPENING, $e['id'], ['void_reason' => $reason] + $data)) {
                             $action->halt();
                         }
                         DB::transaction(function () use ($e, $reason) {

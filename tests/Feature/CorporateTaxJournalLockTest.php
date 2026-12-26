@@ -157,7 +157,7 @@ class CorporateTaxJournalLockTest extends TestCase
             ->assertRedirect('/viewjournals');
         $this->assertSame(['Edited memo', 400000.0], [$this->snapshot($this->ordinary)['memo'], (float) $this->snapshot($this->ordinary)['amount']]);
 
-        $this->post('/ajax/ajaxdelete', ['id' => $this->ordinary, 'type' => 37])->assertOk();
+        $this->post('/ajax/ajaxdelete', ['id' => $this->ordinary, 'type' => 37, 'void_reason' => 'Entered twice'])->assertOk();
         $this->assertNull($this->snapshot($this->ordinary));
     }
 
@@ -217,7 +217,7 @@ class CorporateTaxJournalLockTest extends TestCase
 
         Livewire::test(ListJournals::class)
             ->filterTable('date_range', ['from' => null, 'until' => null])
-            ->callTableAction('delete', $this->ordinary)
+            ->callTableAction('delete', $this->ordinary, data: ['void_reason' => 'Entered twice'])
             ->assertNotified('Journal deleted');
         $this->assertNull($this->snapshot($this->ordinary));
         $this->assertSame($before, $this->snapshot($this->locked));

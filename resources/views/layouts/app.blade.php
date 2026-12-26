@@ -2034,7 +2034,7 @@
                   <li class="nav-item">
                     <a href="{{ url('/voideddocuments') }}" class="nav-link">
                       <i class="far fa-circle nav-icon"></i>
-                      <p>Voided Documents</p>
+                      <p>Voided / Deleted Transactions</p>
                     </a>
                   </li>
                   {{-- E-invoicing register (B2): drafts to post within 13 days, posted documents (Pages\EinvoicingController) --}}

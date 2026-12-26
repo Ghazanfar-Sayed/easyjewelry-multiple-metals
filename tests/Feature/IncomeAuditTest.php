@@ -93,7 +93,7 @@ class IncomeAuditTest extends TestCase
         $this->post('/enterincome?branch='.$this->branch, $this->form([]))->assertRedirect();
         $id = (int) DB::table(IncomeDocument::MAIN_TABLE)->max('id');
 
-        $this->post('/ajax/ajaxdelete', ['id' => $id, 'type' => 46])->assertOk();
+        $this->post('/ajax/ajaxdelete', ['id' => $id, 'type' => 46, 'void_reason' => 'Entered twice'])->assertOk();
 
         $this->assertSame(['Added', 'Deleted'], DB::table(IncomeAuditService::AUDIT_TABLE)->where('income_id', $id)->orderBy('id')->pluck('action')->all());
     }

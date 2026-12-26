@@ -142,9 +142,10 @@ class FtaPeriodLockTest extends TestCase
         VoidRegister::setReason(null);
         $this->assertSame('MPU-'.$bill, DB::table('tbl_voided_document')->where('kind', 'bill')->where('document_id', $bill)->value('number'));
 
-        // other documents are still deleted without a reason
+        // every other transaction needs a reason too (DeleteReasonTest)
         $payment = $this->row('tbl_transaction_currency', ['type' => 1, 'party' => $this->customer, 'amount' => 10, 'currency' => 1, 'method' => 1, 'date' => '2033-04-04', 'branch' => 1]);
-        $this->actingAs($this->admin)->postJson('/ajax/ajaxdelete', ['id' => $payment, 'type' => 10])->assertOk();
+        $this->actingAs($this->admin)->postJson('/ajax/ajaxdelete', ['id' => $payment, 'type' => 10])->assertStatus(422);
+        $this->actingAs($this->admin)->postJson('/ajax/ajaxdelete', ['id' => $payment, 'type' => 10, 'void_reason' => 'Entered twice'])->assertOk();
 
         // the register in both UIs
         $this->actingAs($this->admin)->get('/voideddocuments?fromdate='.date('Y-m-d').'&todate='.date('Y-m-d'))->assertOk()

@@ -41,7 +41,7 @@ class VoidActions
             ->modalHeading(fn (Model $record): string => 'Void this '.$noun($record).'?')
             ->modalDescription('It stays under its number, marked VOID, with every amount at zero; its stock and payments are undone. This cannot be reversed.')
             ->modalSubmitActionLabel('Void')
-            ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey()))
+            ->schema(fn (Model $record) => ClosingDateFields::deleteSchema($type, $record->getKey(), 'voiding'))
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'delete'))
             // e-invoicing register: a posted document is final (LegacyDeleter::void refuses it too)
             ->hidden(fn (Model $record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))

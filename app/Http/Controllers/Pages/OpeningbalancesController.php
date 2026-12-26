@@ -434,7 +434,7 @@ class OpeningbalancesController extends PageController
 
         [$done, $notes] = $this->capture(function () use ($e, $reason, $request) {
             if ($e['kind'] === Register::METAL) {
-                if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::OPENING, $e['id'], ['closing_password' => $request->input('closing_password')])) {
+                if (! ClosingDateFields::authorizeDeleteWith(LegacyDeleter::OPENING, $e['id'], ['void_reason' => $reason, 'closing_password' => $request->input('closing_password')])) {
                     return null;
                 }
                 DB::transaction(function () use ($e, $reason) {

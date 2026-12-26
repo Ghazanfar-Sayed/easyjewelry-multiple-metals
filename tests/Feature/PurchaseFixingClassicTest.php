@@ -301,7 +301,7 @@ class PurchaseFixingClassicTest extends TestCase
         $this->postFixing(['fixingtype' => 2, 'referencenumber' => 'PFC-REF-H2'])->assertRedirect('/viewpurchasefixings');
         $hedge = $this->fixingRow();
         $this->assertCount(1, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $hedge->id)->get());
-        $this->post('/ajax/ajaxdelete', ['id' => $hedge->id, 'type' => 45]);
+        $this->post('/ajax/ajaxdelete', ['id' => $hedge->id, 'type' => 45, 'void_reason' => 'Entered twice']);
         $this->assertCount(0, DB::table('tbl_fix_metal')->where('purchase_fixing_id', $hedge->id)->get());
     }
 
@@ -383,7 +383,7 @@ class PurchaseFixingClassicTest extends TestCase
             ->assertSee('PFS-'.$row->id)
             ->assertSee('(0.32)', false); // the negative rounding prints in parentheses
 
-        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45]);
+        $this->post('/ajax/ajaxdelete', ['id' => $row->id, 'type' => 45, 'void_reason' => 'Entered twice']);
         $this->assertNull(DB::table('tbl_purchase_fixing')->where('id', $row->id)->first());
         $audit = DB::table('tbl_purchase_fixing_audit')->where('purchase_fixing_id', $row->id)->orderByDesc('id')->first();
         $this->assertSame('Deleted', $audit->action);

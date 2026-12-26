@@ -526,7 +526,8 @@ class InvoiceAuditService
             return static::NOUN.' added';
         }
         if ($action === 'Deleted') {
-            return static::NOUN.' deleted';
+            // no reason: a payment or fixing dropped by an edit of its document
+            return static::NOUN.' deleted'.(($reason = VoidRegister::reason()) !== null ? ' — reason: '.$reason : '');
         }
         if ($action === 'Printed') {
             return static::NOUN.' printed';
@@ -608,6 +609,9 @@ class InvoiceAuditService
 
             if ($action === 'Deleted') {
                 $state = $before;
+                if ($state && VoidRegister::reason() !== null) {
+                    $state['delete_reason'] = VoidRegister::reason();
+                }
                 $previous = null;
                 $changes = [];
             } else {
