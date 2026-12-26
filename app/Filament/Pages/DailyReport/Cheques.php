@@ -24,9 +24,9 @@ class Cheques extends ReportSection
             $rows[] = [
                 '_id' => (int) $rowexpense->id,
                 'id' => self::bold((string) $rowexpense->id),
-                // a Credit Party cheque has no bank: it names the party it is owed to
-                'bank' => self::bold(e((string) (ChequePayment::isCredit($rowexpense->payment_mode ?? null)
-                    ? ChequePayment::creditText($rowexpense->party)
+                // a cheque paid from a party has no bank: it names the party
+                'bank' => self::bold(e((string) (ChequePayment::fromParty($rowexpense)
+                    ? ChequePayment::partyText($rowexpense->party)
                     : fetchaccountname($rowexpense->expense_account)))),
                 'memo' => e((string) $rowexpense->memo),
                 'amount' => self::money($rowexpense->total, $rowexpense->currency),
@@ -45,7 +45,7 @@ class Cheques extends ReportSection
     {
         return [
             self::cell('id', 'Cheque #'),
-            self::cell('bank', 'Bank'),
+            self::cell('bank', 'Paid from'),
             self::cell('memo', 'Memo')->wrap(),
             self::cell('amount', 'Amount'),
         ];

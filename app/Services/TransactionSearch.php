@@ -139,9 +139,9 @@ class TransactionSearch
             'parts' => [[
                 'from' => 'tbl_expense as d', 'joins' => [['tbl_expense_main as h', 'h.id', 'd.expense_id']],
                 'money' => ['d.total' => 'Line Total', 'd.subtotal' => 'Line Subtotal', 'd.vat' => 'Line VAT'],
-                // a cheque naming nobody in its header shows the party of its lines
-                'party' => ['IF(h.party <> 0, h.party, d.party)'],
-                'partyMatch' => ['h.party', 'd.party'],
+                // a cheque naming nobody in its header shows the party its lines pay
+                'party' => ['IF(h.party <> 0, h.party, IF(d.line_party <> 0, d.line_party, d.party))'],
+                'partyMatch' => ['h.party', 'd.party', 'd.line_party'],
             ]],
         ],
         // Income Debit / Credit (App\Support\IncomeDocument)

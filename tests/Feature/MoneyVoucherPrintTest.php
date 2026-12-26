@@ -112,13 +112,13 @@ class MoneyVoucherPrintTest extends TestCase
         $this->assertSame(2, DB::table('tbl_cheque_audit')->where(['cheque_id' => $id, 'action' => 'Printed'])->count());
     }
 
-    public function test_a_credit_party_cheque_prints_the_party_and_no_bank(): void
+    public function test_a_cheque_paid_from_a_party_prints_the_party_and_no_bank(): void
     {
         $party = $this->row('tbl_party', ['party_name' => $this->tag.' Supplier']);
-        $id = $this->cheque(['payment_mode' => ChequePayment::CREDIT_PARTY, 'party' => $party]);
+        $id = $this->cheque(['payment_mode' => ChequePayment::CASH, 'expense_account' => 0, 'party' => $party]);
 
         $this->get('/chequeprint?id='.$id)->assertOk()
-            ->assertSee($this->tag.' Supplier')->assertDontSee('Paid From')->assertDontSee($this->tag.' Bank');
+            ->assertSeeInOrder(['Paid From', 'Party > '.$this->tag.' Supplier'])->assertDontSee($this->tag.' Bank');
     }
 
     public function test_a_transfer_between_currencies_prints_its_own_rate_from_both_uis_and_is_audited(): void

@@ -19,5 +19,5 @@
       <span class="input-group-text"><i class="fas fa-calendar" style="color:black"></i></span>
     </div>
   </div>
-  <small class="form-text text-muted" >Post dated: the bank goes down on this date.</small>
+  <small class="form-text text-muted cheque-from-account">Post dated: the bank goes down on this date.</small>
 </div>

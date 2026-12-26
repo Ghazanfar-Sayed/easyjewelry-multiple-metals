@@ -52,7 +52,7 @@ class PartyBalancesBySalesman extends ReportPage
 
     public function getSubheading(): ?string
     {
-        return 'Each party\'s balance split by the user who created each movement. Movements with no creator, positions and Credit Party cheques are under "'.Report::SYSTEM_LABEL.'"; openings count under the user who recorded them.';
+        return 'Each party\'s balance split by the user who created each movement. Movements with no creator, positions and cheques paid from or to a party are under "'.Report::SYSTEM_LABEL.'"; openings count under the user who recorded them.';
     }
 
     public function mount(): void

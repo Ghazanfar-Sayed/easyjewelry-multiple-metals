@@ -19,11 +19,12 @@ final class MoneyVoucher
     public static function cheque(object $cheque): array
     {
         $currency = (string) fetchcurrencyabb($cheque->currency);
-        $credit = ChequePayment::isCredit($cheque->payment_mode ?? null);
+        $fromParty = ChequePayment::fromParty($cheque);
         $rows = DB::table('tbl_expense')->where('expense_id', $cheque->id)->orderBy('id')->get()
             ->map(fn ($line) => [
                 // the columns are named backwards (ChequePayment): a line's bank_account is the account it charges
-                self::account($line->bank_account), (string) $line->memo, self::money($line->subtotal), self::money($line->vat), self::money($line->total),
+                (int) $line->line_party > 0 ? ChequePayment::partyText($line->line_party) : self::account($line->bank_account),
+                (string) $line->memo, self::money($line->subtotal), self::money($line->vat), self::money($line->total),
             ])->all();
 
         return [
@@ -35,9 +36,9 @@ final class MoneyVoucher
             'right' => ['Payment terms' => (string) ChequePayment::label($cheque->payment_mode ?? null)]
                 + (($number = trim((string) ($cheque->chequenumber ?? ''))) !== '' ? ['Cheque number' => $number] : [])
                 + (($chequedate = (string) ($cheque->chequedate ?? '')) !== '' ? ['Cheque date' => (string) pdate($chequedate, 'd/M/Y')] : [])
-                // a Credit Party cheque was not paid from a bank: it is owed to the party
-                + ($credit ? [] : ['Paid From' => self::account($cheque->expense_account)])
-                + ((int) $cheque->party > 0 ? ['Party' => (string) fetchpartyname($cheque->party)] : [])
+                + ['Paid From' => $fromParty ? ChequePayment::partyText($cheque->party) : self::account($cheque->expense_account)]
+                // the party named on a cheque an account pays
+                + (! $fromParty && (int) $cheque->party > 0 ? ['Party' => (string) fetchpartyname($cheque->party)] : [])
                 + ['Branch' => (string) fetchbranchname($cheque->branch), 'Creator' => (string) fetchusername($cheque->creator)],
             'memo' => (string) $cheque->memo,
             'head' => ['Account', 'Memo', 'Amount', 'VAT', 'Total'],

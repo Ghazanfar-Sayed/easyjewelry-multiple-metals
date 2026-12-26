@@ -850,11 +850,11 @@ class PartyStatement extends Page implements HasTable
             ]);
         }
 
-        // Cheque bought on credit (Credit Party): owed to this party, no bank paid it
-        foreach (ChequePayment::partyCredits($id, $range) as $rowcheque) {
+        // Cheque (From): paid from this party, so owed to it; Cheque (To): a line of the cheque pays it
+        foreach (ChequePayment::partyCheques($id, $range) as $rowcheque) {
             $add([
-                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => 'Cheque (Credit Party)', 'doc_id' => $rowcheque->id, 'reference' => (string) $rowcheque->memo,
-                'currency_credit' => (float) $rowcheque->total,
+                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => ChequePayment::partyChequeType($rowcheque), 'doc_id' => $rowcheque->id, 'reference' => (string) $rowcheque->memo,
+                $rowcheque->credit ? 'currency_credit' : 'currency_debit' => (float) $rowcheque->total,
                 'edit_url' => $editUrl('editexpense', $rowcheque->id),
             ]);
         }

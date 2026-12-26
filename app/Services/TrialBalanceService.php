@@ -770,8 +770,9 @@ class TrialBalanceService
      * hold: `expense_account` is the BANK the cheque is drawn on, `bank_account` the expense
      * account charged (see TradingProfitService::accountMovement()).
      *
-     * A Buy and Pay cheque is paid from that bank, a post dated one on its cheque date (App\Support\PostDatedCheque); a Credit Party one (App\Support\ChequePayment)
-     * has no bank and is owed to its party instead, as a bill is (accounts payable).
+     * A cheque is paid from that bank, a post dated one on its cheque date (App\Support\PostDatedCheque); one paid from
+     * a party (App\Support\ChequePayment) has no bank and is owed to that party instead, as a bill is (accounts
+     * payable). A line charges its account, or the party in `line_party`.
      */
     private function expenses(): void
     {
@@ -785,22 +786,24 @@ class TrialBalanceService
             'raw_vat' => 'case when coalesce(e.vat_recoverable, 1) = 0 then 0 else coalesce(e.vat, 0) end',
         ];
 
+        $charged = fn (array $row): string => (int) $row['line_party'] > 0 ? $this->sideKey($row['line_party'], 1) : $this->accountKey($row['account']);
+
         $postdated = PostDatedCheque::expenseSql('e');
         $paid = $this->split(
-            $lines()->where('e.payment_mode', '<>', ChequePayment::CREDIT_PARTY),
+            $lines()->whereRaw('not '.ChequePayment::fromPartySql('e')),
             'e.date',
             $exprs + [
                 'postdated' => "case when {$postdated} then coalesce(e.total, 0) * coalesce(e.exchangerate, 1) else 0 end",
                 'raw_postdated' => "case when {$postdated} then coalesce(e.total, 0) else 0 end",
             ],
-            ['bank' => 'e.expense_account', 'account' => 'e.bank_account'],
+            ['bank' => 'e.expense_account', 'account' => 'e.bank_account', 'line_party' => 'e.line_party'],
             ['Cash Disbursement', 'Cheque', 'e.expense_id'],
         );
 
         foreach ($paid as $row) {
             $this->post($this->accountKey($row['bank']), self::minus($row['v']['total'], $row['v']['postdated']), -1);
             $this->postIfAny('pdc_issued', $row['v']['postdated'], -1);
-            $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
+            $this->post($charged($row), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
             $this->foreign($row['bank'], self::minus($row['v']['raw_total'], $row['v']['raw_postdated']), -1);
             $this->foreign($row['account'], self::minus($row['v']['raw_total'], $row['v']['raw_vat']));
@@ -818,16 +821,16 @@ class TrialBalanceService
         }
 
         $credited = $this->split(
-            $lines()->where('e.payment_mode', ChequePayment::CREDIT_PARTY),
+            $lines()->whereRaw(ChequePayment::fromPartySql('e')),
             'e.date',
             $exprs,
-            ['party' => 'e.party', 'account' => 'e.bank_account'],
+            ['party' => 'e.party', 'account' => 'e.bank_account', 'line_party' => 'e.line_party'],
             ['AP', 'Cheque', 'e.expense_id'],
         );
 
         foreach ($credited as $row) {
             $this->post($this->sideKey($row['party'], 1), $row['v']['total'], -1);
-            $this->post($this->accountKey($row['account']), self::minus($row['v']['total'], $row['v']['vat']));
+            $this->post($charged($row), self::minus($row['v']['total'], $row['v']['vat']));
             $this->post('vat', $row['v']['vat']);
             $this->foreign($row['account'], self::minus($row['v']['raw_total'], $row['v']['raw_vat']));
         }

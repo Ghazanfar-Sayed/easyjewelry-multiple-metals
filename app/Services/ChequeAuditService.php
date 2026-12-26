@@ -55,7 +55,8 @@ class ChequeAuditService extends InvoiceAuditService
             foreach (DB::table('tbl_expense')->where('expense_id', $id)->orderBy('id')->get() as $line) {
                 $lines[] = [
                     'bank_account' => (int) $line->bank_account,
-                    'description' => static::accountName($line->bank_account),
+                    'line_party' => (int) $line->line_party,
+                    'description' => (int) $line->line_party > 0 ? ChequePayment::partyText($line->line_party) : static::accountName($line->bank_account),
                     'barcode' => '',
                     'memo' => (string) $line->memo,
                     'subtotal' => $line->subtotal,
@@ -74,7 +75,7 @@ class ChequeAuditService extends InvoiceAuditService
                 'cheque_number' => (string) ($row->chequenumber ?? ''),
                 'cheque_date' => (string) ($row->chequedate ?? ''),
                 'party_name' => static::partyName($row->party),
-                'expense_account' => static::accountName($row->expense_account),
+                'expense_account' => ChequePayment::fromParty($row) ? ChequePayment::partyText($row->party) : static::accountName($row->expense_account),
                 'tax' => ((int) $row->taxtype === 1) ? 'Tax' : 'Tax-Free',
                 'currency' => (string) (DB::table('tbl_currency')->where('id', $row->currency)->value('currency_abbreviation') ?? ''),
                 'exchange_rate' => $row->exchangerate,
@@ -116,7 +117,7 @@ class ChequeAuditService extends InvoiceAuditService
             ['label' => 'Cheque number', 'key' => 'cheque_number', 'type' => 'text'],
             ['label' => 'Cheque date', 'key' => 'cheque_date', 'type' => 'date'],
             ['label' => 'Party', 'key' => 'party_name', 'type' => 'text'],
-            ['label' => 'Expense account', 'key' => 'expense_account', 'type' => 'text'],
+            ['label' => 'Paid from', 'key' => 'expense_account', 'type' => 'text'],
             ['label' => 'Tax', 'key' => 'tax', 'type' => 'text'],
             ['label' => 'Currency', 'key' => 'currency', 'type' => 'text'],
             ['label' => 'Exchange rate', 'key' => 'exchange_rate', 'type' => 'rate'],
@@ -141,10 +142,10 @@ class ChequeAuditService extends InvoiceAuditService
         ];
     }
 
-    /** Lines are re-inserted on every edit: match them by bank account. */
+    /** Lines are re-inserted on every edit: match them by the account or party they charge. */
     public static function lineIdentity(array $line): string
     {
-        return (string) (int) ($line['bank_account'] ?? 0);
+        return (string) ChequePayment::value($line['bank_account'] ?? 0, $line['line_party'] ?? 0);
     }
 
     public static function lineText(array $line): string

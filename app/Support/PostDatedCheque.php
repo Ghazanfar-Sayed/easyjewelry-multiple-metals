@@ -36,10 +36,10 @@ final class PostDatedCheque
         return in_array((int) $method, [self::METHOD_CHEQUE, self::METHOD_PDC], true);
     }
 
-    /** SQL condition: this tbl_expense line is a post dated cheque ($t: its table or alias). */
+    /** SQL condition: this tbl_expense line is a post dated cheque ($t: its table or alias). One paid from a party has no bank to wait for: the party counts on the document's date. */
     public static function expenseSql(string $t = 'tbl_expense'): string
     {
-        return "({$t}.payment_mode = ".ChequePayment::PDC." and {$t}.chequedate > {$t}.date)";
+        return "({$t}.payment_mode = ".ChequePayment::PDC." and {$t}.expense_account > 0 and {$t}.chequedate > {$t}.date)";
     }
 
     /** SQL condition: this tbl_transaction_currency row is a post dated cheque paid out. */
@@ -77,7 +77,7 @@ final class PostDatedCheque
     /** Whether a tbl_expense line is a post dated cheque (expenseSql() for a loaded row). */
     public static function isExpense(object $row): bool
     {
-        return ChequePayment::isPdc($row->payment_mode) && self::is($row->chequedate, $row->date);
+        return ChequePayment::isPdc($row->payment_mode) && (int) $row->expense_account > 0 && self::is($row->chequedate, $row->date);
     }
 
     /** Whether the cheque date is after the document's date. */

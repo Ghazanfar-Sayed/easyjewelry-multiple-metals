@@ -418,7 +418,7 @@ class AccountStatement extends Page implements HasTable
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $postdated ? $rowexpense->chequedate : $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)'.($postdated ? PostDatedCheque::statementNote($rowexpense->date) : ''), 'doc_id' => $rowexpense->id, 'memo' => $rowexpense->memo,
-                'name' => self::counterparty($rowexpense->party, $rowexpense->bank_account),
+                'name' => self::counterparty($rowexpense->line_party ?: $rowexpense->party, $rowexpense->bank_account),
                 'currency_debit' => (float) $rowexpense->total,
                 'edit_url' => $editUrl('editexpense', $rowexpensemain->id ?? ''),
             ]);

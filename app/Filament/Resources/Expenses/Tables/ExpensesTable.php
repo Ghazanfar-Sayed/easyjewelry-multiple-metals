@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Expenses\Tables;
 
 use App\Filament\Resources\ChequeAudits\ChequeAuditResource;
+use App\Filament\Resources\Expenses\Pages\ViewExpense;
 use App\Filament\Resources\Support\LegacyList;
 use App\Filament\Support\EInvoiceActions;
 use App\Models\ExpenseMain;
@@ -27,7 +28,7 @@ use Illuminate\Support\HtmlString;
  *  - rows scoped by branch, newest date first;
  *  - Edit opens the Filament EditExpense page (replaces editexpense.php);
  *  - View / Edit / Delete disabled when the cheque closed a scheme (closeschemedetailsidpaid != 0);
- *  - bank shown as "Type > [Sub-account > ] Account (CUR) (Branch)";
+ *  - what it is paid from shown as "Type > [Sub-account > ] Account (CUR) (Branch)", or as "Party > name";
  *  - creator + created timestamp, editor + edited timestamp ("-" when never edited);
  *  - delete = ajaxdelete type 15 (tbl_expense_main + tbl_expense lines).
  */
@@ -56,16 +57,14 @@ class ExpensesTable
                 TextColumn::make('id')->label('Cheque ID')->sortable()->searchable()->weight('bold'),
                 TextColumn::make('payment_mode')->label('Payment terms')->badge()
                     ->formatStateUsing(fn ($state) => ChequePayment::label($state))
-                    ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
+                    ->color(fn (ExpenseMain $record) => ChequePayment::fromParty($record) ? 'info' : 'success'),
                 TextColumn::make('chequenumber')->label('Cheque number')->searchable()->placeholder('-'),
                 TextColumn::make('chequedate')->label('Cheque date')->date('d/m/Y')->sortable()->placeholder('-')
                     ->description(fn (ExpenseMain $record) => PostDatedCheque::is($record->chequedate, date('Y-m-d')) ? 'Post dated' : null),
-                TextColumn::make('expense_account')->label('Bank')->html()
-                    // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
-                    ->state(fn (ExpenseMain $record) => ChequePayment::isCredit($record->payment_mode)
-                        ? '-'
-                        : new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
-                LegacyList::partyColumn('party', 'Party'),
+                TextColumn::make('expense_account')->label('Paid from')->html()
+                    ->state(fn (ExpenseMain $record) => ViewExpense::side($record->expense_account, $record->party)),
+                TextColumn::make('party')->label('Party')
+                    ->state(fn (ExpenseMain $record) => ChequePayment::partyNames($record)),
                 TextColumn::make('memo')->label('Memo')->searchable()->wrap(),
                 LegacyList::moneyColumn('total', 'Amount'),
                 // the rate saved with the cheque (its currency -> AED); none on a cheque saved without one

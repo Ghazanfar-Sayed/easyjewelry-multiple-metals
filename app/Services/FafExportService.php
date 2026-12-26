@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ChequePayment;
 use App\Support\Countries;
 use App\Support\HedgeFixing;
 use App\Support\IncomeDocument;
@@ -364,6 +365,7 @@ class FafExportService
             ->leftJoin('tbl_currency as c', 'c.id', '=', 'm.currency')
             ->whereBetween('m.date', [$from, $to])
             ->whereRaw('m.total - m.subtotal <> 0') // the cheques that carried VAT, as the VAT register
+            ->whereRaw('not '.ChequePayment::vatFreeSql()) // without the lines that move money to a party, a bank or cash
             ->orderBy('m.date')->orderBy('m.id')->orderBy('e.id')
             ->get(['m.id', 'm.date', 'm.exchangerate', 'c.currency_abbreviation as currency', 'c.primary_currency as base', 'p.party_name', 'p.trn', 'a.name as account', 'e.memo', 'e.subtotal', 'e.total', 'e.vat_code']);
 

@@ -132,30 +132,7 @@
 
 
 
-            <div class="col-md-4 cheque-bank">
-              <label>Bank</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i>
-                  <div class="input-group" >
-                    <select  class="form-control expense_account" name="expense_account" id="expense_account" autocomplete="off"   required><option value="" disabled selected>Select Bank</option>{!! fetchselectaccount($branch,1,0,$currency) !!}</select>
-                    <div class="input-group-append">
-                      <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                    </div>
-
-            </div>
-              </div>
-
-
-
-              <div class="col-md-4">
-              <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> <small class="text-danger cheque-party-required" style="display:none">credited with the total</small>
-                  <div class="input-group" >
-                    <select  class="form-control party" name="party" id="party" autocomplete="off"  ><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch,0,$currency,0,0) !!}</select>
-                    <div class="input-group-append">
-                      <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                    </div>
-
-            </div>
-              </div>
-
+            @include('partials.cheque-paid-from', ['partyname' => $namedParty, 'addaccount' => false])
 
               <div style="display:none">
 
@@ -198,7 +175,7 @@
 <br>
         <table id="table" class="table table-bordered">
           <thead>
-          <th width="60%">Account</th>
+          <th width="60%">Account / party</th>
             <th width="20%">Memo</th>
             <th>Amount</th>
 
@@ -305,8 +282,6 @@ $(document).ready (function (){
 
   $(".expense_account,.bank_account").selectize();
 
-  $(".party").selectize();
-
 @include('partials.cheque-payment-js')
 
 
@@ -343,6 +318,8 @@ $(document).ready (function (){
   AutoNumeric.multiple(".autonumericexchangerate",null, autonumericexchangerate);
 
 
+  // the accounts and parties of a new line
+  var lineOptions = {{ \Illuminate\Support\Js::from(\App\Support\ChequePayment::lineOptions($branch, $currency)) }};
   var count = 0;
    $(document).on('click','.btnadd', function(){
 
@@ -354,7 +331,7 @@ $(document).ready (function (){
 
             html+='<tr>';
 
-            html+='<td><select class="form-control pto pto'+count+'" id="'+count+'" name="bank_account[]"   style="width:100%" required><option value="" disabled selected>Select Account</option>{!! fetchselectaccount($branch,2,0,$currency) !!}</select></td>';
+            html+='<td><select class="form-control pto pto'+count+'" id="'+count+'" name="bank_account[]"   style="width:100%" required><option value="" disabled selected>Select account or party</option>'+lineOptions+'</select></td>';
             html+='<td><input type="text"  class="form-control  memoi memoi'+count+'" name="memoi[]" autocomplete="off" placeholder="Memo"></td>';
 
             html+='<td><input type="text"  class="form-control amount amount'+count+' autonumericrowamount'+count+'" name="amount[]" autocomplete="off" placeholder="Amount"></td>';
@@ -376,71 +353,12 @@ $(document).ready (function (){
 
   });
 
-      $(document).on('change keyup ','.amount', function(){
-
-        totalamount = 0;
-
-        $('.amount').each(function(i) {
-          var value = $(this).val().replace(/,/g,'')
-          totalamount = totalamount + Number(value);
-        });
-
-        var vat_rate = {{ (float) $vat_rate }};
-
-            if($('#taxtype').val() == 2){
-                  vat_rate = 0;
-            }
-
-
-            var subtotal = totalamount;
-            var vat = totalamount * (vat_rate/100);
-            var total =  totalamount * ( 1 + Number(vat_rate/100));
-
-
-            AutoNumeric.getAutoNumericElement('.subtotal').set(subtotal);
-            AutoNumeric.getAutoNumericElement('.vat').set(vat);
-            AutoNumeric.getAutoNumericElement('.total').set(total);
-
-
-      })
-
-
-
-
-
-      $(document).on('change keyup','#taxtype', function(){
-
-            var vat_rate = {{ (float) $vat_rate }};
-            if($('#taxtype').val() == 2){
-                  vat_rate = 0;
-            }
-
-            var vat = $(".subtotal").val().replace(/,/g,'') * (vat_rate/100);
-            var total =  $(".subtotal").val().replace(/,/g,'') * ( 1 + Number(vat_rate/100));
-
-            AutoNumeric.getAutoNumericElement('.vat').set(vat);
-            AutoNumeric.getAutoNumericElement('.total').set(total);
-
-
-
-          });
-
-
-          $(document).on('click','.btnremove', function(){
-
-$(this).closest('tbody').remove();
-
-})
-
-
-
     $('#taxtype').val({{ $roweditexpense->taxtype ?? '' }});
 
     $('#expensenumber').val({{ $roweditexpense->id ?? '' }});
     $('#date').val("{{ date('d/m/Y', strtotime((string) ($roweditexpense->date ?? '')) ?: 0) }} ");
 
-    $('#expense_account').data('selectize').setValue("{{ $roweditexpense->expense_account ?? '' }}" ,1);
-    $('#party').data('selectize').setValue("{{ $roweditexpense->party ?? '' }}" ,1);
+    $('#expense_account').data('selectize').setValue("{{ $roweditexpense ? \App\Support\ChequePayment::value($roweditexpense->expense_account, $roweditexpense->party) : '' }}" ,1);
 
     $('#memo').val("{!! addslashes((string) ($roweditexpense->memo ?? '')) !!} ");
 
@@ -455,7 +373,7 @@ $(this).closest('tbody').remove();
     $('.btnadd').click();
     editcount++;
 
-    $('.pto'+editcount).data('selectize').setValue("{{ $rowitexpensedetails->bank_account }}" ,1);
+    $('.pto'+editcount).data('selectize').setValue("{{ \App\Support\ChequePayment::value($rowitexpensedetails->bank_account, $rowitexpensedetails->line_party) }}" ,1);
 
     $('.memoi'+editcount).val("{!! addslashes((string) $rowitexpensedetails->memo) !!}");
 
@@ -466,6 +384,9 @@ $(this).closest('tbody').remove();
 
 
 @endforeach
+
+    cpApply();
+    cpMarkLines();
 
 
 

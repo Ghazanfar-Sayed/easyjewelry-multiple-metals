@@ -58,7 +58,7 @@
                     <th>Payment terms</th>
                     <th>Cheque number</th>
                     <th>Cheque date</th>
-                    <th>Bank</th>
+                    <th>Paid from</th>
                     <th>Party</th>
 
                     <th>Memo</th>
@@ -89,7 +89,7 @@
                     <td>{{ $rowexpense->chequenumber !== '' ? $rowexpense->chequenumber : '-' }}</td>
                     <td data-sort="{{ $rowexpense->chequedate }}">{{ $rowexpense->chequedate ? date('d/m/Y', strtotime($rowexpense->chequedate)) : '-' }}@if (\App\Support\PostDatedCheque::is($rowexpense->chequedate, date('Y-m-d')))<br><span class="badge badge-warning">Post dated</span>@endif</td>
                     <td>{!! $row['expense_account'] !!}</td>
-                    <td>{{ fetchpartyname($rowexpense->party) }}</td>
+                    <td>{{ $row['party'] }}</td>
                     <td>{{ $rowexpense->memo }}</td>
                     <td>{{ number_format((float) $rowexpense->total, $amount_accuracy) }} <b>{{ fetchcurrencyabb($rowexpense->currency) }}</b></td>
                     {{-- the rate saved with the cheque (its currency -> AED); none on a cheque saved without one --}}

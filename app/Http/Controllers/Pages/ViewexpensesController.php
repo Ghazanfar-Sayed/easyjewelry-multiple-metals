@@ -40,9 +40,8 @@ class ViewexpensesController extends PageController
                 $expense_account = '<b>'.$typeacc.' > '.fetchsubaccountname($rowaccount->parentcategory ?? 0).' > </b>'.fetchaccountname($rowexpense->expense_account).' ('.fetchcurrencyabb($rowaccount->currency ?? 0).')'.' ('.fetchbranchname($rowaccount->branch ?? 0).')';
             }
 
-            // a Credit Party cheque was not paid from a bank: it is owed to the party in the Party column
-            if (ChequePayment::isCredit($rowexpense->payment_mode ?? null)) {
-                $expense_account = '-';
+            if (ChequePayment::fromParty($rowexpense)) {
+                $expense_account = e(ChequePayment::partyText($rowexpense->party));
             }
 
             $editorhtml = '-';
@@ -61,8 +60,9 @@ class ViewexpensesController extends PageController
                 'attachmentcount' => $attachmentcount,
                 'attachmentbtncolor' => $attachmentbtncolor,
                 'expense_account' => $expense_account,
+                'party' => ChequePayment::partyNames($rowexpense),
                 'paymentterms' => ChequePayment::label($rowexpense->payment_mode ?? null),
-                'oncredit' => ChequePayment::isCredit($rowexpense->payment_mode ?? null),
+                'oncredit' => ChequePayment::fromParty($rowexpense),
                 'editorhtml' => $editorhtml,
                 'createdhtml' => $createdhtml,
                 'datesort' => strtotime((string) $rowexpense->date) ?: 0,

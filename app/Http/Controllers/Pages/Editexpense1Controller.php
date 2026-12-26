@@ -33,18 +33,19 @@ class Editexpense1Controller extends PageController
             // the edited row is one line of a cheque: log the change on that cheque
             $chequeId = (int) DB::table('tbl_expense')->where('id', $id)->value('expense_id');
             $before = captureChequeState($chequeId);
-            // a line of a Credit Party cheque keeps no bank (App\Support\ChequePayment)
-            $creditLine = ChequePayment::isCredit(DB::table('tbl_expense')->where('id', $id)->value('payment_mode'));
+            // a line of a cheque paid from a party keeps no bank, one that pays a party no account (App\Support\ChequePayment)
+            $line = DB::table('tbl_expense')->where('id', $id)->first(['expense_account', 'party', 'line_party']);
+            $fromParty = $line !== null && ChequePayment::fromParty($line);
 
             DB::table('tbl_expense')->where('id', $id)->update([
                 'date' => todbdate($request->input('date')),
                 'taxtype' => (int) $request->input('taxtype'),
-                'expense_account' => $creditLine ? 0 : (int) $request->input('expense_account'),
-                'party' => (int) $request->input('party', 0),
+                'expense_account' => $fromParty ? 0 : (int) $request->input('expense_account'),
+                'party' => $fromParty ? (int) $line->party : (int) $request->input('party', 0),
                 'currency' => (int) $request->input('currency'),
                 'exchangerate' => (float) $request->input('exchangerateeditexpense', 0),
                 'memo' => (string) $request->input('memo', ''),
-                'bank_account' => (int) $request->input('bank_account'),
+                'bank_account' => (int) ($line->line_party ?? 0) > 0 ? 0 : (int) $request->input('bank_account'),
                 'subtotal' => (float) $request->input('subtotal', 0),
                 'vat' => (float) $request->input('vat', 0),
                 'total' => (float) $request->input('total', 0),

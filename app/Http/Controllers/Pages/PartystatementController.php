@@ -416,11 +416,11 @@ class PartystatementController extends PageController
             ]);
         }
 
-        // Cheque bought on credit (Credit Party): owed to this party, no bank paid it
-        foreach (ChequePayment::partyCredits($id, $range) as $rowcheque) {
+        // Cheque (From): paid from this party, so owed to it; Cheque (To): a line of the cheque pays it
+        foreach (ChequePayment::partyCheques($id, $range) as $rowcheque) {
             $add([
-                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => 'Cheque (Credit Party)', 'id' => $rowcheque->id, 'reference' => $rowcheque->memo,
-                'currency_credit' => (float) $rowcheque->total,
+                'date' => $rowcheque->date, 'time' => $rowcheque->created_at, 'type' => ChequePayment::partyChequeType($rowcheque), 'id' => $rowcheque->id, 'reference' => $rowcheque->memo,
+                $rowcheque->credit ? 'currency_credit' : 'currency_debit' => (float) $rowcheque->total,
                 'edit' => $editbtn('editexpense', $rowcheque->id),
             ]);
         }

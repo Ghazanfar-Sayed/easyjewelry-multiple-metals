@@ -40,7 +40,9 @@
     <i class="fas fa-file-import"></i> <strong>{{ $receivedPrefill['banner'] }}</strong>
     <div class="small">The header is filled in from the e-invoice; enter the lines as usual. When you save, this document is
       linked to the received e-invoice.
-      @if ($ejrParty === null)
+      @if ($ejrParty === null && ($receivedType ?? null) === 'expense')
+        <b>{{ \App\Support\EInvoiceReceivedForm::CHEQUE_WITHOUT_SUPPLIER }}</b>
+      @elseif ($ejrParty === null)
         <b>Choose the {{ \App\Services\EInvoice\Inbound\InboundMatcher::partyWord($receivedPrefill['kind']) }}</b>
         @if (! empty($receivedPrefill['new_party']))(not in your parties yet: add it from the Received e-invoices page first)@else(not listed in this branch)@endif.
       @endif
@@ -73,8 +75,10 @@
     };
     @if ($ejrParty !== null)
       var party = $('select.party, select#party').first();
-      if (party.find('option[value="{{ $ejrParty }}"]').length) {
-        party.val('{{ $ejrParty }}').trigger('change');
+      var listed = party.find('option[value="{{ $ejrParty }}"]').length > 0;
+      if (listed) { party.val('{{ $ejrParty }}').trigger('change'); }
+      // Enter Cheque does not ask for the party: it carries it in a hidden input
+      if (listed || $('input#party').val() == '{{ $ejrParty }}') {
         // the party's handlers ask the server for its currency / rate / documents: apply ours once they answered
         if ($.active > 0) { $(document).one('ajaxStop', applyAfter); } else { applyAfter(); }
       }

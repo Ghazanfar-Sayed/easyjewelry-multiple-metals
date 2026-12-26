@@ -459,7 +459,7 @@
         <tbody>
                 <tr>
                   <th >Cheque #</th>
-                    <th >Bank</th>
+                    <th >Paid from</th>
                     <th >Memo</th>
                     <th>Amount</th>
 

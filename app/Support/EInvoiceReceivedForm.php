@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Services\EInvoice\Inbound\InboundDocument;
 use Filament\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,6 +16,9 @@ use Illuminate\Support\Facades\DB;
  */
 class EInvoiceReceivedForm
 {
+    /** Enter Cheque does not ask for the party, so there is none to choose when the supplier is not in the list. */
+    public const CHEQUE_WITHOUT_SUPPLIER = 'The supplier is not in the parties of this branch: add it first (Received e-invoices), or the cheque is saved without its name.';
+
     /**
      * The party to put on a form of $branch: the received document's party when it is listed in that branch,
      * else its twin there (a party is one row per branch: same TRN, else same name), else null (the user picks it).
@@ -49,7 +53,7 @@ class EInvoiceReceivedForm
      * The currency and rate of the form: the party's (the forms' own rule — the currency follows the party), with
      * the received document's rate when the party's currency is the document's foreign currency.
      *
-     * @return array{0: ?int, 1: float}  [currency id, exchange rate]
+     * @return array{0: ?int, 1: float} [currency id, exchange rate]
      */
     public static function currencyAndRate(?int $partyId, array $prefill): array
     {
@@ -77,7 +81,7 @@ class EInvoiceReceivedForm
      * After a Classic create form saved $docId: link it to the received document it came from (the einvoice_inbound
      * field), and say so on the redirect when nothing else is said there.
      */
-    public static function classicLinked(\Illuminate\Http\Request $request, string $type, int $docId, RedirectResponse $redirect): RedirectResponse
+    public static function classicLinked(Request $request, string $type, int $docId, RedirectResponse $redirect): RedirectResponse
     {
         $result = EInvoiceReceivedUi::linkAfterSave($request->input(EInvoiceReceivedUi::PARAM), $type, $docId);
         // a message flashed by this save itself (not one left from the request before) wins

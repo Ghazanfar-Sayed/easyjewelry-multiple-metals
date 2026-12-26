@@ -55,10 +55,12 @@ class EditExpense extends EditRecord
     /** The legacy edit page's JavaScript prefill: header values + one table row per tbl_expense line. */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $data['party'] = (int) ($data['party'] ?? 0) > 0 ? (int) $data['party'] : null;
-        // Buy and Pay for every cheque saved before the choice existed; a Credit Party one has no bank
         $data['payment_mode'] = ChequePayment::mode($data['payment_mode'] ?? null);
-        $data['expense_account'] = (int) ($data['expense_account'] ?? 0) > 0 ? (int) $data['expense_account'] : null;
+        // an account or a party (App\Support\ChequePayment); the party of a cheque that an account pays is only named on it
+        $account = (int) ($data['expense_account'] ?? 0);
+        $party = (int) ($data['party'] ?? 0);
+        $data['expense_account'] = ChequePayment::value($account, $party);
+        $data['party'] = $account > 0 && $party > 0 ? $party : null;
         if (str_starts_with((string) ($data['date'] ?? ''), '0000-00-00')) {
             $data['date'] = null;
         }
@@ -71,7 +73,7 @@ class EditExpense extends EditRecord
             ->orderBy('id')
             ->get()
             ->map(fn ($row) => [
-                'bank_account' => (int) $row->bank_account,
+                'bank_account' => ChequePayment::value($row->bank_account, $row->line_party),
                 'memo' => (string) $row->memo,
                 'subtotal' => ExpenseMath::money($row->subtotal),
                 'vat_recoverable' => (int) ($row->vat_recoverable ?? 1) === 1,

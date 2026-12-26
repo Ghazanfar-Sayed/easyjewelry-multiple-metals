@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *   tbl_opening_details → its tbl_opening.creator;
  *   the party's own opening balance → tbl_party.opening_editor;
  *   a party / account opening taken from a shareholder → that party's / account's opening_editor;
- *   tbl_position, tbl_closed_position and tbl_expense (Credit Party cheques) have no creator column → 0.
+ *   tbl_position, tbl_closed_position and tbl_expense (cheques paid from or to a party) have no creator column → 0.
  */
 class PartyBalanceService
 {
@@ -211,9 +211,10 @@ class PartyBalanceService
             'receivefix1' => 'case when type = 1 then coalesce(to_amount, amount) end',
         ], fn ($q) => $q->where('to_party', '<>', 0), creatorColumn: 'creator');
         $collect('tbl_journal', 'to_account', ['journalin' => 'amount'], fn ($q) => $q->where('to_party', 1), creatorColumn: 'creator');
-        // a Credit Party cheque (App\Support\ChequePayment) is owed to its party, like a Fix purchase bill;
-        // tbl_expense has no creator column
-        $collect('tbl_expense', 'party', ['chequecredit' => 'case when payment_mode = '.ChequePayment::CREDIT_PARTY.' then total end']);
+        // a cheque paid from a party (App\Support\ChequePayment) is owed to it, like a Fix purchase bill; a cheque
+        // line that charges a party pays it; tbl_expense has no creator column
+        $collect('tbl_expense', 'party', ['chequecredit' => 'case when '.ChequePayment::fromPartySql().' then total end']);
+        $collect('tbl_expense', 'line_party', ['chequedebit' => 'total'], fn ($q) => $q->where('line_party', '>', 0));
         $collect('tbl_journal', 'from_account', ['journalout' => 'amount'], fn ($q) => $q->where('from_party', 1), creatorColumn: 'creator');
         // Income Debit / Credit (App\Support\IncomeDocument): Debit party raises what the party owes, like a
         // Fix sales invoice; Credit party (income given back) lowers it, like a Fix sales return
@@ -298,7 +299,7 @@ class PartyBalanceService
 
                 // ---- fix (currency) balance ----
                 $fix_balance = $fix
-                    + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('payfix1') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin') + $v('incomedebit'))
+                    + ($v('salesmakingfix') + $v('salesfix') + $v('payfix') + $v('payfix1') + $v('purchasereturnfix') + $v('purchasereturnmakingfix') + $v('fixmetalfix1') + $v('positionfix1') + $v('positionfixsell') + $v('journalin') + $v('incomedebit') + $v('chequedebit'))
                     - ($v('purchasemakingfix') + $v('purchasefix') + $v('receivefix') + $v('receivefix1') + $v('fixmetalfix') + $v('positionfix') + $v('positionfix1sell') + $v('salesreturnfix') + $v('salesreturnmakingfix') + $v('schemebalance') + $v('journalout') + $v('openingfix') + $v('chequecredit') + $v('incomecredit'));
 
                 // ---- unfix gross-weight balance ----
@@ -355,7 +356,7 @@ class PartyBalanceService
      *   - the party's own opening, and a party / account opening taken from it as shareholder: the last
      *     Added / Edited opening audit (tbl_party_opening_audit / tbl_account_opening_audit), else
      *     opening_edit_date (a date) — an opening counts on every date, so $todate does not limit it;
-     *   - positions, closed positions and Credit Party cheques (tbl_expense): their date only (no time
+     *   - positions, closed positions and cheques paid from or to a party (tbl_expense): their date only (no time
      *     column).
      *
      * 'timed' is false when the latest moment is a date without a time (shown as a date alone). A deleted
@@ -421,8 +422,10 @@ class PartyBalanceService
                     ->selectRaw('p.party as pid, max(cast(c.date as datetime)) as at, cast(null as datetime) as tat')
                     ->whereBetween('c.date', $range)->whereIn('p.party', $chunk)->groupBy('p.party'),
                 DB::table('tbl_expense')->selectRaw('party as pid, max(cast(date as datetime)) as at, cast(null as datetime) as tat')
-                    ->where('payment_mode', ChequePayment::CREDIT_PARTY)
+                    ->whereRaw(ChequePayment::fromPartySql())
                     ->whereBetween('date', $range)->whereIn('party', $chunk)->groupBy('party'),
+                DB::table('tbl_expense')->selectRaw('line_party as pid, max(cast(date as datetime)) as at, cast(null as datetime) as tat')
+                    ->whereBetween('date', $range)->whereIn('line_party', $chunk)->groupBy('line_party'),
                 // a Metal Opening credits its "From": its last save, else its date
                 DB::table('tbl_opening as o')->leftJoinSub($audit('tbl_opening_audit', 'opening_id'), 'a', 'a.rid', '=', 'o.id')
                     ->selectRaw('o.from_party as pid, max(cast(coalesce(a.ev, o.date) as datetime)) as at, max(cast(a.ev as datetime)) as tat')

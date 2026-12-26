@@ -36,7 +36,7 @@
 
           <p class="text-muted mb-3">
             Every party's balance (as in <a href="{{ url('/partybalances') }}">Party Balances</a>) split by the user who
-            created each movement. A movement with no creator, and positions and Credit Party cheques (which record none),
+            created each movement. A movement with no creator, and positions and cheques paid from or to a party (which record none),
             are under <b>Unknown / system</b>. Openings count under the user who recorded them.
           </p>
 

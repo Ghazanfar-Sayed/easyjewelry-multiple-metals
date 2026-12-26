@@ -92,31 +92,40 @@ class CreateExpense extends CreateRecord
     public static function normalize(array $data): array
     {
         $data['taxtype'] = (int) ($data['taxtype'] ?? ExpenseMath::TAX);
-        // Buy and Pay keeps its bank; Credit Party has none (App\Support\ChequePayment)
         $data['payment_mode'] = ChequePayment::mode($data['payment_mode'] ?? null);
         $data['chequenumber'] = ChequePayment::number($data['payment_mode'], $data['chequenumber'] ?? '');
         $data['chequedate'] = PostDatedCheque::date($data['payment_mode'], $data['chequedate'] ?? null);
-        [$data['expense_account'], $data['party']] = ChequePayment::accounts($data['payment_mode'], $data['expense_account'] ?? 0, $data['party'] ?? 0);
+        // an account or a party (App\Support\ChequePayment), as are the lines below
+        [$data['expense_account'], $data['party']] = ChequePayment::source($data['expense_account'] ?? null, $data['party'] ?? 0);
         $data['currency'] = (int) ($data['currency'] ?? 0);
         $data['exchangerate'] = ExpenseMath::toFloat($data['exchangerate'] ?? 0);
         $data['memo'] = (string) ($data['memo'] ?? '');
-        $data['lines'] = array_values(array_map(fn ($line) => [
-            'bank_account' => (int) ($line['bank_account'] ?? 0),
-            'memo' => (string) ($line['memo'] ?? ''),
-            'subtotal' => ExpenseMath::toFloat($line['subtotal'] ?? 0),
-            // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
-            'vat_recoverable' => ExpenseVat::flag($line['vat_recoverable'] ?? true),
-        ], (array) ($data['lines'] ?? [])));
+        $vatFreeAccounts = ChequePayment::vatFreeAccounts();
+        $data['lines'] = array_values(array_map(function ($line) use ($vatFreeAccounts) {
+            $vatFree = ExpenseMath::vatFree($line, $vatFreeAccounts);
+            [$account, $party] = ChequePayment::target($line['bank_account'] ?? null);
+
+            return [
+                'bank_account' => $account,
+                'line_party' => $party,
+                'memo' => (string) ($line['memo'] ?? ''),
+                'subtotal' => ExpenseMath::toFloat($line['subtotal'] ?? 0),
+                'vat_free' => $vatFree,
+                // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
+                'vat_recoverable' => $vatFree ? 1 : ExpenseVat::flag($line['vat_recoverable'] ?? true),
+            ];
+        }, (array) ($data['lines'] ?? [])));
 
         [$data['subtotal'], $data['vat'], $data['total']] = ExpenseMath::totals($data['lines'], $data['taxtype']);
 
         return $data;
     }
 
-    /** The form asks for it already; the save checks it again: Buy and Pay needs a bank, Credit Party a party. */
+    /** What the cheque is paid from, what its lines charge and its cheque date, or null when they can be saved. */
     public static function paymentError(array $data): ?string
     {
-        return ChequePayment::error($data['payment_mode'], $data['expense_account'], $data['party'])
+        return ChequePayment::error($data['payment_mode'], $data['expense_account'], $data['party'],
+            array_map(fn (array $line) => [$line['bank_account'], $line['line_party']], $data['lines']))
             ?? PostDatedCheque::error(ChequePayment::isPdc($data['payment_mode']), $data['chequedate'], todbdate($data['date'] ?? null));
     }
 
@@ -161,7 +170,7 @@ class CreateExpense extends CreateRecord
     public static function insertLines(int $expense_id, array $data, string $date, float $vat_rate): void
     {
         foreach ($data['lines'] as $line) {
-            [$subtotal, $vat, $total] = ExpenseMath::line($line['subtotal'], $data['taxtype'], $vat_rate);
+            [$subtotal, $vat, $total] = ExpenseMath::line($line['subtotal'], $data['taxtype'], $vat_rate, $line['vat_free']);
 
             DB::table('tbl_expense')->insert([
                 'expense_id' => $expense_id,
@@ -175,6 +184,7 @@ class CreateExpense extends CreateRecord
                 'currency' => $data['currency'],
                 'exchangerate' => $data['exchangerate'],
                 'bank_account' => $line['bank_account'],
+                'line_party' => $line['line_party'],
                 'subtotal' => $subtotal,
                 'vat' => $vat,
                 'total' => $total,

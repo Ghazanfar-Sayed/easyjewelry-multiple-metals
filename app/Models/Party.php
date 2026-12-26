@@ -405,6 +405,12 @@ class Party extends Model
             }
         }
 
+        // a cheque line pays the party; the branch is the cheque's
+        if (DB::table('tbl_expense')->join('tbl_expense_main', 'tbl_expense_main.id', '=', 'tbl_expense.expense_id')
+            ->where('tbl_expense.line_party', $id)->where('tbl_expense_main.branch', $branch)->exists()) {
+            return true;
+        }
+
         return DB::table('tbl_scheme_details')
             ->join('tbl_scheme', 'tbl_scheme.id', '=', 'tbl_scheme_details.scheme_id')
             ->where('tbl_scheme_details.party', $id)

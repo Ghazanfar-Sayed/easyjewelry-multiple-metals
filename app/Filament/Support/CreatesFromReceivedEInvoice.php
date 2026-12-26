@@ -2,6 +2,7 @@
 
 namespace App\Filament\Support;
 
+use App\Services\EInvoice\Inbound\InboundMatcher;
 use App\Support\EInvoiceReceivedForm;
 use App\Support\EInvoiceReceivedUi;
 use Illuminate\Contracts\Support\Htmlable;
@@ -107,8 +108,10 @@ trait CreatesFromReceivedEInvoice
             '<span class="ej-einvoice-received-banner" style="display:inline-flex;gap:.5rem;align-items:center;flex-wrap:wrap">'
             .'<x-filament::badge color="info" icon="heroicon-o-arrow-down-tray">{{ $banner }}</x-filament::badge>'
             .'<span style="font-size:.85em">The header is filled in from the e-invoice; enter the lines as usual. Saving links it to the received e-invoice.'
-            .'@unless ($known) <b>Choose the {{ $word }}.</b>@endunless</span></span>',
-            ['banner' => $prefill['banner'], 'known' => $known, 'word' => \App\Services\EInvoice\Inbound\InboundMatcher::partyWord($prefill['kind'])],
+            .'@unless ($known) <b>{{ $missing }}</b>@endunless</span></span>',
+            ['banner' => $prefill['banner'], 'known' => $known, 'missing' => static::receivedEInvoiceType() === 'expense'
+                ? EInvoiceReceivedForm::CHEQUE_WITHOUT_SUPPLIER
+                : 'Choose the '.InboundMatcher::partyWord($prefill['kind']).'.'],
         ));
     }
 

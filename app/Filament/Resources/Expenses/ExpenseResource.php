@@ -12,12 +12,14 @@ use App\Filament\Resources\Support\HasPermissions;
 use App\Models\Account;
 use App\Models\ExpenseMain;
 use App\Support\AccountCodes;
+use App\Support\ChequePayment;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
 
@@ -130,7 +132,8 @@ class ExpenseResource extends Resource
 
     /**
      * fetchselectaccount($branch, $type, 0, $currency) as [id => "Type > [Sub > ]Name (balance ABB)"].
-     * $type 1 = bank-like accounts (type not in 2,3,4), 2 = expense / income accounts (type in 2,3,4).
+     * $type 1 = bank-like accounts (type not in 2,3,4), 2 = expense / income accounts (type in 2,3,4),
+     * Account::MONEY_LIST = Bank and Cash only.
      * Null / 0 branch or currency = no filter (legacy sentinel). Cached per request: the
      * balances are expensive and Livewire re-evaluates option closures on every render.
      */
@@ -140,23 +143,72 @@ class ExpenseResource extends Resource
         $key = ((string) $branch).'|'.$type.'|'.((string) $currency);
 
         if (! isset($cache[$key])) {
-            $query = DB::table('tbl_account');
-            if ($type == 1) {
-                $query->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]);
-            } else {
-                $query->whereIn('type', [2, 3, 4]);
-            }
-            Legacy::scope($query, 'currency', $currency);
-            Legacy::scope($query, 'branch', $branch);
-
             $out = [];
-            foreach ($query->get() as $row) {
+            foreach (self::accountQuery($branch, $type, $currency)->get() as $row) {
                 $out[$row->id] = self::accountLabel($row);
             }
             $cache[$key] = $out;
         }
 
         return $cache[$key];
+    }
+
+    /** The accounts accountOptions() lists. */
+    protected static function accountQuery(int|string|null $branch, int $type, int|string|null $currency = 0): Builder
+    {
+        $query = DB::table('tbl_account');
+        match ($type) {
+            1 => $query->whereNotIn('type', [2, 3, 4, Account::SHAREHOLDERS]),
+            Account::MONEY_LIST => $query->whereIn('type', Account::MONEY_TYPES),
+            default => $query->whereIn('type', [2, 3, 4]),
+        };
+        Legacy::scope($query, 'currency', $currency);
+        Legacy::scope($query, 'branch', $branch);
+
+        return $query;
+    }
+
+    /**
+     * Accounts and parties in one select (a cheque's Paid from, and its lines), values as in the journals: an account id
+     * or "P-<party id>". The accounts of the given accountOptions() types, then the parties: with a search the matching
+     * ones, without one the first of them, so the open list shows that a party can be chosen too.
+     *
+     * @param  list<int>  $types
+     */
+    public static function sideOptions(array $types, int|string|null $branch, int|string|null $currency, string $search = ''): array
+    {
+        $out = [];
+        foreach ($types as $type) {
+            $out += self::accountOptions($branch, $type, $currency);
+        }
+        $search = trim($search);
+        if ($search !== '') {
+            $out = array_filter($out, fn (string $label) => stripos($label, $search) !== false);
+        }
+
+        // once per request: every line of the cheque asks for the same list on every render
+        return $out + once(fn () => self::partySearch($search, $branch, $currency, prefixed: true));
+    }
+
+    /** The label of a sideOptions() value; null when it is not one, so the select refuses it. */
+    public static function sideLabel(mixed $value, array $types, int|string|null $branch, int|string|null $currency): ?string
+    {
+        if (($party = ChequePayment::partyOf($value)) > 0) {
+            $query = DB::table('tbl_party')->where('id', $party);
+            Legacy::scope($query, 'currency', $currency);
+            Legacy::scope($query, 'branch', $branch);
+
+            return ($row = $query->first()) !== null ? self::partyLabel($row, prefixed: true) : null;
+        }
+
+        foreach ($types as $type) {
+            $row = self::accountQuery($branch, $type, $currency)->where('id', (int) $value)->first();
+            if ($row !== null) {
+                return self::accountLabel($row);
+            }
+        }
+
+        return null;
     }
 
     /** One legacy account <option> text. */

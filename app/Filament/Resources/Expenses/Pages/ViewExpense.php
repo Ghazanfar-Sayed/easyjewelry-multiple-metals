@@ -32,7 +32,7 @@ use Illuminate\Support\HtmlString;
 /**
  * Read-only "View Cheque" (legacy viewexpense.php, ViewexpenseController).
  *
- * Figures of the legacy card: cheque number, taxation (Tax / Tax-Free), date, currency, bank, party,
+ * Figures of the legacy card: cheque number, taxation (Tax / Tax-Free), date, currency, paid from (an account or a party),
  * memo, the tbl_expense line table (Account / Memo / Amount) and the stored subtotal, VAT and total.
  * The legacy page never set a branch, so there is no branch check (as in the classic port).
  */
@@ -87,6 +87,14 @@ class ViewExpense extends ViewRecord
         ];
     }
 
+    /** An account with its path, or a party (App\Support\ChequePayment). */
+    public static function side(mixed $account, mixed $party): HtmlString
+    {
+        return new HtmlString((int) $account <= 0 && (int) $party > 0
+            ? '<b>Party > </b>'.e(trim((string) fetchpartyname((int) $party)))
+            : LegacyList::accountPath($account, withCurrency: true, withBranch: true));
+    }
+
     /** tbl_expense lines of this cheque (legacy table: Account / Memo / Amount). */
     public function lines(): array
     {
@@ -97,7 +105,7 @@ class ViewExpense extends ViewRecord
             ->orderBy('id')
             ->get()
             ->map(fn ($row) => [
-                'account' => new HtmlString(LegacyList::accountPath($row->bank_account, withCurrency: true, withBranch: true)),
+                'account' => self::side($row->bank_account, $row->line_party),
                 'memo' => (string) $row->memo,
                 'amount' => DocumentViewActions::money($row->subtotal, $record->currency),
             ])
@@ -126,7 +134,7 @@ class ViewExpense extends ViewRecord
 
                         TextEntry::make('payment_mode')->label('Payment terms')->badge()
                             ->formatStateUsing(fn ($state) => ChequePayment::label($state))
-                            ->color(fn ($state) => ChequePayment::isCredit($state) ? 'info' : 'success'),
+                            ->color(fn (ExpenseMain $record) => ChequePayment::fromParty($record) ? 'info' : 'success'),
 
                         TextEntry::make('chequenumber')->label('Cheque number')->placeholder('-')
                             ->visible(fn (ExpenseMain $record) => ChequePayment::isCheque($record->payment_mode)),
@@ -136,13 +144,14 @@ class ViewExpense extends ViewRecord
                             ->state(fn (ExpenseMain $record) => $record->chequedate ? DocumentViewActions::date($record->chequedate) : null)
                             ->helperText(fn (ExpenseMain $record) => PostDatedCheque::isExpense($record) ? 'Post dated: the bank goes down on this date' : null),
 
-                        // a Credit Party cheque has no bank: it is owed to the party
-                        TextEntry::make('expense_account')->label('Bank')->html()->columnSpan(2)
-                            ->visible(fn (ExpenseMain $record) => ! ChequePayment::isCredit($record->payment_mode))
-                            ->state(fn (ExpenseMain $record) => new HtmlString(LegacyList::accountPath($record->expense_account, withCurrency: true, withBranch: true))),
+                        TextEntry::make('expense_account')->label('Paid from')->html()->columnSpan(2)
+                            ->state(fn (ExpenseMain $record) => self::side($record->expense_account, $record->party))
+                            ->helperText(fn (ExpenseMain $record) => ChequePayment::fromParty($record) ? 'The party is credited with the total' : null),
 
-                        TextEntry::make('party')->label('Party')->placeholder('-')
-                            ->state(fn (ExpenseMain $record) => (int) ($record->party ?? 0) !== 0 ? fetchpartyname($record->party) : null),
+                        // only named on it: an account pays
+                        TextEntry::make('party')->label('Party on this cheque')
+                            ->visible(fn (ExpenseMain $record) => (int) $record->party > 0 && ! ChequePayment::fromParty($record))
+                            ->state(fn (ExpenseMain $record) => fetchpartyname($record->party)),
 
                         TextEntry::make('memo')->label('Memo')->placeholder('-')->columnSpan(2),
                     ]),
@@ -154,7 +163,7 @@ class ViewExpense extends ViewRecord
                             ->state(fn () => $this->lines())
                             ->placeholder('No accounts.')
                             ->table([
-                                TableColumn::make('Account')->width('60%'),
+                                TableColumn::make('Account / party')->width('60%'),
                                 TableColumn::make('Memo')->width('20%'),
                                 TableColumn::make('Amount')->alignment(Alignment::End),
                             ])

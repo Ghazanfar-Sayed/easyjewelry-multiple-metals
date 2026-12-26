@@ -100,7 +100,7 @@ class AccountstatementController extends PageController
             $rowexpensemain = DB::table('tbl_expense_main')->where('id', $rowexpense->expense_id)->first();
             $add([
                 'date' => $postdated ? $rowexpense->chequedate : $rowexpense->date, 'time' => $rowexpensemain->created_at ?? null, 'type' => 'Cheque (From)'.($postdated ? PostDatedCheque::statementNote($rowexpense->date) : ''), 'id' => $rowexpense->id, 'memo' => $rowexpense->memo,
-                'name' => AccountStatement::counterparty($rowexpense->party, $rowexpense->bank_account),
+                'name' => AccountStatement::counterparty($rowexpense->line_party ?: $rowexpense->party, $rowexpense->bank_account),
                 'currency_debit' => (float) $rowexpense->total,
                 'edit' => $editbtn('editexpense', $rowexpensemain->id ?? ''),
             ]);

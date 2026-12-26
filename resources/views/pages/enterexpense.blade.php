@@ -125,37 +125,7 @@
 
 
 
-          <div class="col-md-4 cheque-bank">
-            <label>Bank</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> @include('partials.add-account-button', ['accountType' => 1])
-                <div class="input-group" >
-                  <select  class="form-control expense_account" name="expense_account" id="expense_account" autocomplete="off"   required><option value="" disabled selected>Select Bank</option>{!! fetchselectaccount($branch,1,0,$currency) !!}</select>
-                  <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                  </div>
-
-          </div>
-                @include('partials.add-account-hint')
-            </div>
-
-
-
-
-
-            <div class="col-md-4">
-            <label>Party</label>   <i class="fas fa-chevron-circle-right" style="color:red"></i> <small class="text-danger cheque-party-required" style="display:none">credited with the total</small>
-                <div class="input-group" >
-                  <select  class="form-control party" name="party" id="party" autocomplete="off"  ><option value="" disabled selected>Select Party</option>{!! fetchselectparty($branch,0,$currency,0,0) !!}</select>
-                  <div class="input-group-append">
-                    <span class="input-group-text"><i class="fas fa-user" style="color:black"></i></span>
-                  </div>
-
-          </div>
-            </div>
-
-
-
-
-
+          @include('partials.cheque-paid-from', ['partyname' => $receivedParty])
 
 <div style="display:none">
 
@@ -204,7 +174,7 @@
         <br>
         <table id="table" class="table table-bordered">
           <thead>
-            <th width="60%">Account</th>
+            <th width="60%">Account / party</th>
             <th width="20%">Memo</th>
             <th>Amount</th>
             <th title="Untick when the VAT of the line cannot be recovered (e.g. entertainment): it is then a cost, not input VAT">VAT recoverable</th>
@@ -335,8 +305,6 @@ if(branch == 0){
 
   $(".expense_account,.bank_account").selectize();
 
-  $(".party").selectize();
-
 @include('partials.cheque-payment-js')
 
 
@@ -409,6 +377,8 @@ if(branch == 0){
     });
 
 
+  // the accounts and parties of a new line
+  var lineOptions = {{ \Illuminate\Support\Js::from(\App\Support\ChequePayment::lineOptions($branch, $currency)) }};
 var count = 0;
    $(document).on('click','.btnadd', function(){
             count ++;
@@ -417,7 +387,7 @@ var count = 0;
             html+='<tbody>';
 
             html+='<tr>';
-            html+='<td><select class="form-control pto pto'+count+'" id="'+count+'" name="bank_account[]"   style="width:100%" required><option value="" disabled selected>Select Account</option>{!! fetchselectaccount($branch,2,0,$currency) !!}</select><div style="overflow:hidden">{!! $addAccountButton !!}</div>{!! $addAccountHint !!}</td>';
+            html+='<td><select class="form-control pto pto'+count+'" id="'+count+'" name="bank_account[]"   style="width:100%" required><option value="" disabled selected>Select account or party</option>'+lineOptions+'</select><div style="overflow:hidden">{!! $addAccountButton !!}</div>{!! $addAccountHint !!}</td>';
             html+='<td><input type="text"  class="form-control  memoi memoi'+count+'" name="memoi[]" autocomplete="off" placeholder="Memo"></td>';
 
             html+='<td><input type="text"  class="form-control amount autonumericrowamount'+count+'" name="amount[]" autocomplete="off" placeholder="Amount"></td>';
@@ -439,58 +409,6 @@ var count = 0;
 
 
   });
-
-      $(document).on('change keyup ','.amount', function(){
-
-        totalamount = 0;
-
-        $('.amount').each(function(i) {
-          var value = $(this).val().replace(/,/g,'')
-          totalamount = totalamount + Number(value);
-        });
-
-        var vat_rate = {{ (float) $vat_rate }};
-
-            if($('#taxtype').val() == 2){
-                  vat_rate = 0;
-            }
-
-
-            var subtotal = totalamount;
-            var vat = totalamount * (vat_rate/100);
-            var total =  totalamount * ( 1 + Number(vat_rate/100));
-
-
-            AutoNumeric.getAutoNumericElement('.subtotal').set(subtotal);
-            AutoNumeric.getAutoNumericElement('.vat').set(vat);
-            AutoNumeric.getAutoNumericElement('.total').set(total);
-
-
-      })
-
-      $(document).on('change keyup','#taxtype', function(){
-
-            var vat_rate = {{ (float) $vat_rate }};
-            if($('#taxtype').val() == 2){
-                  vat_rate = 0;
-            }
-
-            var vat = $(".subtotal").val().replace(/,/g,'') * (vat_rate/100);
-            var total =  $(".subtotal").val().replace(/,/g,'') * ( 1 + Number(vat_rate/100));
-
-            AutoNumeric.getAutoNumericElement('.vat').set(vat);
-            AutoNumeric.getAutoNumericElement('.total').set(total);
-
-
-
-          });
-
-
-          $(document).on('click','.btnremove', function(){
-
-          $(this).closest('tbody').remove();
-
-          })
 
 });
 

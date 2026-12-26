@@ -30,6 +30,9 @@ class Account extends Model
     /** The accounts that hold money: whatever adds up or lists the bank accounts takes cash with them. */
     public const MONEY_TYPES = [self::BANK, self::CASH];
 
+    /** The $type of fetchselectaccount() that lists MONEY_TYPES (1: every bank-like account, 2: expense and income). */
+    public const MONEY_LIST = 3;
+
     /** SQL order of the account types in a list: their codes, Cash right after Bank (typeOrder() in PHP). */
     public const TYPE_ORDER_SQL = 'if(type = '.self::CASH.', '.self::BANK.'.5, type)';
 

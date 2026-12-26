@@ -41,7 +41,7 @@ class EnterexpenseController extends PageController
         $rowexpenseid = DB::select("SHOW TABLE STATUS LIKE 'tbl_expense_main'")[0] ?? null;
         $nextexpenseid = $rowexpenseid->Auto_increment ?? '';
 
-        return view('pages.enterexpense', compact('branch', 'currency', 'nextexpenseid', 'receivedPrefill') + ['pagebranch' => $branch]);
+        return view('pages.enterexpense', compact('branch', 'currency', 'nextexpenseid', 'receivedPrefill', 'receivedParty') + ['pagebranch' => $branch]);
     }
 
     public function store(Request $request)
@@ -51,14 +51,15 @@ class EnterexpenseController extends PageController
             $created_at = date('Y-m-d', strtotime(str_replace('/', '-', date('d/m/Y')))).' '.date('H:i:s');
             $date = todbdate($request->input('date'));
 
-            // Buy and Pay (from the bank) or Credit Party (owed to the party): App\Support\ChequePayment
+            // paid from an account or a party, and so is every line charged to one: App\Support\ChequePayment
             $mode = ChequePayment::mode($request->input('payment_mode'));
-            if (($error = ChequePayment::error($mode, $request->input('expense_account'), $request->input('party'))) !== null) {
+            [$bank, $party] = ChequePayment::source($request->input('expense_account'), $request->input('party'));
+            $targets = array_map(ChequePayment::target(...), array_values((array) $request->input('bank_account', [])));
+            if (($error = ChequePayment::error($mode, $bank, $party, $targets)) !== null) {
                 FormOnce::release();
 
                 return swal_redirect('Please try again !', $error)->withInput();
             }
-            [$bank, $party] = ChequePayment::accounts($mode, $request->input('expense_account'), $request->input('party'));
 
             $chequedate = PostDatedCheque::date($mode, $request->input('chequedate'));
             if (($error = PostDatedCheque::error(ChequePayment::isPdc($mode), $chequedate, $date)) !== null) {
@@ -75,7 +76,7 @@ class EnterexpenseController extends PageController
                 return swal_redirect('Cheque number already used', $warning, 'warning')->withInput();
             }
 
-            $expense_id = DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party, $chequedate) {
+            $expense_id = DB::transaction(function () use ($request, $vat_rate, $created_at, $date, $mode, $bank, $party, $targets, $chequedate) {
                 $expense_id = DB::table('tbl_expense_main')->insertGetId([
                     'date' => $date,
                     'taxtype' => (int) $request->input('taxtype'),
@@ -95,13 +96,15 @@ class EnterexpenseController extends PageController
                     'branch' => (int) $request->input('enterexpensebranch', 0),
                 ]);
 
-                $bank_accounts = (array) $request->input('bank_account', []);
+                $vatFreeAccounts = ChequePayment::vatFreeAccounts();
                 $memos = (array) $request->input('memoi', []);
                 $amounts = (array) $request->input('amount', []);
 
-                for ($i = 0; $i < count($bank_accounts); $i++) {
+                foreach ($targets as $i => [$account, $lineParty]) {
+                    // money moved to a bank, to cash or to a party carries no VAT
+                    $vatFree = $lineParty > 0 || ChequePayment::vatFree($account, $vatFreeAccounts);
                     $subtotal = (float) ($amounts[$i] ?? 0);
-                    if ((int) $request->input('taxtype') == 1) {
+                    if ((int) $request->input('taxtype') == 1 && ! $vatFree) {
                         $vat = $subtotal * ($vat_rate / 100);
                         $total = $subtotal + ($subtotal * ($vat_rate / 100));
                     } else {
@@ -120,12 +123,13 @@ class EnterexpenseController extends PageController
                         'party' => $party,
                         'currency' => (int) $request->input('currency'),
                         'exchangerate' => (float) $request->input('exchangerateenterexpense', 0),
-                        'bank_account' => (int) $bank_accounts[$i],
+                        'bank_account' => $account,
+                        'line_party' => $lineParty,
                         'subtotal' => $subtotal,
                         'vat' => $vat,
                         'total' => $total,
                         // FTA plan R1.2: "VAT not recoverable" (a cost, not input VAT)
-                        'vat_recoverable' => ExpenseVat::fromRequest($request, $i),
+                        'vat_recoverable' => $vatFree ? 1 : ExpenseVat::fromRequest($request, $i),
                     ]);
                 }
 

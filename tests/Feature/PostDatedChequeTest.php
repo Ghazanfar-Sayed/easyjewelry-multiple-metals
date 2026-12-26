@@ -305,10 +305,10 @@ class PostDatedChequeTest extends TestCase
         $row = $rows['cheque-'.$id];
         $this->assertSame(['In 7 days', date('d/M/Y'), '000777'], [$row['due'], $row['entry_date'], $row['cheque']]);
 
-        // the bank of a currency transaction, both banks of a transfer, none on a cheque on credit
+        // the bank of a currency transaction, both banks of a transfer, none on a cheque paid from a party
         $paid = $this->payment(['type' => 1, 'amount' => 400]);
         $transfer = $this->row('tbl_bank_transfer', ['date' => $this->due, 'from_bank_account' => $this->bank, 'to_bank_account' => $this->account('PDC Cash', 1), 'amount' => 5, 'to_amount' => 5, 'branch' => $this->branch]);
-        $credit = $this->postClassic(['payment_mode' => ChequePayment::CREDIT_PARTY, 'date' => date('d/m/Y', strtotime($this->due))]);
+        $credit = $this->postClassic(['payment_mode' => ChequePayment::BANK_WIRE, 'expense_account' => 'P-'.$this->supplier, 'date' => date('d/m/Y', strtotime($this->due))]);
         $rows = $listed([]);
         $this->assertSame(['PDC Bank', 'PDC Bank → PDC Cash', ''], [$rows['currency_txn-'.$paid]['bank'], $rows['bank_transfer-'.$transfer]['bank'], $rows['cheque-'.$credit]['bank']]);
 

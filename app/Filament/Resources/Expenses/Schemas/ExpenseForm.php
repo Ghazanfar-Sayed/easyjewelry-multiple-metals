@@ -2,11 +2,14 @@
 
 namespace App\Filament\Resources\Expenses\Schemas;
 
+use App\Filament\Resources\Accounts\AccountResource;
 use App\Filament\Resources\Accounts\Support\AddAccountOption;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Support\ExpenseMath;
+use App\Models\Account;
 use App\Models\ExpenseMain;
 use App\Support\ChequePayment;
+use App\Support\EInvoiceReceivedForm;
 use App\Support\Legacy;
 use App\Support\PostDatedCheque;
 use Filament\Forms\Components\Checkbox;
@@ -17,29 +20,38 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Enter / Edit Cheque form (legacy enterexpense.php / editexpense.php), top to bottom:
- * taxation + cheque # + date + branch, currency / payment / bank / party (+ hidden exchange rate),
+ * taxation + cheque # + date + branch, currency / payment terms / paid from (+ hidden exchange rate),
  * memo, the account lines table and the subtotal / VAT / total block.
  *
  * Legacy rules reproduced:
  *  - accounts and parties are filtered by the chosen branch and currency (create); the edit
  *    page never defined $branch, so it offers the accounts of every branch;
- *  - changing the currency reloaded the page: bank, party and lines are reset and the hidden
+ *  - changing the currency reloaded the page: paid from and the lines are reset and the hidden
  *    exchange rate takes the currency's exchange_rate (ajaxedit type 2);
  *  - currency is read-only on edit (value still submitted);
- *  - Payment (App\Support\ChequePayment): Buy and Pay asks the Bank; Credit Party hides it (not
- *    saved, so no bank) and asks the Party, which is credited with the total;
+ *  - Paid from and every line are an account or a party (App\Support\ChequePayment): a party is
+ *    credited with the total, or debited with its line. The form does not ask for a party besides;
+ *    a cheque that has one named on it (a received e-invoice's supplier) shows and keeps it;
  *  - totals = ExpenseMath (the inline JavaScript), recomputed on the server before saving.
  */
 class ExpenseForm
 {
+    /** The accounts of Paid from: every bank-like one (ExpenseResource::accountOptions() types). */
+    private const SOURCE = [1];
+
+    /** The accounts of a line: expense and income, bank and cash. */
+    private const TARGET = [2, Account::MONEY_LIST];
+
     public static function configure(Schema $schema): Schema
     {
         $step = 1 / (10 ** (int) cfg('amount_accuracy'));
@@ -78,9 +90,9 @@ class ExpenseForm
                             // A branch user only ever posts to their own branch (legacy validatepermission()).
                             ->disabled(fn () => Legacy::branch() !== 0)
                             ->dehydrated()
-                            ->afterStateUpdated(function (Set $set) {
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, Page $livewire) {
                                 $set('expense_account', null);
-                                $set('party', null);
+                                $set('party', self::receivedParty($livewire, $state, $get('currency')));
                             })
                             ->visibleOn('create'),
 
@@ -102,46 +114,44 @@ class ExpenseForm
                             // Read-only on the legacy edit page (value still submitted).
                             ->disabled(fn (string $operation): bool => $operation === 'edit')
                             ->dehydrated()
-                            ->afterStateUpdated(function ($state, Set $set) {
+                            ->afterStateUpdated(function ($state, Get $get, Set $set, Page $livewire) {
                                 // Legacy reloaded the page with ?currency=: everything below starts over.
                                 $set('exchangerate', ExpenseResource::exchangeRate($state));
                                 $set('expense_account', null);
-                                $set('party', null);
+                                $set('party', self::receivedParty($livewire, $get('branch'), $state));
                                 $set('lines', []);
                                 $set('subtotal', ExpenseMath::money(0));
                                 $set('vat', ExpenseMath::money(0));
                                 $set('total', ExpenseMath::money(0));
                             }),
 
-                        // Credit: no bank, owed to the Party. Every other term: paid now from the Bank.
+                        // only how it was paid: what is posted follows from Paid from and the lines
                         Select::make('payment_mode')
                             ->label('Payment terms')
                             ->options(fn (?ExpenseMain $record) => ChequePayment::options($record?->payment_mode))
                             ->default(ChequePayment::BUY_AND_PAY)
                             ->selectablePlaceholder(false)
                             ->required()
+                            ->live(),
+
+                        AddAccountOption::on(self::side(Select::make('expense_account'), self::SOURCE)
+                            ->label('Paid from')
+                            ->required()
                             ->live()
-                            ->afterStateUpdated(function ($state, Set $set) {
-                                if (ChequePayment::isCredit($state)) {
-                                    $set('expense_account', null);
-                                }
+                            ->columnSpan(2), 1)
+                            ->helperText(fn (Get $get): ?string => match (true) {
+                                ChequePayment::partyOf($get('expense_account')) > 0 => 'The party is credited with the total; settle it later with a currency transaction (Pay).',
+                                AccountResource::permits('create') => AddAccountOption::HINT,
+                                default => null,
                             }),
 
-                        AddAccountOption::on(Select::make('expense_account')
-                            ->label('Bank')
-                            ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation), 1, $get('currency')))
-                            ->searchable()
-                            ->visible(fn (Get $get) => ! ChequePayment::isCredit($get('payment_mode')))
-                            ->required(), 1, hint: true),
+                        // the party named on a cheque that an account pays: kept, not asked for
+                        Hidden::make('party'),
 
-                        Select::make('party')
-                            ->label('Party')
-                            ->required(fn (Get $get) => ChequePayment::isCredit($get('payment_mode')))
-                            ->helperText(fn (Get $get) => ChequePayment::isCredit($get('payment_mode')) ? 'Credited with the total; settle it later with a currency transaction (Pay).' : null)
-                            ->columnSpan(fn (Get $get) => ChequePayment::isCredit($get('payment_mode')) ? 2 : 1)
-                            ->searchable()
-                            ->getSearchResultsUsing(fn (string $search, Get $get, string $operation) => ExpenseResource::partySearch($search, self::optionBranch($get, $operation), $get('currency')))
-                            ->getOptionLabelUsing(fn ($value) => ExpenseResource::partyLabel($value)),
+                        Placeholder::make('party_name')
+                            ->label('Party on this cheque')
+                            ->content(fn (Get $get) => (string) fetchpartyname($get('party')))
+                            ->visible(fn (Get $get) => (int) $get('party') > 0 && ChequePayment::partyOf($get('expense_account')) === 0),
 
                         // display:none in the legacy page, still posted.
                         Hidden::make('exchangerate')
@@ -164,7 +174,7 @@ class ExpenseForm
                             ->after('date')
                             ->validationMessages(['after' => PostDatedCheque::DATE_ERROR])
                             ->visible(fn (Get $get) => ChequePayment::isPdc($get('payment_mode')))
-                            ->helperText('Post dated: the bank goes down on this date.'),
+                            ->helperText(fn (Get $get) => ChequePayment::partyOf($get('expense_account')) > 0 ? null : 'Post dated: the bank goes down on this date.'),
 
                         TextInput::make('memo')
                             ->label('Memo')
@@ -175,7 +185,7 @@ class ExpenseForm
                 Repeater::make('lines')
                     ->label('Accounts')
                     ->table([
-                        TableColumn::make('Account')->markAsRequired(),
+                        TableColumn::make('Account / party')->markAsRequired(),
                         TableColumn::make('Memo'),
                         TableColumn::make('Amount')->markAsRequired(),
                         TableColumn::make('VAT'),
@@ -184,11 +194,11 @@ class ExpenseForm
                         TableColumn::make('VAT recoverable'),
                     ])
                     ->schema([
-                        AddAccountOption::on(Select::make('bank_account')
-                            ->label('Account')
-                            ->options(fn (Get $get, string $operation) => ExpenseResource::accountOptions(self::optionBranch($get, $operation, '../../'), 2, $get('../../currency')))
-                            ->searchable()
-                            ->required(), 2, hint: true, root: '../../'),
+                        AddAccountOption::on(self::side(Select::make('bank_account'), self::TARGET, '../../')
+                            ->label('Account / party')
+                            ->required()
+                            ->live()
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::recalc($get, $set, '../../')), 2, hint: true, root: '../../'),
 
                         TextInput::make('memo')
                             ->label('Memo')
@@ -204,18 +214,24 @@ class ExpenseForm
 
                         Placeholder::make('vat')
                             ->label('VAT')
-                            ->content(fn (Get $get) => ExpenseMath::money(ExpenseMath::line($get('subtotal'), $get('../../taxtype'))[1])),
+                            ->content(fn (Get $get) => ExpenseMath::money(self::line($get)[1])),
 
                         Placeholder::make('total')
                             ->label('Total')
-                            ->content(fn (Get $get) => ExpenseMath::money(ExpenseMath::line($get('subtotal'), $get('../../taxtype'))[2])),
+                            ->content(fn (Get $get) => ExpenseMath::money(self::line($get)[2])),
 
                         // FTA plan R1.2: untick when the VAT cannot be recovered (entertainment, blocked
                         // under the UAE rules): it is then a cost, not input VAT (App\Support\ExpenseVat)
                         Checkbox::make('vat_recoverable')
                             ->label('VAT recoverable')
                             ->default(true)
-                            ->helperText(fn (Get $get) => $get('vat_recoverable') === false ? 'Not recoverable: a cost' : null)
+                            // nothing to recover on money moved to a bank, to cash or to a party
+                            ->disabled(fn (Get $get) => self::vatFree($get))
+                            ->helperText(fn (Get $get) => match (true) {
+                                self::vatFree($get) => 'No VAT',
+                                $get('vat_recoverable') === false => 'Not recoverable: a cost',
+                                default => null,
+                            })
                             ->live(),
                     ])
                     ->addActionLabel('Add account')
@@ -266,6 +282,42 @@ class ExpenseForm
         $branch = $get($root.'branch');
 
         return $branch ? (int) $branch : null;
+    }
+
+    /**
+     * A select of accounts and parties (Paid from, a line): values as in the journals, an account id or "P-<party id>".
+     *
+     * @param  list<int>  $types  the accounts it lists (ExpenseResource::accountOptions() types)
+     */
+    private static function side(Select $select, array $types, string $root = ''): Select
+    {
+        return $select
+            ->placeholder('Choose an account or a party')
+            ->searchable()
+            ->options(fn (Get $get, string $operation) => ExpenseResource::sideOptions($types, self::optionBranch($get, $operation, $root), $get($root.'currency')))
+            ->getSearchResultsUsing(fn (string $search, Get $get, string $operation) => ExpenseResource::sideOptions($types, self::optionBranch($get, $operation, $root), $get($root.'currency'), $search))
+            ->getOptionLabelUsing(fn ($value, Get $get, string $operation) => ExpenseResource::sideLabel($value, $types, self::optionBranch($get, $operation, $root), $get($root.'currency')));
+    }
+
+    /** The supplier of the received e-invoice the cheque is entered from, in this branch and currency; null without one. */
+    private static function receivedParty(Page $livewire, mixed $branch, mixed $currency): ?int
+    {
+        $prefill = method_exists($livewire, 'receivedEInvoicePrefill') ? $livewire->receivedEInvoicePrefill() : null;
+        $party = EInvoiceReceivedForm::partyForBranch($prefill['party_id'] ?? null, $branch);
+
+        return $party !== null && DB::table('tbl_party')->where('id', $party)->where('currency', (int) $currency)->exists() ? $party : null;
+    }
+
+    /** Whether the line in the repeater carries no VAT. */
+    private static function vatFree(Get $get): bool
+    {
+        return ExpenseMath::vatFree(['bank_account' => $get('bank_account')]);
+    }
+
+    /** @return array{0: float, 1: float, 2: float} subtotal, VAT and total of the line in the repeater */
+    private static function line(Get $get): array
+    {
+        return ExpenseMath::line($get('subtotal'), $get('../../taxtype'), vatFree: self::vatFree($get));
     }
 
     /** The legacy `.amount change/keyup` + `#taxtype change` handlers: refill subtotal / VAT / total. */

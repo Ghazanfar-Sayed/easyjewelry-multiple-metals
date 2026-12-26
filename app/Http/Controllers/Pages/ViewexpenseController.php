@@ -17,9 +17,12 @@ class ViewexpenseController extends PageController
 
         $expensedetails = DB::table('tbl_expense')->where('expense_id', $id)->get();
 
+        // the party named on a cheque that an account pays (App\Support\ChequePayment)
+        $namedParty = (int) ($roweditexpense->expense_account ?? 0) > 0 ? (int) $roweditexpense->party : 0;
+
         // Legacy never defined $branch on this page (all branches).
         $branch = null;
 
-        return view('pages.viewexpense', compact('id', 'roweditexpense', 'currency', 'expensedetails', 'branch'));
+        return view('pages.viewexpense', compact('id', 'roweditexpense', 'currency', 'expensedetails', 'branch', 'namedParty'));
     }
 }

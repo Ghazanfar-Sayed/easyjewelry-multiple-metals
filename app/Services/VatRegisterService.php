@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Filament\Support\LegacyOptions;
 use App\Models\VatCode;
+use App\Support\ChequePayment;
 use App\Support\HedgeFixing;
 use App\Support\IncomeDocument;
 use App\Support\PaymentRate;
@@ -359,10 +360,16 @@ class VatRegisterService
         $blocked = [];
         foreach (array_chunk($cheques->pluck('id')->all(), 1000) as $chunk) {
             $lines = DB::table('tbl_expense as e')
-                ->join('tbl_account as a', 'a.id', '=', 'e.bank_account')
+                ->leftJoin('tbl_account as a', 'a.id', '=', 'e.bank_account')
                 ->whereIn('e.expense_id', $chunk)
-                ->get(['e.expense_id', 'a.name', 'e.subtotal', 'e.total', 'e.vat_recoverable']);
+                ->get(['e.expense_id', 'a.name', 'e.subtotal', 'e.total', 'e.vat_recoverable', DB::raw(ChequePayment::vatFreeSql().' as vat_free')]);
             foreach ($lines as $line) {
+                // money moved to a party, a bank or cash (App\Support\ChequePayment) is no expense: not in the net
+                if ((int) $line->vat_free === 1) {
+                    $blocked[(int) $line->expense_id]['net'] = ($blocked[(int) $line->expense_id]['net'] ?? 0.0) + (float) $line->subtotal;
+
+                    continue;
+                }
                 $accounts[(int) $line->expense_id][(string) $line->name] = true;
                 if ((int) ($line->vat_recoverable ?? 1) === 0) {
                     $blocked[(int) $line->expense_id]['net'] = ($blocked[(int) $line->expense_id]['net'] ?? 0.0) + (float) $line->subtotal;
@@ -371,7 +378,7 @@ class VatRegisterService
             }
         }
         $cheques = $cheques->reject(fn (object $cheque): bool => isset($blocked[(int) $cheque->id])
-            && abs((float) $cheque->total - (float) $cheque->subtotal - $blocked[(int) $cheque->id]['vat']) < 0.005)->values();
+            && abs((float) $cheque->total - (float) $cheque->subtotal - ($blocked[(int) $cheque->id]['vat'] ?? 0.0)) < 0.005)->values();
 
         $parties = $this->parties($cheques->pluck('party')->all());
 
@@ -725,6 +732,8 @@ class VatRegisterService
             ->leftJoin('tbl_account as a', 'a.id', '=', 'e.bank_account')
             // FTA plan R1.2: a line whose VAT is not recoverable is not input VAT
             ->where(fn ($q) => $q->where('e.vat_recoverable', 1)->orWhereNull('e.vat_recoverable'))
+            // nor is a line that moves money to a party, a bank or cash
+            ->whereRaw('not '.ChequePayment::vatFreeSql())
             ->orderBy('e.id')
             ->get(['m.id', 'm.date', 'm.created_at', 'm.party', 'm.currency', 'm.branch', 'm.exchangerate', 'a.name as account', 'e.id as line', 'e.memo', 'e.subtotal', 'e.total']);
 
