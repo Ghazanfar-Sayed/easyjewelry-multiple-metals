@@ -2,6 +2,7 @@
 
 namespace App\Services\Ai\Tools;
 
+use App\Models\Account;
 use App\Models\PartyType;
 use App\Services\Ai\ResultStore;
 use App\Services\Ai\Tabular;
@@ -211,7 +212,7 @@ class BusinessSummary extends Tool
         });
 
         $add('bank / cash up to '.$to, RunReport::allowed('account_balances'), function () use ($to, $branch) {
-            $q = DB::table('tbl_account')->where('type', 1);
+            $q = DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES);
             Legacy::scope($q, 'branch', $branch);
             $out = [];
             foreach (fetchaccountbals($q->pluck('id'), null, $to) as $balance) {

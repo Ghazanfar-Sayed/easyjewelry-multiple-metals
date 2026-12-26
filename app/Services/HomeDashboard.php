@@ -15,6 +15,7 @@ use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\Reminders\ReminderResource;
 use App\Filament\Resources\SalesReturns\SalesReturnResource;
 use App\Filament\Resources\TransactionCurrencies\TransactionCurrencyResource;
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use App\Support\LegacyAccess;
@@ -29,9 +30,8 @@ use Illuminate\Support\Facades\DB;
  * both render the same partials (resources/views/home/widgets) from the arrays built here.
  *
  * Nothing here computes a balance or a stock figure of its own:
- *  - Cash & bank: fetchaccountbal() of every Bank account (type 1 — the app keeps its cash in Bank
- *    accounts too), converted to the base currency exactly like the Balance Sheet's "Bank Balance"
- *    line (the rate rounded to amount_accuracy first);
+ *  - Cash & bank: fetchaccountbal() of every Bank and Cash account (Account::MONEY_TYPES), converted to the base currency exactly like the Balance Sheet's "Bank Balance"
+ *    and "Cash Balance" lines (the rate rounded to amount_accuracy first);
  *  - Gold rate & stock: App\Services\MetalRates and BranchStock::build() (the stock page: barcodes
  *    available = 0, fetchavailabilitynonbarcodes() for the rest), branch by branch; with more than one
  *    metal traded it is "Metal rates & stock" (title()): a rate line and a stock row per metal, each
@@ -187,10 +187,10 @@ class HomeDashboard
         $accounts = [];
         $total = 0.0;
 
-        $query = DB::table('tbl_account')->where('type', 1)->orderBy('branch')->orderBy('name');
+        $query = DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES)->orderBy('branch')->orderBy('name');
         foreach (branch_scope($query, 'branch', $branch ?: 'branch')->get() as $row) {
             $balance = (float) fetchaccountbal($row->id)[1];
-            // Balance Sheet, "Bank Balance": the rate rounded to amount_accuracy, then multiplied
+            // Balance Sheet, "Bank Balance" / "Cash Balance": the rate rounded to amount_accuracy, then multiplied
             $base = $balance * (float) number_format((float) fetchcurrencyexchangerate($row->currency), $amountAccuracy);
             $total += $base;
 
@@ -211,7 +211,7 @@ class HomeDashboard
             'total' => $total,
             'base' => (string) fetchcurrencyabb(1),
             'allBranches' => $branch === 0,
-            'chartUrl' => $this->link('/chartofaccounts?accounttype=1', fn () => ChartOfAccounts::getUrl(['filters' => ['accounttype' => '1']])),
+            'chartUrl' => $this->link('/chartofaccounts?accounttype='.Account::CHART_MONEY, fn () => ChartOfAccounts::getUrl(['filters' => ['accounttype' => Account::CHART_MONEY]])),
         ];
     }
 

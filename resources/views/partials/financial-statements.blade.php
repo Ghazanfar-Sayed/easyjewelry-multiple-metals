@@ -316,7 +316,7 @@
                     <table class="ej-fs-t ej-fs-small">
                         <thead>
                             <tr>
-                                <th>Bank account</th>
+                                <th>Cash / bank account</th>
                                 <th class="num">{{ $long(date('Y-m-d', strtotime($fs['from'].' -1 day'))) }}</th>
                                 <th class="num">{{ $long($fs['to']) }}</th>
                             </tr>
@@ -341,9 +341,9 @@
                     </table>
                     </div>
                     @if ($cf['reconciled'])
-                        <p class="ej-fs-recon ok"><i class="fas fa-check-circle"></i> Agrees with the bank balances</p>
+                        <p class="ej-fs-recon ok"><i class="fas fa-check-circle"></i> Agrees with the cash and bank balances</p>
                     @else
-                        <p class="ej-fs-recon bad"><i class="fas fa-times-circle"></i> Does not agree with the bank balances: difference {{ $fmt($cf['difference']) }}</p>
+                        <p class="ej-fs-recon bad"><i class="fas fa-times-circle"></i> Does not agree with the cash and bank balances: difference {{ $fmt($cf['difference']) }}</p>
                     @endif
                 @endif
 

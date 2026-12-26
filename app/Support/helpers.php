@@ -306,7 +306,8 @@ if (! function_exists('accounttypename')) {
     function accounttypename(int|string|null $type): string
     {
         return match ((int) $type) {
-            1 => 'Bank',
+            Account::BANK => 'Bank',
+            Account::CASH => 'Cash',
             2 => 'Expense',
             3 => 'Sales Income',
             4 => 'Other Income',
@@ -887,9 +888,9 @@ if (! function_exists('fetchaccountsbylastmovement')) {
      * nothing but its opening shows the day the opening was entered, while a from-date has not left
      * that opening out. A Shareholders account holds no documents of its own, so it shows nothing.
      */
-    function fetchaccountsbylastmovement(?string $fromdate = null, ?string $todate = null, ?int $type = null): Collection
+    function fetchaccountsbylastmovement(?string $fromdate = null, ?string $todate = null, int|array|null $type = null): Collection
     {
-        $accounts = DB::table('tbl_account')->when($type !== null, fn ($q) => $q->where('type', $type))->orderBy('id')->get();
+        $accounts = DB::table('tbl_account')->when($type !== null, fn ($q) => $q->whereIn('type', (array) $type))->orderBy('id')->get();
         $range = [todbdate($fromdate, '1970-01-01'), todbdate($todate, date('Y-m-d'))];
         $ids = $accounts->pluck('id')->all();
 
@@ -953,7 +954,7 @@ if (! function_exists('fetchaccountsbylastmovement')) {
             $account->lastmovement = $moment === '' ? '' : date(strlen(trim($moment)) > 10 ? 'd/m/Y h:i A' : 'd/m/Y', strtotime(trim($moment)));
         }
 
-        return $accounts->sort(fn ($a, $b) => [(int) $a->type, $b->movedat, (int) $a->id] <=> [(int) $b->type, $a->movedat, (int) $b->id])->values();
+        return $accounts->sort(fn ($a, $b) => [Account::typeOrder((int) $a->type), $b->movedat, (int) $a->id] <=> [Account::typeOrder((int) $b->type), $a->movedat, (int) $b->id])->values();
     }
 }
 

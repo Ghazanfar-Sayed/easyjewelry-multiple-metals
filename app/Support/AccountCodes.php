@@ -67,7 +67,8 @@ class AccountCodes
      * the system numbers above (1201–1299 the party control accounts).
      */
     public const RANGES = [
-        1 => [1010, 1099],   // Bank
+        Account::BANK => [1010, 1099],
+        Account::CASH => [1010, 1099], // the bank accounts' range: QuickBooks numbers cash and bank together
         6 => [1110, 1199],   // Current Asset
         7 => [1510, 1799],   // Fix/Deposit Asset
         5 => [2010, 2199],   // Liability

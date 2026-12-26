@@ -136,6 +136,9 @@ class AssetsandliabilitiesController extends PageController
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
                 $validatecolname = 'bank_account';
+            } elseif ($rowaccount->type == Account::CASH) {
+                $type = 'Cash';
+                $validatecolname = 'bank_account';
             } elseif ($rowaccount->type == 2) {
                 continue;
             } elseif ($rowaccount->type == 3) {
@@ -202,7 +205,7 @@ class AssetsandliabilitiesController extends PageController
         $totalbalance = 0;
 
         foreach (DB::table('tbl_account')->get() as $rowaccount) {
-            if ($rowaccount->type == 1) {
+            if (in_array((int) $rowaccount->type, Account::MONEY_TYPES, true)) {
                 continue;
             } elseif ($rowaccount->type == 2) {
                 $type = 'Expense';

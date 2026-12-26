@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Services\MetalPosition;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
@@ -93,7 +94,7 @@ class CompanybalancesheetController extends PageController
         $metalamount = 0;
         $currencyamount = 0;
 
-        foreach (branch_scope(DB::table('tbl_account')->where('type', 1), 'branch', $branch)->get() as $rowaccount) {
+        foreach (branch_scope(DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES), 'branch', $branch)->get() as $rowaccount) {
             $rowcurrency = $currencies[(int) $rowaccount->currency] ?? null;
 
             $currencyamount = $currencyamount + ((float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1] * (float) ($rowcurrency->exchange_rate ?? 0));

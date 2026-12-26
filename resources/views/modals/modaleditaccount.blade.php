@@ -58,6 +58,7 @@
                       <select  class="form-control typeeditaccount" name="typeeditaccount" id="typeeditaccount"  autocomplete="off" tabindex="-1" style="pointer-events:none;"     readonly     >
                           <option value=""  disabled selected>Select Type</option>
                           <option value="1">Bank</option>
+                          <option value="12">Cash</option>
                           <option value="2">Expense</option>
                           <option value="4">Other Income</option>
                           <option value="5">Liability</option>

@@ -36,7 +36,7 @@
         $failed = array_keys(array_filter([
             'the trial balance does not balance' => ! $checks['trial_balance'],
             'the Balance Sheet does not balance' => ! $checks['balance_sheet'],
-            'the cash flow does not agree with the bank balances' => ! $checks['cash_flow'],
+            'the cash flow does not agree with the cash and bank balances' => ! $checks['cash_flow'],
             'the closing equity does not agree with the Balance Sheet' => ! $checks['equity'],
         ]));
     @endphp
@@ -56,7 +56,7 @@
         <div class="ej-fs">
             @php
                 $status = $checks['all']
-                    ? '<strong>All statements agree.</strong> The trial balance and the Balance Sheet balance, the cash flow agrees with the bank balances and the closing equity is the Balance Sheet\'s.'
+                    ? '<strong>All statements agree.</strong> The trial balance and the Balance Sheet balance, the cash flow agrees with the cash and bank balances and the closing equity is the Balance Sheet\'s.'
                     : '<strong>Check the figures:</strong> '.e(implode('; ', $failed)).'.';
             @endphp
 

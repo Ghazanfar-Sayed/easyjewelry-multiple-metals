@@ -191,12 +191,12 @@ class AddAccountOnChequeTest extends TestCase
 
     public function test_a_posted_type_does_not_move_the_account_out_of_the_select(): void
     {
-        // a crafted call posting another type still lands in the Bank select's own type
+        // the Bank select adds a Bank or a Cash account: a crafted call posting another type is refused
         Livewire::withQueryParams(['branch' => $this->branch])->test(CreateExpense::class)
             ->callAction($this->plus('expense_account'), data: ['name' => 'AAC Forged', 'type' => 4])
-            ->assertHasNoActionErrors();
+            ->assertHasActionErrors(['type']);
 
-        $this->assertSame(1, (int) $this->newAccount('AAC Forged')->type);
+        $this->assertNull($this->newAccount('AAC Forged'));
     }
 
     public function test_the_edit_page_adds_accounts_to_the_cheques_own_branch(): void

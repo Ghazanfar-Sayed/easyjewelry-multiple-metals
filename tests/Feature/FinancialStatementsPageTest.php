@@ -69,7 +69,7 @@ class FinancialStatementsPageTest extends TestCase
             ->assertSee('Cash at beginning of period')
             ->assertSee('Cash at end of period')
             ->assertSee('Cash accounts')
-            ->assertSee('the bank balances');
+            ->assertSee('the cash and bank balances');
 
         $this->page('?tab=equity')
             ->assertSee('Statement of Changes in Equity')

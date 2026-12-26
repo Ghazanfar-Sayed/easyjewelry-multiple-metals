@@ -30,6 +30,9 @@ class AccountopeningsController extends PageController
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
                 $validatecolname = 'bank_account';
+            } elseif ($rowaccount->type == Account::CASH) {
+                $type = 'Cash';
+                $validatecolname = 'bank_account';
             } elseif ($rowaccount->type == 2) {
                 $type = 'Expense';
                 $validatecolname = 'expense_account';

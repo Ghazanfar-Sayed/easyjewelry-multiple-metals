@@ -21,6 +21,18 @@ class Account extends Model
     /** tbl_account.type of a Shareholders' Equity account (accounttypename()). */
     public const SHAREHOLDERS = 11;
 
+    /** tbl_account.type of a bank account. */
+    public const BANK = 1;
+
+    /** tbl_account.type of a cash account: cash on hand, petty cash, a safe or a till. */
+    public const CASH = 12;
+
+    /** The accounts that hold money: whatever adds up or lists the bank accounts takes cash with them. */
+    public const MONEY_TYPES = [self::BANK, self::CASH];
+
+    /** SQL order of the account types in a list: their codes, Cash right after Bank (typeOrder() in PHP). */
+    public const TYPE_ORDER_SQL = 'if(type = '.self::CASH.', '.self::BANK.'.5, type)';
+
     /** Name a new Shareholders account gets, and the reports' label when a branch has none. */
     public const SHAREHOLDERS_NAME = 'Shareholders';
 
@@ -28,6 +40,9 @@ class Account extends Model
     public const CHART_PARTY = 'party';
 
     public const CHART_VAT = 'vat';
+
+    /** The Chart of Accounts filter that shows the Bank and the Cash section together. */
+    public const CHART_MONEY = 'money';
 
     protected $table = 'tbl_account';
 
@@ -344,13 +359,35 @@ class Account extends Model
      */
     public static function chartTypeOptions(): array
     {
-        $options = [self::CHART_PARTY => 'Party Balance'];
+        $options = [self::CHART_PARTY => 'Party Balance', self::CHART_MONEY => 'Bank & Cash'];
 
-        foreach ([1, 2, 3, 4, 5, 6, 7, 8, 9, self::SHAREHOLDERS] as $type) {
+        foreach ([self::BANK, self::CASH, 2, 3, 4, 5, 6, 7, 8, 9, self::SHAREHOLDERS] as $type) {
             $options[$type] = accounttypename($type);
         }
 
         return $options + [self::CHART_VAT => 'Federal Tax Authority'];
+    }
+
+    /** Where a type sorts in a list: its code, Cash right after Bank. */
+    public static function typeOrder(int $type): float
+    {
+        return $type === self::CASH ? self::BANK + 0.5 : (float) $type;
+    }
+
+    /**
+     * The account types a chosen Chart of Accounts filter lists: null for every type, [] for a section
+     * that is not an account type (parties, VAT).
+     *
+     * @return list<int>|null
+     */
+    public static function chartTypes(int|string|null $filter): ?array
+    {
+        return match (true) {
+            $filter === null || $filter === '' => null,
+            $filter === self::CHART_MONEY => self::MONEY_TYPES,
+            is_numeric($filter) => [(int) $filter],
+            default => [],
+        };
     }
 
     /**

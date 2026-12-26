@@ -88,7 +88,8 @@ class ChartofaccountsController extends PageController
         $filtered = array_key_exists($account_type, $account_types);
         $show_party = ! $filtered || $account_type === Account::CHART_PARTY;
         $show_vat = ! $filtered || $account_type === Account::CHART_VAT;
-        $show_accounts = ! $filtered || is_numeric($account_type);
+        $chart_types = $filtered ? Account::chartTypes($account_type) : null;
+        $show_accounts = $chart_types !== [];
 
         // every party / account balance of this page in a few grouped queries
         // no From date: the whole balance up to the To date, openings included (the legacy page read
@@ -175,7 +176,7 @@ class ChartofaccountsController extends PageController
         $type_total = 0;
         $type = null;
 
-        $accounts = collect($show_accounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $account_type : null) : [])
+        $accounts = collect($show_accounts ? fetchaccountsbylastmovement($accountfrom, $todate, $chart_types) : [])
             ->reject(fn ($rowaccount) => (int) $rowaccount->type == 10);
 
         // the ledger balance; capital prints as capital
@@ -218,6 +219,8 @@ class ChartofaccountsController extends PageController
 
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
+            } elseif ($rowaccount->type == Account::CASH) {
+                $type = 'Cash';
             } elseif ($rowaccount->type == 2) {
                 $type = 'Expense';
             } elseif ($rowaccount->type == 3) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
@@ -108,7 +109,7 @@ class DashboardtestController extends PageController
         // ---- bank account balances ----
         $accounts = [];
         $totalbalance = 0;
-        foreach (branch_scope(DB::table('tbl_account')->where('type', 1), 'branch', $sessionbranch)->get() as $rowacc) {
+        foreach (branch_scope(DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES), 'branch', $sessionbranch)->get() as $rowacc) {
             $balance = fetchaccountbal($rowacc->id)[1];
             $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowacc->currency), $amount_accuracy));
 

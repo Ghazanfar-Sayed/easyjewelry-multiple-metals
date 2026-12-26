@@ -78,7 +78,8 @@ class AccountOpenings extends ReportPage
     public static function typeName(int|string|null $type): string
     {
         return match ((int) $type) {
-            1 => 'Bank',
+            Account::BANK => 'Bank',
+            Account::CASH => 'Cash',
             2 => 'Expense',
             3 => 'Sales Income',
             4 => 'Other Income',

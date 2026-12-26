@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Models\Account;
-use App\Services\CorporateTaxService;
 use App\Support\Legacy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +22,9 @@ class ViewaccountsController extends PageController
 
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
+                $validatecolname = 'bank_account';
+            } elseif ($rowaccount->type == Account::CASH) {
+                $type = 'Cash';
                 $validatecolname = 'bank_account';
             } elseif ($rowaccount->type == 2) {
                 $type = 'Expense';

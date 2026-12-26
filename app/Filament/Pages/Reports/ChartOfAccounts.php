@@ -133,7 +133,8 @@ class ChartOfAccounts extends ReportPage
         $filtered = $accountType !== null && array_key_exists($accountType, Account::chartTypeOptions());
         $showParty = ! $filtered || (string) $accountType === Account::CHART_PARTY;
         $showVat = ! $filtered || (string) $accountType === Account::CHART_VAT;
-        $showAccounts = ! $filtered || is_numeric($accountType);
+        $types = $filtered ? Account::chartTypes($accountType) : null;
+        $showAccounts = $types !== [];
 
         // every party / account balance of this report in a few grouped queries
         if ($showParty) {
@@ -187,7 +188,7 @@ class ChartOfAccounts extends ReportPage
         $typeTotal = 0;
         $type = null; // legacy: an unknown type keeps the previous row's label
 
-        $accounts = collect($showAccounts ? fetchaccountsbylastmovement($accountfrom, $todate, $filtered ? (int) $accountType : null) : [])
+        $accounts = collect($showAccounts ? fetchaccountsbylastmovement($accountfrom, $todate, $types) : [])
             ->reject(fn ($rowaccount) => (int) $rowaccount->type == 10);
 
         // the ledger balance; capital prints as capital

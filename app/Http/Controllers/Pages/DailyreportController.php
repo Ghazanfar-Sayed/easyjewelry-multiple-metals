@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Models\Account;
 use App\Models\MetalRevaluation;
 use App\Models\PartyType;
 use App\Support\ChequePayment;
@@ -521,7 +522,9 @@ class DailyreportController extends PageController
 
             $typeacc = '';
             switch ((int) ($rowaccount->type ?? 0)) {
-                case 1: $typeacc = 'Bank';
+                case Account::BANK: $typeacc = 'Bank';
+                    break;
+                case Account::CASH: $typeacc = 'Cash';
                     break;
                 case 2: $typeacc = 'Expense';
                     break;

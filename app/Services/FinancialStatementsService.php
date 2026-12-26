@@ -23,9 +23,9 @@ use Illuminate\Support\Facades\DB;
  *     (TrialBalanceService::build(null, From − 1): no From date, so no Retained Earnings line, the
  *     income / expense lines hold all history) and To. A line that grew as an asset used cash, one that
  *     grew as a liability / equity brought cash in: cash effect = −(change of its debit balance). Cash
- *     is the Bank accounts (tbl_account.type 1). Because both trial balances balance, the changes of
+ *     is the Bank and Cash accounts (Account::MONEY_TYPES). Because both trial balances balance, the changes of
  *     every non-cash line add up to the net profit minus the change in cash — so the statement always
- *     reconciles to the bank balances (`reconciled`), and an out-of-balance one is a bug, not a figure.
+ *     reconciles to the cash and bank balances (`reconciled`), and an out-of-balance one is a bug, not a figure.
  *       Operating   net profit + parties (receivable / payable), Current Assets (type 6), any other
  *                   account type, Loans to Customers, Metal Stock (making / metal), VAT Payable,
  *                   Scheme Deposits, Liabilities (type 5), Suspense
@@ -84,8 +84,6 @@ class FinancialStatementsService
     ];
 
     /** tbl_account.type */
-    private const BANK = 1;
-
     private const FIXED_ASSET = 7;
 
     /** Account types whose change is a financing activity: Long Term Liability, Loan, Opening Balance Equities. */
@@ -280,7 +278,7 @@ class FinancialStatementsService
 
     /**
      * Statement of Cash Flows, indirect method: net profit, then −(change of the debit balance) of
-     * every balance-sheet line other than the bank accounts and Retained Earnings, from the day before
+     * every balance-sheet line other than the bank / cash accounts and Retained Earnings, from the day before
      * From to To.
      *
      * @param  array<int, int>  $types  account id => tbl_account.type
@@ -309,7 +307,7 @@ class FinancialStatementsService
             $end = $close[$key]['balance'] ?? 0.0;
             $type = str_starts_with($key, 'account:') ? ($types[(int) substr($key, 8)] ?? null) : null;
 
-            if ($type === self::BANK) {
+            if (in_array($type, Account::MONEY_TYPES, true)) {
                 $cashStart += $start;
                 $cashEnd += $end;
                 if (round($start, $this->accuracy) != 0 || round($end, $this->accuracy) != 0) {
@@ -365,7 +363,7 @@ class FinancialStatementsService
             'net_change' => self::line('net_change', 'Net cash increase for period', $netChange),
             'cash_start' => self::line('cash_start', 'Cash at beginning of period', $cashStart),
             'cash_end' => self::line('cash_end', 'Cash at end of period', $cashEndCalc),
-            'cash_end_per_books' => self::line('cash_end_per_books', 'Cash at end of period (bank balances)', $cashEnd),
+            'cash_end_per_books' => self::line('cash_end_per_books', 'Cash at end of period (cash and bank balances)', $cashEnd),
             'difference' => $difference,
             'reconciled' => round($difference, $this->accuracy) == 0,
             'cash_accounts' => $cashAccounts,

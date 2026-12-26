@@ -803,11 +803,11 @@ class AjaxController extends Controller
         return response()->json($out);
     }
 
-    /** ajax/ajaxgetbank.php — bank accounts of a currency in a branch. */
+    /** ajax/ajaxgetbank.php — bank and cash accounts of a currency in a branch. */
     public function ajaxgetbank(Request $request)
     {
         $rows = DB::table('tbl_account')
-            ->where('type', 1)
+            ->whereIn('type', Account::MONEY_TYPES)
             ->where('currency', (int) $request->input('currency'))
             ->where('branch', (int) $request->input('branch'))
             ->get();

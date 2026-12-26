@@ -107,7 +107,8 @@ class TrialBalanceService
 
     /** tbl_account.type => [sort order, income / expense line?] */
     private const ACCOUNT_TYPES = [
-        1 => [10, false],   // Bank
+        Account::BANK => [10, false],
+        Account::CASH => [11, false],
         6 => [30, false],   // Current Asset
         7 => [40, false],   // Fix/Deposit Asset
         5 => [50, false],   // Liability

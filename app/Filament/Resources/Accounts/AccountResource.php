@@ -46,7 +46,7 @@ class AccountResource extends Resource
     protected static ?string $recordTitleAttribute = 'name';
 
     /** Type codes offered by the legacy add/edit modals (3 = Sales Income and 11 = Shareholders' Equity are system-only). */
-    public const TYPE_OPTION_CODES = [1, 2, 4, 5, 6, 7, 8, 9, 10];
+    public const TYPE_OPTION_CODES = [Account::BANK, Account::CASH, 2, 4, 5, 6, 7, 8, 9, 10];
 
     /** Same rule as the legacy sidebar: admins, or roles whose allowedurls include viewaccounts.php. */
     public static function canAccess(): bool
@@ -73,11 +73,11 @@ class AccountResource extends Resource
         ];
     }
 
-    /** code => accounttypename(), for every code 1..10. */
+    /** code => accounttypename(), for every code; Cash next to Bank. */
     public static function allTypeOptions(): array
     {
         $options = [];
-        foreach (range(1, Account::SHAREHOLDERS) as $code) {
+        foreach ([...Account::MONEY_TYPES, ...range(2, Account::SHAREHOLDERS)] as $code) {
             $options[$code] = accounttypename($code);
         }
 
@@ -103,7 +103,7 @@ class AccountResource extends Resource
     /** Every sub account (tbl_subaccount), the "Detail Type" of the form: id => "Type > name"; only one type's with $type. */
     public static function subAccountOptions(int|string|null $type = null): array
     {
-        return DB::table('tbl_subaccount')->when($type, fn ($q) => $q->where('type', (int) $type))->orderBy('type')->orderBy('name')->get()
+        return DB::table('tbl_subaccount')->when($type, fn ($q) => $q->where('type', (int) $type))->orderByRaw(Account::TYPE_ORDER_SQL)->orderBy('name')->get()
             ->mapWithKeys(fn ($row) => [(int) $row->id => accounttypename($row->type).' > '.$row->name])
             ->all();
     }

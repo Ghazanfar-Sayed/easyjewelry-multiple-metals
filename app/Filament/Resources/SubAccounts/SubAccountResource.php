@@ -8,6 +8,7 @@ use App\Filament\Resources\SubAccounts\Pages\ListSubAccounts;
 use App\Filament\Resources\SubAccounts\Schemas\SubAccountForm;
 use App\Filament\Resources\SubAccounts\Tables\SubAccountsTable;
 use App\Filament\Resources\Support\HasPermissions;
+use App\Models\Account;
 use App\Models\SubAccount;
 use App\Support\LegacyAccess;
 use BackedEnum;
@@ -45,7 +46,7 @@ class SubAccountResource extends Resource
     protected static ?string $recordTitleAttribute = 'name';
 
     /** Type codes offered by the legacy add sub account modal (no 3 = Sales Income). */
-    public const TYPE_OPTION_CODES = [1, 2, 4, 5, 6, 7, 8, 9, 10];
+    public const TYPE_OPTION_CODES = [Account::BANK, Account::CASH, 2, 4, 5, 6, 7, 8, 9, 10];
 
     /** The legacy modal lived on the accounts page, so the same permission applies. */
     public static function canAccess(): bool

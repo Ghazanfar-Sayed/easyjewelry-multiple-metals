@@ -57,8 +57,8 @@ final class OpeningBalances
         'other' => 'Other accounts',
     ];
 
-    /** tbl_account.type of the balance-sheet accounts (the Accounts tab): Bank, assets, liabilities, loans. */
-    public const BALANCE_SHEET_TYPES = [1, 6, 7, 5, 8, 9];
+    /** tbl_account.type of the balance-sheet accounts (the Accounts tab): Bank, Cash, assets, liabilities, loans. */
+    public const BALANCE_SHEET_TYPES = [Account::BANK, Account::CASH, 6, 7, 5, 8, 9];
 
     /**
      * The opening balance reports (phase 3): slug of the Filament page => [title, description]. The
@@ -121,7 +121,7 @@ final class OpeningBalances
     public static function accountCategory(int|string|null $type): string
     {
         return match ((int) $type) {
-            1 => 'bank',
+            Account::BANK, Account::CASH => 'bank',
             6 => 'asset',
             7 => 'fixed',
             5, 8, 9 => 'liability',

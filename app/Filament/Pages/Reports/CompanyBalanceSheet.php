@@ -9,6 +9,7 @@ use App\Filament\Pages\Reports\Support\LegacyMetalRates;
 use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Support\LegacyOptions;
+use App\Models\Account;
 use App\Services\MetalPosition;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
@@ -43,7 +44,7 @@ use UnitEnum;
  *    passed the *from* date where the helper expects a to-date — and converted with the
  *    party currency's raw exchange_rate (not the number_format()ed rate the other balance
  *    sheets use);
- *  - "Account Balance" only covers the bank accounts (type 1) and its metal column is a
+ *  - "Account Balance" only covers the bank and cash accounts (types 1 and 12) and its metal column is a
  *    hard-coded 0;
  *  - the two footer totals are printed with the *amount* accuracy, the metal column of the
  *    rows with the weight accuracy;
@@ -218,7 +219,7 @@ class CompanyBalanceSheet extends ReportPage
         // ---------------- Account Balance ----------------
         $currencyamount = 0;
 
-        foreach (branch_scope(DB::table('tbl_account')->where('type', 1), 'branch', $branch)->get() as $rowaccount) {
+        foreach (branch_scope(DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES), 'branch', $branch)->get() as $rowaccount) {
             $rowcurrency = $this->currency($rowaccount->currency);
 
             $currencyamount += ((float) $this->accountBal($rowaccount->id, $getfromdate, $gettodate)[1] * (float) ($rowcurrency->exchange_rate ?? 0));

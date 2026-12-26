@@ -67,7 +67,7 @@ class FinancialStatementsPanelTest extends TestCase
         $page('cash')
             ->assertSeeInOrder(['Statement of Cash Flows', 'Operating Activities', 'Adjustments to reconcile', 'Net cash provided by operating activities',
                 'Investing Activities', 'Financing Activities', 'Cash at beginning of period', 'Cash at end of period', 'Cash accounts'])
-            ->assertSee('Agrees with the bank balances');
+            ->assertSee('Agrees with the cash and bank balances');
 
         $page('equity')
             ->assertSeeInOrder(['Statement of Changes in Equity', 'Opening Balance Equity', 'Retained Earnings', 'Total Equity',

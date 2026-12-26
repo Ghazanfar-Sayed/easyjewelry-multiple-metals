@@ -34,6 +34,9 @@ class AccountbalancesController extends PageController
             if ((int) $rowaccount->type == 1) {
                 $type = 'Bank';
                 $validatecolname = 'bank_account';
+            } elseif ((int) $rowaccount->type === Account::CASH) {
+                $type = 'Cash';
+                $validatecolname = 'bank_account';
             } elseif ((int) $rowaccount->type == 2) {
                 $type = 'Expense';
                 $validatecolname = 'expense_account';

@@ -341,7 +341,7 @@
                             @endforelse
                         </tbody>
                     </table></div>
-                    <span class="fi-sc-text">Balance-sheet accounts only (Bank, assets, liabilities, loans) and any account that already has an opening: party balances are entered on the Parties tab, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</span>
+                    <span class="fi-sc-text">Balance-sheet accounts only (Bank, Cash, assets, liabilities, loans) and any account that already has an opening: party balances are entered on the Parties tab, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</span>
                     <x-filament::callout color="info"><x-slot name="footer"><div>{{ $this->postBarHtml('accounts') }}</div></x-slot><x-slot name="controls">{{ ($this->postAction)(['tab' => 'accounts']) }}</x-slot></x-filament::callout>
                 </div>
             @endif

@@ -246,6 +246,8 @@ class AssetsAndLiabilities extends Page
         foreach (DB::table('tbl_account')->get() as $rowaccount) {
             if ($rowaccount->type == 1) {
                 $type = 'Bank';
+            } elseif ($rowaccount->type == Account::CASH) {
+                $type = 'Cash';
             } elseif ($rowaccount->type == 2) {
                 continue;
             } elseif ($rowaccount->type == 3) {

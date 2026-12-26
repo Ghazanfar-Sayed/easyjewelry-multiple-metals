@@ -1,6 +1,6 @@
 {{--
   Statement of Cash Flows (indirect): Operating (net profit + adjustments), Investing, Financing, the net
-  change, cash at the start and end; then the bank accounts it agrees with.
+  change, cash at the start and end; then the cash and bank accounts it agrees with.
 --}}
 @php
     $cf = $fs['cash_flow'];
@@ -49,16 +49,16 @@
     <h3>
         Cash accounts
         @if ($cf['reconciled'])
-            <x-filament::badge color="success" icon="heroicon-m-check-circle">Agrees with the bank balances</x-filament::badge>
+            <x-filament::badge color="success" icon="heroicon-m-check-circle">Agrees with the cash and bank balances</x-filament::badge>
         @else
-            <x-filament::badge color="danger" icon="heroicon-m-exclamation-triangle">Does not agree with the bank balances — out by {{ $fmt($cf['difference']) }}</x-filament::badge>
+            <x-filament::badge color="danger" icon="heroicon-m-exclamation-triangle">Does not agree with the cash and bank balances — out by {{ $fmt($cf['difference']) }}</x-filament::badge>
         @endif
     </h3>
     <div class="ej-fs-wrap">
         <table class="ej-fs-t">
             <thead>
                 <tr>
-                    <th>Bank account</th>
+                    <th>Cash / bank account</th>
                     <th class="num">{{ $day($fs['from']) }} (start)</th>
                     <th class="num">{{ $day($fs['to']) }} (end)</th>
                 </tr>

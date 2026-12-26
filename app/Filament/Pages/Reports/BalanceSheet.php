@@ -268,7 +268,7 @@ class BalanceSheet extends Page implements HasTable
         $rows[] = $this->figureRow('Party Balance', $weight($partymetalbalance), $money($partycurrencybalance), PartyBalances::getUrl());
 
         // Account groups
-        foreach ([1 => 'Bank', 5 => 'Liability', 6 => 'Current Asset', 7 => 'Fix/Deposit Asset', 8 => 'Long Term Liability', 9 => 'Loan'] as $accounttype => $label) {
+        foreach ([Account::BANK => 'Bank', Account::CASH => 'Cash', 5 => 'Liability', 6 => 'Current Asset', 7 => 'Fix/Deposit Asset', 8 => 'Long Term Liability', 9 => 'Loan'] as $accounttype => $label) {
             $groupcurrencybalance = 0;
 
             foreach (DB::table('tbl_account')->where('type', $accounttype)->get() as $rowaccount) {
@@ -279,8 +279,8 @@ class BalanceSheet extends Page implements HasTable
 
             $ttotalcurrencybalance += $groupcurrencybalance;
 
-            // legacy printed "Bank Balance" for the Bank group
-            $rows[] = $this->figureRow($label === 'Bank' ? 'Bank Balance' : $label, $weight($zero), $money($groupcurrencybalance), ChartOfAccounts::getUrl());
+            // legacy printed "Bank Balance" for the Bank group; Cash reads the same way
+            $rows[] = $this->figureRow(in_array($accounttype, Account::MONEY_TYPES, true) ? $label.' Balance' : $label, $weight($zero), $money($groupcurrencybalance), ChartOfAccounts::getUrl());
         }
 
         // VAT Liability — FTA plan F11: the VAT Report's balance (App\Services\VatLedger) from the

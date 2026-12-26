@@ -20,8 +20,9 @@ use Illuminate\Validation\ValidationException;
  *
  * The select lists the accounts of the document's branch and currency on one side of the cheque:
  * the Bank ($accountType 1: bank-like accounts) or a line's Account (2: expense / income accounts).
- * The new account is made of that type, in the document's branch and currency — on the edit page,
- * which has no branch field, the cheque's own branch — or it would not show in the select's list.
+ * The new account is made of that type (the Bank select: Bank or Cash, as the user chooses), in the
+ * document's branch and currency — on the edit page, which has no branch field, the cheque's own
+ * branch — or it would not show in the select's list.
  *
  * $root is the state path of the document fields seen from the select: '' at the top of the form,
  * '../../' from inside the lines repeater (the same root the select's options() closure uses).
@@ -74,17 +75,43 @@ class AddAccountOption
             }
 
             match ($component->getName()) {
-                // locked but dehydrated, so the save and the unique-name rule still see them
-                'type' => $component->default($accountType)->disabled()->dehydrated(),
+                // the money side of a cheque is a Bank or a Cash account: the user picks which
+                'type' => count(self::types($accountType)) > 1
+                    ? $component->default($accountType)->options(fn (): array => self::typeOptions($accountType))
+                    // locked but dehydrated, so the save and the unique-name rule still see them
+                    : $component->default($accountType)->disabled()->dehydrated(),
                 'branch' => $component->default($branch)->disabled()->dehydrated(),
                 'currency' => $component->default($currency)->disabled()->dehydrated(),
-                // the detail types of the locked type only: the account type never changes here
-                'subaccount' => $component->options(fn (): array => AccountResource::subAccountOptions($accountType)),
+                // the detail types of the account's type only
+                'subaccount' => $component->options(fn (Get $get): array => AccountResource::subAccountOptions(self::type($get('type'), $accountType))),
                 default => null,
             };
         }
 
         return $schema;
+    }
+
+    /** The account types the "+" of that select may add. @return list<int> */
+    protected static function types(int $accountType): array
+    {
+        return $accountType === Account::BANK ? Account::MONEY_TYPES : [$accountType];
+    }
+
+    /** @return array<int, string> */
+    protected static function typeOptions(int $accountType): array
+    {
+        $options = [];
+        foreach (self::types($accountType) as $type) {
+            $options[$type] = accounttypename($type);
+        }
+
+        return $options;
+    }
+
+    /** The chosen type when the select may add it, else the select's own. */
+    protected static function type(mixed $chosen, int $accountType): int
+    {
+        return in_array((int) $chosen, self::types($accountType), true) ? (int) $chosen : $accountType;
     }
 
     /** @return int the new account's id */
@@ -94,7 +121,7 @@ class AddAccountOption
 
         // the locked fields are dehydrated, but the account must land in this type / branch /
         // currency whatever was posted, or the document's select would not list it
-        $data['type'] = $accountType;
+        $data['type'] = self::type($data['type'] ?? null, $accountType);
         $data['branch'] = $branch;
         $data['currency'] = $currency;
 

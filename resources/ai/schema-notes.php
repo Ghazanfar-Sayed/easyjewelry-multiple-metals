@@ -138,7 +138,7 @@ return [
         'tbl_item_barcode.in_type' => '1 purchase, 3 exchange in, 4 opening, 7 sales return',
         'tbl_item_barcode.out_type' => '2 invoice, 3 exchange, 5 transfer, 6 purchase return',
         'tbl_item.barcodeable' => '1 barcoded, 2 non-barcoded',
-        'tbl_account.type' => '1 Bank, 2 Expense, 3 Sales Income, 4 Other Income, 5 Liability, 6 Current Asset, 7 Fix/Deposit Asset, 8 Long Term Liability, 9 Loan, 10 Opening Balance Equities, 11 Shareholders',
+        'tbl_account.type' => '1 Bank, 2 Expense, 3 Sales Income, 4 Other Income, 5 Liability, 6 Current Asset, 7 Fix/Deposit Asset, 8 Long Term Liability, 9 Loan, 10 Opening Balance Equities, 11 Shareholders, 12 Cash (cash on hand; money accounts = types 1 and 12)',
         'tbl_exchange_metal_details.type' => '1 metal out, 2 metal in',
         'tbl_metal_revaluation.status' => '2 posted (others are drafts)',
         'tbl_user.role' => '1 admin, 2 salesman, 3 shopify, others custom roles',

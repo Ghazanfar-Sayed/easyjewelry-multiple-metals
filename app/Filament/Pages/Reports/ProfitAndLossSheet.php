@@ -11,6 +11,7 @@ use App\Filament\Pages\Reports\Support\PrintsReport;
 use App\Filament\Resources\Items\ItemResource;
 use App\Filament\Resources\Openings\OpeningResource;
 use App\Filament\Support\LegacyOptions;
+use App\Models\Account;
 use App\Services\FifoProfitService;
 use App\Services\MetalPosition;
 use App\Support\BalanceCache;
@@ -51,7 +52,7 @@ use UnitEnum;
  *  - the party balances are fetched with fetchpartbal($id, $fromdate) — the legacy call
  *    passed the *from* date where the helper expects a to-date — and converted with the
  *    party currency's raw exchange_rate;
- *  - "Account Balance" only covers the bank accounts (type 1) and its metal column is a
+ *  - "Account Balance" only covers the bank and cash accounts (types 1 and 12) and its metal column is a
  *    hard-coded 0;
  *  - the two footer totals are printed with the *amount* accuracy and coloured green
  *    (> 0) / black (= 0) / red (< 0);
@@ -249,7 +250,7 @@ class ProfitAndLossSheet extends ReportPage
         // ---------------- Account Balance ----------------
         $currencyamount = 0;
 
-        foreach (branch_scope(DB::table('tbl_account')->where('type', 1), 'branch', $branch)->get() as $rowaccount) {
+        foreach (branch_scope(DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES), 'branch', $branch)->get() as $rowaccount) {
             $rowcurrency = $this->currency($rowaccount->currency);
 
             $currencyamount += ((float) $this->accountBal($rowaccount->id, $getfromdate, $gettodate)[1] * (float) ($rowcurrency->exchange_rate ?? 0));

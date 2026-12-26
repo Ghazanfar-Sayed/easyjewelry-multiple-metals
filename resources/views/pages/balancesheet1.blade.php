@@ -129,7 +129,7 @@
 
               @foreach ($accountgroups as $group)
                   <tr>
-                                        <td><b>{{ $group['label'] === 'Bank' ? 'Bank Balance' : $group['label'] }}</b></td>
+                                        <td><b>{{ in_array($group['label'], ['Bank', 'Cash'], true) ? $group['label'].' Balance' : $group['label'] }}</b></td>
                   @foreach ($metals as $id => $name)
                   <td>{!! $gramcell($zero[$id]) !!}</td>
                   @endforeach

@@ -43,6 +43,7 @@
 
                           <option value=""  selected disabled>Select Type</option>
                           <option value="1">Bank</option>
+                          <option value="12">Cash</option>
                           <option value="2">Expense</option>
                           <option value="4">Other Income</option>
                           <option value="5">Liability</option>

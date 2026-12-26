@@ -141,9 +141,9 @@ class Balancesheet1Controller extends PageController
         $ttotalmetalbalance = MetalPosition::plus($ttotalmetalbalance, $partymetals);
         $ttotalcurrencybalance += $partycurrencybalance;
 
-        // Account groups: Bank (1), Liability (5), Current Asset (6), Fix/Deposit Asset (7), Long Term Liability (8), Loan (9)
+        // Account groups: Bank (1), Cash (12), Liability (5), Current Asset (6), Fix/Deposit Asset (7), Long Term Liability (8), Loan (9)
         $accountgroups = [];
-        foreach ([1 => 'Bank', 5 => 'Liability', 6 => 'Current Asset', 7 => 'Fix/Deposit Asset', 8 => 'Long Term Liability', 9 => 'Loan'] as $accounttype => $label) {
+        foreach ([Account::BANK => 'Bank', Account::CASH => 'Cash', 5 => 'Liability', 6 => 'Current Asset', 7 => 'Fix/Deposit Asset', 8 => 'Long Term Liability', 9 => 'Loan'] as $accounttype => $label) {
             $groupcurrencybalance = 0;
             foreach (DB::table('tbl_account')->where('type', $accounttype)->get() as $rowaccount) {
                 $currencybalance = (float) fetchaccountbal($rowaccount->id, $getfromdate, $gettodate)[1];

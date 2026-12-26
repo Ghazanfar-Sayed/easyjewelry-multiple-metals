@@ -341,7 +341,7 @@ class OpeningBalances extends Page
         $accounts = DB::table('tbl_account')->where('branch', (int) $this->branch)
             ->whereNotIn('type', [10, Account::SHAREHOLDERS])
             ->where(fn ($q) => $q->whereIn('type', Register::BALANCE_SHEET_TYPES)->orWhere('currency_opening_balance', '!=', 0))
-            ->orderBy('type')->orderBy('name')
+            ->orderByRaw(Account::TYPE_ORDER_SQL)->orderBy('name')
             ->get(['id', 'name', 'code', 'type', 'currency', 'currency_opening_balance', 'opening_from_party']);
 
         foreach ($accounts as $a) {

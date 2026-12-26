@@ -348,7 +348,7 @@
                 <tr data-ob-nomatch hidden><td colspan="6" class="text-muted text-center py-4">No accounts match.</td></tr>
               </tbody>
             </table></div>
-            <p class="text-muted small">Balance-sheet accounts only (Bank, assets, liabilities, loans) and any account that already has an opening: party balances are entered on the Parties tab, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</p>
+            <p class="text-muted small">Balance-sheet accounts only (Bank, Cash, assets, liabilities, loans) and any account that already has an opening: party balances are entered on the Parties tab, and stock by item. Assets and bank balances are normally debits; liabilities and loans are credits. A shareholder row is the partner's own opening, kept on the party. Each amount replaces the opening saved on the account, "As of" the Opening date, from the balancing shareholder — what Edit Account Opening saves.</p>
             {!! $postBar('accounts') !!}
           @endif
         </div>

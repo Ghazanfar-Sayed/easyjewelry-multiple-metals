@@ -3,6 +3,7 @@
 namespace App\Filament\Pages\Reports\DashboardTest;
 
 use App\Filament\Pages\Reports\AccountStatement;
+use App\Models\Account;
 use App\Support\BalanceCache;
 use App\Support\Legacy;
 use Filament\Actions\Action;
@@ -23,7 +24,7 @@ class BankAccounts extends Pane
         $rows = [];
         $totalbalance = 0;
 
-        foreach (branch_scope(DB::table('tbl_account')->where('type', 1), 'branch', Legacy::sessionBranch())->get() as $rowacc) {
+        foreach (branch_scope(DB::table('tbl_account')->whereIn('type', Account::MONEY_TYPES), 'branch', Legacy::sessionBranch())->get() as $rowacc) {
             $balance = fetchaccountbal($rowacc->id)[1];
             $totalbalance = $totalbalance + ($balance * (float) number_format((float) fetchcurrencyexchangerate($rowacc->currency), $amountAccuracy));
 
