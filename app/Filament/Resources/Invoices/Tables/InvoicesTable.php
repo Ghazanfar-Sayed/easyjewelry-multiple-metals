@@ -127,6 +127,7 @@ class InvoicesTable
                 LegacyList::ftaPrintLink(fn (Invoice $record) => url('/admin/print/invoice/'.$record->id), 'invoice')
                     ->hidden(fn (Invoice $record) => DebitNote::isDebitNote($record))
                     ->disabled(fn (Invoice $record) => (int) $record->invoicetax === 2),
+                LegacyList::rcmPrintLink(fn (Invoice $record) => url('/admin/print/invoice/'.$record->id), 'invoice'),
                 ViewAction::make()->color('info'),
                 EditAction::make()->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record)),
                 VoidActions::void(LegacyDeleter::INVOICE, fn ($record): string => DebitNote::isDebitNote($record) ? 'debit note' : 'invoice'),

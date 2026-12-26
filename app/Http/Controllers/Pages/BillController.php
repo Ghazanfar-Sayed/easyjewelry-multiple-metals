@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages;
 
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\RcmPrint;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -28,6 +29,11 @@ class BillController extends PageController
         }
 
         $vars = $this->billContext($request);
+
+        // ?format=rcm: the RCM (reverse charge) sheet, with the hedging as page 2 (port-era, both UIs)
+        if (RcmPrint::requested()) {
+            return RcmPrint::view('bill', $vars['rowbill'], url('/viewbill?id='.$vars['rowbill']->id));
+        }
 
         if ($request->query('layout') === 'wholesale') {
             return view('pages.billwholesale', $vars);

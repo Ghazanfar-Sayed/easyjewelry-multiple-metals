@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Support;
 
 use App\Support\Attachments;
 use App\Support\HedgeFixingVoucher;
+use App\Support\RcmPrint;
 use App\Support\TaxInvoice;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -19,6 +20,7 @@ use InvalidArgumentException;
  *
  *  - print()       : the legacy print page (voucherc.php / voucherm.php) in a new tab;
  *  - ftaPrint()    : the same print in the full FTA tax-invoice format (?format=fta, TaxInvoice::ftaLayout());
+ *  - rcmPrint()    : the reverse charge (RCM) sheet of an invoice / bill (?format=rcm, RcmPrint);
  *  - attachments() : modals/modalattachment.php: list, download (/admin/download/attachment/...),
  *                    upload and delete the files of a record, in the classic folders
  *                    (App\Support\Attachments).
@@ -66,6 +68,26 @@ class DocumentViewActions
             ->outlined()
             ->tooltip(TaxInvoice::FTA_PRINT_TOOLTIP)
             ->url(TaxInvoice::ftaUrl($url), shouldOpenInNewTab: true)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
+    }
+
+    /**
+     * The RCM (reverse charge) print of an invoice / bill next to print() and ftaPrint() ($url + ?format=rcm,
+     * App\Support\RcmPrint). Greyed out, with the reason, on a document whose VAT includes the gold value.
+     */
+    public static function rcmPrint(string $url, string $kind, Model $record): Action
+    {
+        $problem = RcmPrint::problem($kind, $record);
+
+        return Action::make('printRcm')
+            ->label(RcmPrint::LABEL)
+            ->icon(Heroicon::OutlinedDocumentText)
+            ->color('success')
+            ->outlined()
+            ->visible(RcmPrint::offered($kind, $record))
+            ->disabled($problem !== null)
+            ->tooltip($problem ?? RcmPrint::TOOLTIP)
+            ->url(RcmPrint::url($url), shouldOpenInNewTab: true)
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 

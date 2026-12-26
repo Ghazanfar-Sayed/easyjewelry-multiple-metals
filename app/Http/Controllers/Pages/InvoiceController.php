@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pages;
 use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\RcmPrint;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -81,6 +82,11 @@ class InvoiceController extends PageController
         }
         // FTA plan R1.6: a voided invoice prints VOID, in the everyday and the FTA print alike (layouts/print)
         view()->share('voidStamp', VoidedDocument::info($type == 2 ? 'salesreturn' : 'invoice', $rowinvoice->id));
+
+        // ?format=rcm: the RCM (reverse charge) sheet, with the hedging as page 2 (port-era, both UIs)
+        if (RcmPrint::requested()) {
+            return RcmPrint::view('invoice', $rowinvoice, url('/viewinvoice?id='.$rowinvoice->id));
+        }
 
         $method = 'Cash';
 

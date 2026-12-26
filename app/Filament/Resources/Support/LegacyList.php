@@ -7,6 +7,7 @@ use App\Filament\Support\ClosingDateFields;
 use App\Services\Deletion\LegacyDeleter;
 use App\Support\Legacy;
 use App\Support\PostedDocument;
+use App\Support\RcmPrint;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Closure;
@@ -242,6 +243,16 @@ class LegacyList
     {
         return self::link('printFta', 'FTA', fn ($record) => TaxInvoice::ftaUrl((string) $url($record)), 'success', Heroicon::OutlinedDocumentCheck, true)
             ->tooltip(TaxInvoice::ftaPrintLabel($kind).'. '.TaxInvoice::FTA_PRINT_TOOLTIP)
+            ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
+    }
+
+    /** The row's RCM (reverse charge) print, ?format=rcm (App\Support\RcmPrint); greyed out with the reason where it has none. */
+    public static function rcmPrintLink(Closure $url, string $kind): Action
+    {
+        return self::link('printRcm', 'RCM', fn ($record) => RcmPrint::url((string) $url($record)), 'success', Heroicon::OutlinedDocumentText, true)
+            ->visible(fn ($record) => RcmPrint::offered($kind, $record))
+            ->disabled(fn ($record) => RcmPrint::problem($kind, $record) !== null)
+            ->tooltip(fn ($record) => RcmPrint::problem($kind, $record) ?? RcmPrint::LABEL.'. '.RcmPrint::TOOLTIP)
             ->authorize(fn ($livewire) => ResourcePermission::allows($livewire, 'print'));
     }
 

@@ -20,7 +20,7 @@
             {{-- Port-era: the everyday print and the FTA tax-invoice print (partials/print-choice); a debit note has its own print --}}
             @if (! \App\Support\DebitNote::isDebitNote($roweditinvoice) && \App\Support\LegacyAccess::can('invoice.print'))
               @include('partials.print-choice', ['printUrl' => url('/invoice?id='.(int) $id), 'kind' => 'invoice',
-                  'disabled' => (int) $roweditinvoice->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null])
+                  'disabled' => (int) $roweditinvoice->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null, 'rcm' => $roweditinvoice])
             @endif
             @include('partials.hedge-voucher-button', ['source' => 'invoice', 'id' => (int) $id])
             {{-- Port-era (FTA plan F8): a tax debit note on this invoice, or the print of this debit note --}}

@@ -106,6 +106,8 @@ class ViewInvoice extends ViewRecord
                 ->visible(! $isDebitNote)
                 ->disabled($taxFree)
                 ->tooltip($taxFree ? 'Tax-free invoices cannot be printed' : TaxInvoice::FTA_PRINT_TOOLTIP),
+            // the RCM (reverse charge) sheet, its hedging as page 2 (?format=rcm)
+            DocumentViewActions::rcmPrint(url('/admin/print/invoice/'.$record->getKey()), 'invoice', $record),
             // the Sales / Purchase Fixing Hedge Voucher of the fixings this invoice's hedge raised
             DocumentViewActions::hedgeVoucher('invoice', (int) $record->getKey()),
             EditAction::make()->color('warning')->visible(! $isDebitNote && ! $voided && ! $posted),

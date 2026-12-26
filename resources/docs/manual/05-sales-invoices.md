@@ -2,7 +2,7 @@
 
 ## What a tax invoice shows
 
-Every invoice, credit note and bill has **two prints**, and you choose each time you print — there is no setting:
+Every invoice, credit note and bill has **two prints** (invoices and bills under the reverse charge have a third, see *The RCM print* below), and you choose each time you print — there is no setting:
 
 - **Print** (also *Print Credit Note*, *Print Debit Note*) — the everyday print in **your existing layout**: headed **Tax Invoice / فاتورة ضريبية** in the UAE, with your TRN and the customer's TRN, and on the wholesale sheet the reverse-charge declaration it always had.
 - **Print Tax Invoice (FTA format)** — the full tax invoice the FTA asks for (for a sales return **Print Tax Credit Note (FTA format)**, for a purchase return **Print Tax Debit Note (FTA format)**, for a self-billed bill **Print Self-Billed Tax Invoice**). Use it when your tax agent, the FTA or the customer asks for the full tax invoice.
@@ -18,6 +18,17 @@ The FTA format is headed **Tax Invoice / فاتورة ضريبية** when the in
 - on a reverse-charge sale, the statement that the buyer accounts for the VAT (Cabinet Decision 127 of 2024).
 
 A tax-free invoice then prints as **Invoice**.
+
+## The RCM print (gold under the reverse charge)
+
+Gold dealers often print the reverse charge their own way: the making with its VAT and the gold value without VAT, side by side. **Print RCM format** (the small **RCM** button in the lists) gives that sheet for sales invoices and purchase bills:
+
+- **page 1** — each line with its gross weight, purity and pure weight, the **making with 5 % VAT** and the **gold value under RCM** (no VAT); a *VAT Summary*; what was entered in the party's account in money and in gold; the two buyer's declarations of Cabinet Decision 127 of 2024 and the signatures;
+- **page 2** — for a hedged document, the hedging: the pure grams, the rate and the value.
+
+It is offered when only the making is taxed: a **Fix** document **with Hedge**, an **Unfix** document (with or without Hedge), or a document with the tax code RC. On a **Fix** document **without Hedge** the VAT is on the whole price, the gold too, so the button is grey and says why: such a document must not say that the gold is under RCM.
+
+The reverse charge only applies when the buyer is registered for VAT and has given you the written declarations. The sheet reminds you on the screen (not on the paper) when the party has no TRN or has no declaration on file. Ask your tax agent before you use it for a new customer.
 
 ## Numbers
 

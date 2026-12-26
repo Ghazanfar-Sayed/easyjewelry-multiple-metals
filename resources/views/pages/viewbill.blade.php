@@ -26,7 +26,7 @@
             {{-- Port-era: the everyday print and, for a bill under a self-billing agreement, the Self-Billed Tax Invoice (partials/print-choice) --}}
             @if (\App\Support\LegacyAccess::can('bill.print'))
               @include('partials.print-choice', ['printUrl' => url('/bill?id='.(int) request()->query('id')), 'kind' => 'bill',
-                  'showFta' => \App\Support\TaxInvoice::billSelfBilled($roweditbill)])
+                  'showFta' => \App\Support\TaxInvoice::billSelfBilled($roweditbill), 'rcm' => $roweditbill])
             @endif
             @include('partials.hedge-voucher-button', ['source' => 'bill', 'id' => (int) request()->query('id')])
             @if ($role == 1)

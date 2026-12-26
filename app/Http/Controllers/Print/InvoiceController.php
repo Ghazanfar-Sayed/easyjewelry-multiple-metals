@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Print;
 use App\Support\InvoiceTemplate;
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\RcmPrint;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  *   ?layout=wholesale -> the wholesale sheet (weights + making breakdown, Debited/Credited in words);
  *                        the toolbar of each sheet switches to the other one
  *   (default)  -> invoice.php  (tax invoice + KYC page, the "retail" sheet)
+ *   ?format=rcm -> the RCM (reverse charge) sheet, with the hedging as page 2 (App\Support\RcmPrint)
  *   ?type=2    -> a sales return: redirects to its (Tax) Credit Note (ReturnNoteController)
  *   ?to=1      -> the legacy "T" flag (never printed; the newer invoice.php dropped its button)
  *
@@ -53,6 +55,10 @@ class InvoiceController extends PrintController
 
         recordInvoiceAudit($rowinvoice->id, 'Printed', Legacy::userId());
         view()->share('voidStamp', VoidedDocument::info('invoice', $id)); // FTA plan R1.6
+
+        if (RcmPrint::requested()) {
+            return RcmPrint::view('invoice', $rowinvoice, route('filament.admin.resources.invoices.index'));
+        }
 
         $method = $this->invoiceMethod($rowinvoice);
         $rowparty = DB::table('tbl_party')->where('id', $rowinvoice->party)->first();

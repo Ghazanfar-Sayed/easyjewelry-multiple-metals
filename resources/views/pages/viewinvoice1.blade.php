@@ -21,7 +21,7 @@
             {{-- Port-era: the everyday print and the FTA tax-invoice print (partials/print-choice); a debit note has its own print --}}
             @if (! \App\Support\DebitNote::isDebitNote($roweditinvoice) && \App\Support\LegacyAccess::can('invoice.print'))
               @include('partials.print-choice', ['printUrl' => url('/invoice?id='.(int) $id), 'kind' => 'invoice',
-                  'disabled' => (int) $roweditinvoice->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null])
+                  'disabled' => (int) $roweditinvoice->invoicetax === 2 ? 'Tax-free invoices cannot be printed' : null, 'rcm' => $roweditinvoice])
             @endif
             {{-- E-invoicing register (B2): Draft / Due in N days / OVERDUE / Posted badge and the Post button --}}
             @include('partials.einvoice-status', ['type' => 'invoice', 'row' => $roweditinvoice])

@@ -195,6 +195,7 @@ class BillsTable
                 // a bill under a self-billing agreement: the Self-Billed Tax Invoice (SBI-n, ?format=fta)
                 LegacyList::ftaPrintLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id), 'bill')
                     ->visible(fn (Bill $record) => TaxInvoice::billSelfBilled((object) $record->getAttributes())),
+                LegacyList::rcmPrintLink(fn (Bill $record) => url('/admin/print/bill/'.$record->id), 'bill'),
                 ViewAction::make()->color('info'),
                 LegacyList::editLink(fn (Bill $record) => BillResource::getUrl('edit', ['record' => $record]))
                     ->visible(fn () => LegacyAccess::allows('editbill'))->hidden(fn ($record) => VoidedDocument::rowVoided($record) || PostedDocument::rowPosted($record))

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Print;
 
 use App\Support\Legacy;
 use App\Support\PrintLocale;
+use App\Support\RcmPrint;
 use App\Support\TaxInvoice;
 use App\Support\VoidedDocument;
 use Illuminate\Http\Request;
@@ -29,6 +30,11 @@ class BillController extends PrintController
         }
 
         $vars = $this->billContext($request, $id);
+
+        // ?format=rcm: the RCM (reverse charge) sheet, with the hedging as page 2
+        if (RcmPrint::requested()) {
+            return RcmPrint::view('bill', $vars['rowbill'], $vars['backUrl']);
+        }
 
         if ((string) $request->query('layout', '') === 'wholesale') {
             // the company stamp of the sales sheets: assets/logo.png unless Settings > General holds one

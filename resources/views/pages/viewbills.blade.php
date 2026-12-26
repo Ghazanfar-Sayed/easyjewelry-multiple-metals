@@ -165,6 +165,7 @@
                             @if (\App\Support\TaxInvoice::billSelfBilled($rowbill))
                             <a type="button" href="{{ url('/bill?id='.$rowbill->id.'&format=fta') }}" target="_blank" class="btn btn-outline-success btn-sm mt-1 btnprintftaviewbill" style="width:100%" title="{{ \App\Support\TaxInvoice::ftaPrintLabel('bill') }}. {{ \App\Support\TaxInvoice::FTA_PRINT_TOOLTIP }}"><i class="fas fa-file-invoice"></i> FTA</a>
                             @endif
+                            @include('partials.rcm-print-link', ['kind' => 'bill', 'row' => $rowbill])
                             @if ($role == 1)
                             {{-- audit log inside the Print cell: the month subtotal rows hard-code 23 columns --}}
                             <a type="button" href="{{ url('/billaudit?bill='.$rowbill->id) }}" class="btn btn-info mt-1" style="width:100%" title="Audit Log"><i style="color:#ffffff" class="fas fa-history"></i></a>
